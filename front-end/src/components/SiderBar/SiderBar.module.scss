@@ -1,0 +1,381 @@
+.sidebar {
+  width: 240px;
+  color: #fff;
+  height: 100dvh;
+  padding: 16px 12px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #262626;
+  background-color: #000;
+  z-index: 900;
+  position: fixed;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 1264px) {
+    width: 72px;
+    padding: 16px 8px 20px 8px;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+
+  @media (max-width: 768px) {
+    width: 100% !important;
+    height: 60px;
+    position: fixed;
+    top: auto;
+    bottom: 0;
+    left: 0;
+    flex-direction: row;
+    align-items: center;
+    padding: 7px;
+    border-right: none;
+    border-top: 1px solid #262626;
+    background-color: #0d1015;
+    overflow: hidden;
+  }
+}
+
+.logo {
+  margin-top: 12px;
+  margin-bottom: 22px;
+  padding-left: 12px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+
+  @media (max-width: 1264px) {
+    padding-left: 0;
+    justify-content: center;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    margin-top: 4px;
+    margin-bottom: 10px;
+    height: 28px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    margin-top: 2px;
+    margin-bottom: 6px;
+    height: 24px;
+  }
+
+  @media (max-width: 768px) {
+    display: none !important;
+  }
+}
+
+.logoLink {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  color: #fff;
+}
+
+.logoExpanded {
+  display: inline-flex;
+  align-items: center;
+  width: 103px;
+  height: 29px;
+
+  @media (max-width: 1264px) {
+    display: none;
+  }
+}
+
+.logoCollapsed {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+
+  @media (max-width: 1264px) {
+    display: inline-flex;
+  }
+}
+
+.wordmarkSvg {
+  display: block;
+  width: 103px;
+  height: 29px;
+  flex-shrink: 0;
+  transition: width 0.18s ease, height 0.18s ease;
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    width: 90px;
+    height: 25px;
+  }
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    gap: 2px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    gap: 1px;
+  }
+
+  @media (max-width: 768px) {
+    flex-direction: row;
+    flex: initial;
+    height: auto;
+    width: 100%;
+    justify-content: space-evenly;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease, padding 0.18s ease, gap 0.18s ease;
+  font-size: 15px;
+  cursor: pointer;
+  width: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+
+  &:hover {
+    background-color: #1a1a1a;
+
+    @media (max-width: 768px) {
+      background-color: transparent;
+    }
+  }
+
+  @media (max-width: 1264px) {
+    justify-content: center;
+    padding: 11px 5px;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    padding: 7px 12px;
+    gap: 12px;
+    font-size: 14px;
+
+    @media (max-width: 1264px) {
+      padding: 7px 5px;
+    }
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    padding: 5px 10px;
+    gap: 10px;
+    font-size: 13.5px;
+
+    @media (max-width: 1264px) {
+      padding: 5px 4px;
+    }
+  }
+
+  @media (max-width: 768px) {
+    width: auto;
+    padding: 8px 12px !important;
+  }
+}
+
+.iconBox {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  transition: width 0.18s ease, height 0.18s ease;
+
+  svg {
+    transition: width 0.18s ease, height 0.18s ease;
+  }
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    width: 23px;
+    height: 23px;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    width: 20px;
+    height: 20px;
+
+    svg {
+      width: 19px;
+      height: 19px;
+    }
+  }
+}
+
+.navLabel {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  @media (max-width: 1264px) {
+    display: none;
+  }
+}
+
+.active {
+  background-color: #1a1a1a;
+  font-weight: 600;
+
+  @media (max-width: 768px) {
+    background-color: transparent;
+  }
+}
+
+.avatar {
+  img {
+    border: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    transition: border 0.15s ease, width 0.18s ease, height 0.18s ease;
+
+    @media (min-width: 769px) and (max-height: 560px) {
+      width: 23px !important;
+      height: 23px !important;
+    }
+
+    @media (min-width: 769px) and (max-height: 450px) {
+      width: 20px !important;
+      height: 20px !important;
+    }
+  }
+}
+
+.navItem.avatar.active img {
+  border: 2px solid #fff;
+  padding: 1px;
+}
+
+.bottomItem {
+  margin-top: auto;
+  flex-shrink: 0;
+
+  @media (max-width: 768px) {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .item2,
+  .item4,
+  .item8,
+  .item6 {
+    display: none;
+  }
+}
+
+.sidebar.collapsed {
+  width: 72px;
+  padding: 16px 8px 20px 8px;
+  overflow: visible;
+
+  @media (min-width: 769px) and (max-height: 560px) {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  @media (min-width: 769px) and (max-height: 450px) {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+
+  .logo {
+    padding-left: 0;
+    justify-content: center;
+  }
+
+  .logoExpanded {
+    display: none;
+  }
+
+  .logoCollapsed {
+    display: inline-flex;
+  }
+
+  .navItem {
+    justify-content: center;
+    padding: 11px 5px;
+
+    @media (min-width: 769px) and (max-height: 560px) {
+      padding: 7px 5px;
+    }
+
+    @media (min-width: 769px) and (max-height: 450px) {
+      padding: 5px 4px;
+    }
+  }
+
+  .navLabel {
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    height: 60px;
+    padding: 7px;
+  }
+}
+
+@media (max-width: 768px) {
+  .item3 {
+    order: 5;
+  }
+
+  .item5 {
+    order: 3;
+  }
+
+  .avatar {
+    order: 6;
+    img {
+      width: 28px;
+      height: 28px;
+    }
+  }
+}

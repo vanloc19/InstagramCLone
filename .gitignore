@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment files and private certificates
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+certs/
+
+# Runtime files
+logs/
+*.log
+*.pid
+*.pid.lock
+temp/
+uploads/
+
+# Local deployment state and OS files
+.vercel/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,30 @@
+.storyCircle {
+  transition: stroke 0.3s ease, opacity 0.3s ease;
+
+  &.viewed {
+    stroke: rgba(255, 255, 255, 0.24);
+  }
+}
+
+.storyCircle.dashAnimation {
+  animation: dashAnimation 1.1s ease-out;
+
+  &.viewed {
+    animation: dashAnimation 1.1s ease-out;
+  }
+}
+
+.container {
+  left: 0;
+}
+
+@keyframes dashAnimation {
+  0% {
+    stroke-dasharray: 0 260;
+    opacity: 1;
+  }
+  100% {
+    stroke-dasharray: 260 0;
+    opacity: 0.9;
+  }
+}

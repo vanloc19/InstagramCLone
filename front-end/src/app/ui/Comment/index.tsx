@@ -1,0 +1,359 @@
+"use client";
+
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { RootState, AppDispatch } from "@/store";
+import {
+  fetchComments,
+  setActiveItem,
+  clearActiveItem,
+  loadMoreComments,
+  handleSocketCommentCreated,
+  handleSocketCommentLiked,
+  handleSocketCommentsUpdated,
+  Comment as CommentType,
+  CommentMetrics,
+} from "@/store/comment";
+import { socketService } from "@/server/socket";
+import styles from "@/components/Modal/Post/PostModal.module.scss";
+import { Post } from "@/types/home.type";
+import { X } from "lucide-react";
+import CommentInput from "../CommentInput";
+import { CommentWithReplies } from "@/components/CommentWithReplies";
+import { ReplyData } from "@/components/CommentItem";
+import { useSearchParams } from "next/navigation";
+import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+
+const CommentSkeleton = ({ withReply = false }: { withReply?: boolean }) => (
+  <div
+    style={{
+      padding: "12px 0",
+      borderBottom: "1px solid rgba(255,255,255,0.06)",
+    }}
+  >
+    <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+      <div className="w-8 h-8 rounded-full ig-skeleton flex-shrink-0" />
+      <div className="flex-1 space-y-2">
+        <div className="w-24 h-3.5 rounded ig-skeleton" />
+        <div className="w-full h-3.5 rounded ig-skeleton" />
+        <div className="w-3/4 h-3.5 rounded ig-skeleton" />
+        <div className="flex gap-4 pt-1">
+          <div className="w-10 h-3 rounded ig-skeleton" />
+          <div className="w-14 h-3 rounded ig-skeleton" />
+        </div>
+      </div>
+    </div>
+    {withReply && (
+      <div style={{ marginLeft: "44px", marginTop: "12px" }}>
+        <div style={{ display: "flex", gap: "8px", alignItems: "flex-start" }}>
+          <div className="w-6 h-6 rounded-full ig-skeleton flex-shrink-0" />
+          <div className="flex-1 space-y-1.5">
+            <div className="w-20 h-3 rounded ig-skeleton" />
+            <div className="w-5/6 h-3 rounded ig-skeleton" />
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+);
+
+const CommentsListSkeleton = () => (
+  <div style={{ paddingRight: "6px" }}>
+    {[0, 1, 2, 3, 4].map((index) => (
+      <CommentSkeleton key={index} withReply={index % 2 === 1} />
+    ))}
+  </div>
+);
+
+export default function Comment({
+  post,
+  onReplySelect,
+  onClose,
+  animationClass = "",
+}: {
+  post: Post;
+  onReplySelect?: (replyData: ReplyData) => void;
+  onClose?: () => void;
+  animationClass?: string;
+}) {
+  const dispatch = useDispatch<AppDispatch>();
+
+  const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
+  const commentsListRef = useRef<HTMLDivElement>(null);
+  const searchParams = useSearchParams();
+  const commentId = searchParams?.get("commentId");
+
+  const rawComments = useSelector(
+    (state: RootState) => state.comments.commentsByItem[post._id] || []
+  );
+  const loading = useSelector(
+    (state: RootState) => state.comments.loading[post._id] || false
+  );
+  const loadingMore = useSelector(
+    (state: RootState) => state.comments.loadingMore[post._id] || false
+  );
+  const error = useSelector(
+    (state: RootState) => state.comments.error[post._id]
+  );
+  const metrics = useSelector(
+    (state: RootState) => state.comments.metrics[post._id]
+  );
+
+  const showInitialSkeleton = useDelayedLoading(
+    loading && rawComments.length === 0,
+    180
+  );
+
+  const comments = useMemo(() => {
+    const seen = new Set();
+    return rawComments.filter((comment) => {
+      if (seen.has(comment._id)) return false;
+      seen.add(comment._id);
+      return true;
+    });
+  }, [rawComments]);
+
+  const handleReply = (replyData: ReplyData) => {
+    if (onReplySelect) {
+      onReplySelect(replyData);
+    } else {
+      setReplyTo(replyData);
+    }
+  };
+
+  const handleReplyCancel = () => {
+    setReplyTo(null);
+  };
+
+  const handleCommentsClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+  };
+
+  const handleScroll = useCallback(() => {
+    if (!commentsListRef.current || !metrics?.hasMore || loadingMore) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = commentsListRef.current;
+    const scrollPercentage = (scrollTop + clientHeight) / scrollHeight;
+
+    if (scrollPercentage > 0.78) {
+      const itemType = post.type as "post" | "reel" | "image";
+      dispatch(
+        loadMoreComments({
+          itemId: post._id,
+          itemType,
+          limit: 15,
+        })
+      );
+    }
+  }, [dispatch, post._id, post.type, metrics?.hasMore, loadingMore]);
+
+  useEffect(() => {
+    const itemType = post.type as "post" | "reel" | "image";
+    const currentUserId =
+      typeof window !== "undefined" ? localStorage.getItem("id") ?? undefined : undefined;
+
+    dispatch(setActiveItem({ id: post._id, type: itemType }));
+
+    dispatch(
+      fetchComments({
+        itemId: post._id,
+        itemType,
+        limit: 15,
+      })
+    );
+
+    const onCommentsUpdated = (data: {
+      comments: unknown[];
+      metrics: Record<string, unknown>;
+      itemId: string;
+      itemType: string;
+    }) => {
+      if (data.itemId === post._id) {
+        const m = data.metrics as Partial<CommentMetrics>;
+        dispatch(
+          handleSocketCommentsUpdated({
+            ...data,
+            comments: data.comments as CommentType[],
+            metrics: {
+              totalComments: m.totalComments ?? 0,
+              totalReplies: m.totalReplies ?? 0,
+              totalLikes: m.totalLikes ?? 0,
+              hasMore: m.hasMore ?? false,
+            },
+          })
+        );
+      }
+    };
+
+    const onCommentCreated = (data: {
+      itemId: string;
+      itemType: "post" | "reel";
+      comment: Record<string, unknown>;
+      totalComments?: number;
+    }) => {
+      if (data.itemId === post._id && data.comment) {
+        dispatch(
+          handleSocketCommentCreated({
+            itemId: data.itemId,
+            itemType: data.itemType,
+            comment: data.comment as unknown as CommentType,
+            currentUserId,
+            totalComments: data.totalComments,
+          })
+        );
+      }
+    };
+
+    const onCommentLiked = (data: {
+      commentId: string;
+      itemId: string;
+      userId: string;
+      isLiked: boolean;
+      likeCount: number;
+    }) => {
+      if (data.itemId === post._id) {
+        dispatch(
+          handleSocketCommentLiked({
+            ...data,
+            currentUserId,
+          })
+        );
+      }
+    };
+
+    socketService.onCommentsUpdated(onCommentsUpdated);
+    socketService.onCommentCreated(
+      onCommentCreated as unknown as Parameters<
+        typeof socketService.onCommentCreated
+      >[0]
+    );
+    socketService.onCommentLiked(onCommentLiked);
+
+    return () => {
+      socketService.offCommentsUpdated(onCommentsUpdated);
+      socketService.offCommentCreated(
+        onCommentCreated as unknown as Parameters<
+          typeof socketService.offCommentCreated
+        >[0]
+      );
+      socketService.offCommentLiked(onCommentLiked);
+      dispatch(clearActiveItem());
+    };
+  }, [dispatch, post._id, post.type]);
+
+  useEffect(() => {
+    if (!commentId || !commentsListRef.current) return;
+    const el = commentsListRef.current.querySelector(
+      `[data-comment-id='${commentId}'], [data-reply-id='${commentId}']`
+    );
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [commentId, rawComments]);
+
+  const commentsContent = (
+    <>
+      {showInitialSkeleton ? (
+        <CommentsListSkeleton />
+      ) : loading && rawComments.length === 0 ? null : error ? (
+        <div className={styles.errorComments}>
+          <p>Lỗi khi tải bình luận: {error}</p>
+        </div>
+      ) : comments && comments.length > 0 ? (
+        <div className={styles.commentsList} style={{ paddingRight: "4px" }}>
+          {comments.map((comment, index) => (
+            <CommentWithReplies
+              key={`${comment._id}-${index}`}
+              comment={comment}
+              itemId={post._id}
+              onReply={handleReply}
+            />
+          ))}
+
+          {loadingMore && (
+            <div style={{ padding: "8px 0" }}>
+              <CommentSkeleton />
+              <CommentSkeleton />
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className={styles.noComments}>
+          <h3>Chưa có bình luận nào.</h3>
+          <p>Bắt đầu trò chuyện.</p>
+        </div>
+      )}
+    </>
+  );
+
+  if (onClose) {
+    return (
+      <div
+        className={`${styles.commentsSectionMobile} ${styles[animationClass]}`}
+        onClick={handleCommentsClick}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            padding: "16px",
+            borderBottom: "1px solid rgba(255,255,255,0.1)",
+          }}
+        >
+          <h3
+            style={{
+              margin: 0,
+              color: "#ffffff",
+              fontSize: "18px",
+              fontWeight: "600",
+              textAlign: "center",
+              flex: 1,
+            }}
+          >
+            Bình luận
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: "none",
+              border: "none",
+              color: "#ffffff",
+              cursor: "pointer",
+              borderRadius: "50%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              transition: "background-color 0.2s",
+            }}
+          >
+            <X size={24} />
+          </button>
+        </div>
+        <div
+          className={styles.commentsSection}
+          ref={commentsListRef}
+          onScroll={handleScroll}
+        >
+          {commentsContent}
+        </div>
+        <CommentInput
+          post={post}
+          replyTo={replyTo}
+          onReplyCancel={handleReplyCancel}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={styles.commentsSection}
+      ref={commentsListRef}
+      onScroll={handleScroll}
+    >
+      {commentsContent}
+    </div>
+  );
+}

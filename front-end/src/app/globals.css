@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --background: #000000;
+  --foreground: #ededed;
+}
+
+html {
+  background-color: #000000;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Arial, Helvetica, sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: #2c2c30 transparent;
+  overflow-x: hidden !important;
+  -ms-overflow-style: none;
+  box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    background-color: #0d1015;
+  }
+
+  body::-webkit-scrollbar,
+  html::-webkit-scrollbar {
+    display: none !important;
+  }
+
+  html {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+}
+
+main {
+  margin-left: 240px;
+  overflow-x: hidden !important;
+}
+
+@media (max-width: 1264px) {
+  main {
+    margin-left: 72px;
+  }
+}
+
+@media (max-width: 768px) {
+  main {
+    margin-left: 0;
+  }
+}
+
+/* Các trang sidebar luôn collapse trên desktop */
+@media (min-width: 769px) {
+  main[data-page="setting"],
+  main[data-page="messages"] {
+    margin-left: 72px !important;
+  }
+}
+
+body.modal-open {
+  overflow: hidden !important;
+}
+
+/* Unified Instagram Dark Skeleton System */
+@keyframes igShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ig-skeleton {
+  background: linear-gradient(
+    90deg,
+    #18181b 25%,
+    #26262a 50%,
+    #18181b 75%
+  );
+  background-size: 200% 100%;
+  animation: igShimmer 1.4s ease-in-out infinite;
+}
