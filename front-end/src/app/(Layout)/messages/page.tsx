@@ -5,7 +5,7 @@ import { createPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = createPageMetadata({
   title: "Hộp thư • Chat",
   description:
-    "Trò chuyện trực tiếp, chia sẻ ảnh, video, Ghi chú và gọi video cùng bạn bè trên Instagram (Instagram Clone).",
+    "Trò chuyện trực tiếp, chia sẻ ảnh, video, Ghi chú và gọi video cùng bạn bè trên Instagram-clone.",
   path: "/messages",
   noIndex: true,
 });

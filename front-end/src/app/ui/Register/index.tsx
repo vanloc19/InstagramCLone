@@ -26,15 +26,6 @@ const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const CURRENT_YEAR = 2026;
 const YEARS = Array.from({ length: 96 }, (_, i) => CURRENT_YEAR - i);
 
-const META_LOGO = (
-  <svg width="20" height="14" viewBox="0 0 28 18" fill="none" aria-hidden="true">
-    <path
-      d="M7.1 2.2C4.1 2.2 2 5 2 8.9c0 3.7 1.8 6.3 4.6 6.3 2.3 0 3.9-1.5 6.4-5.7l1-1.7 1 1.7c2.5 4.2 4.1 5.7 6.4 5.7 2.8 0 4.6-2.6 4.6-6.3 0-3.9-2.1-6.7-5.1-6.7-2.4 0-4.2 1.7-6.9 6.1-2.7-4.4-4.5-6.1-6.9-6.1Zm-.1 2.3c1.5 0 2.9 1.4 5.2 5.1-2.2 3.3-3.4 4.1-5.1 4.1-1.6 0-2.7-1.6-2.7-4.4 0-2.9 1.1-4.8 2.6-4.8Zm14 0c1.5 0 2.6 1.9 2.6 4.8 0 2.8-1.1 4.4-2.7 4.4-1.7 0-2.9-.8-5.1-4.1 2.3-3.7 3.7-5.1 5.2-5.1Z"
-      fill="currentColor"
-    />
-  </svg>
-);
-
 export default function Register({
   email,
   setEmail,
@@ -67,14 +58,13 @@ export default function Register({
         </div>
 
         <div className={styles.metaEyebrow}>
-          {META_LOGO}
-          <span>Meta</span>
+          <span>Instagram-clone · Dự án demo học tập</span>
         </div>
 
-        <h1 className={styles.heading}>Bắt đầu trên Instagram</h1>
+        <h1 className={styles.heading}>Bắt đầu trên Instagram-clone</h1>
         <p className={styles.subtitle}>
-          Tạo tài khoản để chia sẻ ảnh, video, Reels và nhắn tin cùng bạn bè
-          một cách dễ dàng trên Instagram.
+          Tạo tài khoản trải nghiệm để chia sẻ ảnh, video, Reels và nhắn tin
+          cùng bạn bè trên Instagram-clone.
         </p>
 
         <div className={styles.formStack}>

@@ -8,52 +8,30 @@ export function getSiteUrl(): string {
   return withProtocol.replace(/\/+$/, "");
 }
 
-export const SITE_NAME = (process.env.NEXT_PUBLIC_SITE_NAME || "Instagram").trim();
-export const SITE_BRAND_LABEL = `${SITE_NAME} • Instagram Clone`;
+export const SITE_NAME = (
+  process.env.NEXT_PUBLIC_SITE_NAME || "Instagram-clone"
+).trim();
+export const SITE_BRAND_LABEL = SITE_NAME;
 
 export const DEFAULT_SEO_TITLE =
-  "Instagram • Instagram Clone — Chia sẻ ảnh, video, Reels & tin nhắn";
+  "Instagram-clone — Chia sẻ ảnh, video, Reels & tin nhắn";
 
 export const DEFAULT_SEO_DESCRIPTION =
-  "Tạo tài khoản hoặc đăng nhập Instagram (Instagram Clone) - Chia sẻ ảnh, video, Reels, Story 24h và nhắn tin trực tiếp cùng bạn bè, gia đình và cộng đồng của bạn.";
+  "Ứng dụng web demo Instagram-clone (dự án học tập Next.js) — Chia sẻ ảnh, video, Reels, Story và nhắn tin trực tiếp cùng cộng đồng.";
 
 export const SEO_KEYWORDS: string[] = [
-  "Instagram",
-  "Instagram Clone",
-  "Instagram Web",
-  "Instagram trực tuyến",
-  "Instagram đăng nhập",
-  "Instagram login",
-  "Instagram đăng ký",
-  "Instagram sign up",
-  "Instagram Reels",
-  "Instagram Stories",
-  "Instagram Story",
-  "Instagram Direct",
-  "Instagram Messenger",
-  "Instagram chat",
-  "Instagram video call",
-  "Instagram app",
-  "Instagram web clone",
-  "Insta",
-  "IG",
-  "IG web",
+  "Instagram-clone",
+  "Instagram clone",
+  "Next.js Instagram-clone",
   "chia sẻ ảnh",
   "chia sẻ video",
   "mạng xã hội ảnh",
   "mạng xã hội chia sẻ hình ảnh và video",
-  "ứng dụng chia sẻ ảnh và video",
-  "web giống instagram",
-  "ứng dụng giống instagram",
   "nhắn tin trực tuyến",
   "video ngắn reels",
-  "bảng tin instagram",
-  "khám phá instagram",
-  "photo sharing",
-  "video sharing",
-  "social media",
-  "social networking",
-  "Next.js Instagram Clone",
+  "photo sharing demo",
+  "video sharing app",
+  "social networking demo",
 ];
 
 export const sharedViewport: Viewport = {

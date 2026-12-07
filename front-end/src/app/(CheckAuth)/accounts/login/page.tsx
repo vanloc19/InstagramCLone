@@ -5,9 +5,10 @@ import { createPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = createPageMetadata({
   title: "Đăng nhập",
   description:
-    "Chào mừng bạn trở lại Instagram (Instagram Clone). Đăng nhập để xem ảnh, video, Reels, Story và nhắn tin với bạn bè ngay hôm nay.",
+    "Đăng nhập vào ứng dụng demo học tập Instagram-clone để xem ảnh, video, Reels, Story và nhắn tin cùng cộng đồng.",
   path: "/accounts/login",
-  keywords: ["đăng nhập instagram", "instagram login", "instagram clone login", "đăng nhập ig"],
+  noIndex: true,
+  keywords: ["instagram-clone", "đăng nhập demo"],
 });
 
 export default function LoginPage() {
