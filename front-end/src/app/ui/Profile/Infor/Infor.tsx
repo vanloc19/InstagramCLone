@@ -1,7 +1,10 @@
+import Link from "next/link";
+import { Settings } from "lucide-react";
 import styles from "./Infor.module.scss";
 import { User } from "@/types/user.type";
-import Action from "../Action";
+import IsProfile from "@/components/isProfile";
 import UserListModal from "@/components/FollwersAndFollowingModal";
+import { MentionText } from "@/components/MentionText";
 import { useSelector, useDispatch } from "react-redux";
 import { RootState } from "@/store";
 import { useEffect, useState } from "react";
@@ -126,9 +129,8 @@ export default function Infor({ user }: { user: User }) {
       );
       setFollowersData(transformedData);
       setShowFollowersModal(true);
-    } catch (error) {
-      console.error("Lỗi khi lấy danh sách followers:", error);
-      // Có thể thêm toast notification ở đây
+    } catch {
+      // handled silently
     } finally {
       setLoading(false);
     }
@@ -146,9 +148,8 @@ export default function Infor({ user }: { user: User }) {
       );
       setFollowingData(transformedData);
       setShowFollowingModal(true);
-    } catch (error) {
-      console.error("Lỗi khi lấy danh sách following:", error);
-      // Có thể thêm toast notification ở đây
+    } catch {
+      // handled silently
     } finally {
       setLoading(false);
     }
@@ -179,7 +180,7 @@ export default function Infor({ user }: { user: User }) {
       <div className={styles.information}>
         <div className={styles.action}>
           <div className={styles.username}>
-            {user.username}
+            <span>{user.username}</span>
             {user.checkMark && (
               <svg
                 aria-label="Đã xác minh"
@@ -192,17 +193,27 @@ export default function Infor({ user }: { user: User }) {
                 <title>Đã xác minh</title>
                 <path
                   d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
-                  fill-rule="evenodd"
-                ></path>
+                  fillRule="evenodd"
+                />
               </svg>
             )}
           </div>
-          <Action user={user} />
+          <IsProfile profileId={user.username}>
+            <Link
+              href="/setting"
+              className={styles.inlineSettingBtn}
+              aria-label="Cài đặt"
+              title="Cài đặt"
+            >
+              <Settings size={22} strokeWidth={1.8} />
+            </Link>
+          </IsProfile>
         </div>
+
         <div className={styles.stats}>
           <div className={styles.statItem}>
             <span className={styles.statValue}>{postCount}</span>
-            <span>bài viết</span>
+            <span className={styles.statLabel}>bài viết</span>
           </div>
           <div
             className={`${styles.statItem} ${
@@ -211,7 +222,10 @@ export default function Infor({ user }: { user: User }) {
             onClick={handleShowFollowers}
             style={{ cursor: followersCount > 0 ? "pointer" : "default" }}
           >
-            <span> {formatFollowersCount(followersCount)} người theo dõi</span>
+            <span className={styles.statValue}>
+              {formatFollowersCount(followersCount)}
+            </span>
+            <span className={styles.statLabel}>người theo dõi</span>
           </div>
           <div
             className={`${styles.statItem} ${
@@ -220,14 +234,42 @@ export default function Infor({ user }: { user: User }) {
             onClick={handleShowFollowing}
             style={{ cursor: followingCount > 0 ? "pointer" : "default" }}
           >
-            <span>Đang theo dõi {followingCount} người</span>
+            <span className={styles.statValue}>{followingCount}</span>
+            <span className={styles.statLabel}>đang theo dõi</span>
           </div>
         </div>
-        <div className={styles.fullName}>
-          <h3>{user.fullName}</h3>
-        </div>
-        <div className={styles.bio}>
-          <p>{user.bio}</p>
+
+        {user.fullName && (
+          <div className={styles.fullName}>
+            <h3>{user.fullName}</h3>
+          </div>
+        )}
+
+        <div className={styles.desktopBioBlock}>
+          {(user.bio || user.website) && (
+            <div className={styles.bio}>
+              {user.bio && (
+                <p>
+                  <MentionText text={user.bio} />
+                </p>
+              )}
+              {user.website && (
+                <a
+                  href={
+                    user.website.startsWith("http://") ||
+                    user.website.startsWith("https://")
+                      ? user.website
+                      : `https://${user.website}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.websiteLink}
+                >
+                  {user.website.replace(/^https?:\/\//i, "")}
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

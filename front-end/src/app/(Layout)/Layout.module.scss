@@ -6,13 +6,13 @@
   overflow-y: auto;
   flex: 1;
   height: 100dvh;
-  scrollbar-color: #808080 transparent;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
   position: relative;
 
   /* Mặc định cho các thiết bị (bao gồm Android) */
   @media (max-width: 768px) {
     height: calc(100dvh - 70px);
-    background-color: #0d1015;
+    background-color: var(--ig-primary-background);
 
     &::-webkit-scrollbar {
       display: none;

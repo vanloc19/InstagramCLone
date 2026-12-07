@@ -5,6 +5,8 @@ import {
   uploadAvatar,
   deleteAvatar,
   updateBio,
+  updateProfile,
+  changePassword,
   toggleFollowUser,
   getFollowing,
   getFollowers
@@ -17,10 +19,12 @@ const router = express.Router();
 router.get('/getUser/:identifier', verifyToken, getUser);
 router.delete('/deleteUser/:id', verifyToken, deleteUser);
 
-// 👇 Thêm 2 route mới (phần này giữ nguyên như bạn cung cấp)
+// Avatar & Profile settings routes
 router.post('/uploadAvatar', verifyToken, upload.single('file'), uploadAvatar);
 router.delete('/deleteAvatar', verifyToken, deleteAvatar);
 router.put('/updateBio', verifyToken, updateBio);
+router.put('/updateProfile', verifyToken, updateProfile);
+router.put('/changePassword', verifyToken, changePassword);
 
 
 // --- Routes for Follow / Unfollow / Get Lists ---

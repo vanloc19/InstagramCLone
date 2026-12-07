@@ -54,7 +54,7 @@ export default function SelectStep({
         onClick={triggerFileInput}
         className={
           styles.selectButton +
-          " bg-[#0095f6] hover:bg-[#1877f2] text-white font-semibold py-1.5 px-4 rounded-lg transition shadow-sm focus:outline-none focus:ring-2 focus:ring-[#1877f2] focus:ring-offset-2"
+          " bg-[#4a5df9] hover:bg-[#4150f7] text-white font-semibold py-[5.5px] px-4 rounded-lg transition shadow-sm focus:outline-none focus:ring-2 focus:ring-[#708dff] focus:ring-offset-2"
         }
       >
         <span>Chọn từ máy tính</span>
@@ -65,6 +65,7 @@ export default function SelectStep({
         onChange={handleFileChange}
         className={styles.fileInput + " hidden"}
         accept="image/*,video/*"
+        multiple
       />
     </div>
   );

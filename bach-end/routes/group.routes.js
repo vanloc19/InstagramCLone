@@ -2,7 +2,26 @@ import express from 'express';
 import fs from 'node:fs/promises';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import upload from '../helper/cloudinary.js';
-import { listGroups, createGroup, getGroup, renameGroup, addGroupMembers, getGroupMessages, sendGroupMessage, markGroupRead, authorizeGroup, startGroupCall, activeGroupCall, inviteGroupCall, promoteDirectCall } from '../controllers/group.controller.js';
+import {
+  listGroups,
+  createGroup,
+  getGroup,
+  renameGroup,
+  addGroupMembers,
+  removeGroupMember,
+  leaveGroup,
+  toggleGroupMute,
+  recallGroupMessage,
+  deleteGroupMessageForMe,
+  getGroupMessages,
+  sendGroupMessage,
+  markGroupRead,
+  authorizeGroup,
+  startGroupCall,
+  activeGroupCall,
+  inviteGroupCall,
+  promoteDirectCall,
+} from '../controllers/group.controller.js';
 
 const router = express.Router();
 router.use(verifyToken);
@@ -11,7 +30,10 @@ router.post('/', createGroup);
 router.post('/calls/promote', promoteDirectCall);
 router.get('/:groupId', getGroup);
 router.patch('/:groupId', renameGroup);
+router.patch('/:groupId/mute', toggleGroupMute);
+router.post('/:groupId/leave', leaveGroup);
 router.post('/:groupId/members', addGroupMembers);
+router.delete('/:groupId/members/:memberId', removeGroupMember);
 router.get('/:groupId/messages', getGroupMessages);
 router.post('/:groupId/messages', authorizeGroup, (req, res, next) => {
   upload.single('file')(req, res, async error => {
@@ -20,6 +42,8 @@ router.post('/:groupId/messages', authorizeGroup, (req, res, next) => {
     res.status(400).json({ message: 'Tệp không hợp lệ hoặc vượt giới hạn dung lượng' });
   });
 }, sendGroupMessage);
+router.post('/:groupId/messages/:messageId/recall', recallGroupMessage);
+router.delete('/:groupId/messages/:messageId/me', deleteGroupMessageForMe);
 router.post('/:groupId/read', markGroupRead);
 router.post('/:groupId/calls', startGroupCall);
 router.get('/:groupId/calls/active', activeGroupCall);

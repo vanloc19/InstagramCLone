@@ -8,6 +8,14 @@
   user-select: none;
 }
 
+.videoContainerCompact {
+  width: fit-content;
+  height: fit-content;
+  max-width: 220px;
+  max-height: 240px;
+  border-radius: inherit;
+}
+
 .video {
   width: 100%;
   height: 100%;
@@ -15,6 +23,17 @@
   display: block;
   border-radius: 8px;
   cursor: pointer;
+}
+
+.videoCompact {
+  width: auto;
+  height: auto;
+  max-width: 220px;
+  max-height: 240px;
+  min-width: 112px;
+  min-height: 112px;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .caption {
@@ -29,7 +48,7 @@
   width: 90%;
   text-shadow: 0 2px 8px #000, 0 0 2px #000;
   pointer-events: none;
-  font-family: serif;
+  font-family: var(--font-family-system);
 }
 
 .bufferingOverlay,
@@ -45,7 +64,7 @@
 
 .errorOverlay {
   background: rgba(0, 0, 0, 0.7);
-  color: #a1a1aa;
+  color: var(--ig-secondary-text);
   font-size: 0.875rem;
 }
 
@@ -86,31 +105,120 @@
   transition: transform 0.15s ease, opacity 0.2s ease;
 }
 
+.centerBadgeCompact {
+  width: 38px;
+  height: 38px;
+}
+
 .centerIcon {
   color: #fff;
   font-size: 2rem;
 }
 
-.muteButton {
+.centerIconCompact {
+  font-size: 1.25rem;
+}
+
+.bottomRightActions {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.volumeControlInline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.volumeControl {
   position: absolute;
   right: 12px;
-  bottom: 14px;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(24, 24, 27, 0.75);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #fff;
+  bottom: 9px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.volumeSliderPill {
+  margin-bottom: 6px;
+  width: 28px;
+  height: 92px;
+  border-radius: 9999px;
+  background: rgba(38, 38, 38, 0.86);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0;
+  cursor: pointer;
+  touch-action: none;
+  animation: volumePillIn 130ms ease-out;
+}
+
+@keyframes volumePillIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.volumeTrack {
+  position: relative;
+  width: 4px;
+  height: 100%;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.32);
+}
+
+.volumeFill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  border-radius: 9999px;
+  background: #ffffff;
+}
+
+.volumeThumb {
+  position: absolute;
+  left: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  transform: translate(-50%, 50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.muteButton {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: rgba(38, 38, 38, 0.78);
+  backdrop-filter: blur(8px);
+  border: 0;
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  z-index: 4;
   transition: background-color 0.15s ease, transform 0.15s ease;
 
   &:hover {
-    background: rgba(39, 39, 42, 0.9);
+    background: rgba(54, 54, 54, 0.92);
     transform: scale(1.06);
   }
 }
@@ -123,7 +231,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 20px 54px 14px 12px;
+  padding: 20px 50px 14px 12px;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.7), transparent);
   box-sizing: border-box;
   z-index: 3;

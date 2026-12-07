@@ -27,8 +27,8 @@ export function usePostSettingModal(onPostDeleted?: (postId: string) => void) {
           onPostDeleted(selectedPostForSettings._id);
         }
         handleClosePostSettings();
-      } catch (error) {
-        console.error("Xóa bài viết thất bại:", error);
+      } catch {
+        // handled silently
       }
     }
   };

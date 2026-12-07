@@ -10,6 +10,7 @@ import IOSDetector from "@/components/ClientProviders/IOSDetector";
 import { StoryProvider } from "@/contexts/StoryContext";
 import { useEffect, useState } from "react";
 import CallProvider from "./CallProvider";
+import InboxSync from './InboxSync';
 
 export default function ClientProviders({
   children,
@@ -39,6 +40,7 @@ export default function ClientProviders({
           <StoryProvider>
             <LoadingBar />
             <IOSDetector />
+            <InboxSync />
             {userId && <CallProvider userId={userId} />}
             {children}
           </StoryProvider>

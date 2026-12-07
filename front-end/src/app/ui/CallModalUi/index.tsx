@@ -1,46 +1,86 @@
-// components/CallModal/CallModalUi.tsx (Cập nhật)
-import {
-  Video,
-  VideoOff,
-  Mic,
-  MicOff,
-  UserPlus,
-  Phone,
-  X,
-  Maximize2,
-  Search,
-  MoreHorizontal,
-} from "lucide-react";
+"use client";
+
 import Image from "next/image";
 import { MutableRefObject, useEffect, useState } from "react";
+import {
+  Mic,
+  MicOff,
+  MonitorOff,
+  MonitorUp,
+  Phone,
+  PhoneOff,
+  UserPlus,
+  Video,
+  VideoOff,
+  X,
+} from "lucide-react";
 import styles from "./CallModalUi.module.scss";
+
+export type CallEndedInfo = {
+  title: string;
+  durationSeconds: number;
+};
 
 type CallModalUiProps = {
   callerInfo: {
     profilePicture: string;
     username: string;
+    fullName?: string;
   };
   handleEndCallLocal: () => void;
+  handleCloseWindow?: () => void;
+  handleCallBack?: () => void;
+  restartingCall?: boolean;
   micMuted: boolean;
   handleToggleVideo: () => void;
   handleToggleMic: () => void;
+  handleToggleScreenShare?: () => void;
+  canShareScreen?: boolean;
+  isScreenSharing?: boolean;
+  isRemoteScreenSharing?: boolean;
+  audioBlocked?: boolean;
+  onUnlockAudio?: () => void;
   callStatus: string;
-  videoOff: boolean; // True nếu camera của bạn đang tắt
+  elapsedSeconds?: number;
+  isConnected?: boolean;
+  endedInfo?: CallEndedInfo | null;
+  videoOff: boolean;
   remoteAudioRef: MutableRefObject<HTMLAudioElement | null>;
-  localVideoRef: MutableRefObject<HTMLVideoElement | null>; // Ref cho video của bạn
-  remoteVideoRef: MutableRefObject<HTMLVideoElement | null>; // Ref cho video của đối phương
+  localVideoRef: MutableRefObject<HTMLVideoElement | null>;
+  remoteVideoRef: MutableRefObject<HTMLVideoElement | null>;
   callType: "audio" | "video" | null;
   isRemoteVideoOff: boolean;
   onAddPeople?: () => void;
 };
 
+function formatClock(totalSeconds: number): string {
+  const safe = Number.isFinite(totalSeconds) ? Math.max(0, Math.floor(totalSeconds)) : 0;
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
+
 export default function CallModalUi({
   callerInfo,
   handleEndCallLocal,
+  handleCloseWindow,
+  handleCallBack,
+  restartingCall = false,
   micMuted,
   handleToggleVideo,
   handleToggleMic,
+  handleToggleScreenShare,
+  canShareScreen = false,
+  isScreenSharing = false,
+  isRemoteScreenSharing = false,
+  audioBlocked = false,
+  onUnlockAudio,
   callStatus,
+  elapsedSeconds = 0,
+  isConnected = false,
+  endedInfo = null,
   videoOff,
   remoteAudioRef,
   localVideoRef,
@@ -51,189 +91,278 @@ export default function CallModalUi({
 }: CallModalUiProps) {
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
 
-  // Trong useEffect kiểm tra remote video
+  const displayName = callerInfo.fullName?.trim() || callerInfo.username || "Người dùng";
+  const avatarSrc = callerInfo.profilePicture || "/user.jpg";
+
   useEffect(() => {
     const checkRemoteVideo = () => {
       if (remoteVideoRef.current && remoteVideoRef.current.srcObject) {
         const videoTracks = (
           remoteVideoRef.current.srcObject as MediaStream
         ).getVideoTracks();
-        // QUAN TRỌNG: hasRemoteVideo sẽ là false nếu isRemoteVideoOff là true
-        setHasRemoteVideo(videoTracks.length > 0 && !isRemoteVideoOff);
+        setHasRemoteVideo(
+          videoTracks.length > 0 && (!isRemoteVideoOff || isRemoteScreenSharing)
+        );
       } else {
         setHasRemoteVideo(false);
       }
     };
     checkRemoteVideo();
 
-    // Thêm event listener để theo dõi khi có video track mới
-    const onTrackAdded = () => checkRemoteVideo();
-
     const remoteVideoEl = remoteVideoRef.current;
     if (remoteVideoEl) {
-      remoteVideoEl.addEventListener("loadedmetadata", onTrackAdded);
+      remoteVideoEl.addEventListener("loadedmetadata", checkRemoteVideo);
+      remoteVideoEl.addEventListener("playing", checkRemoteVideo);
     }
 
     return () => {
       if (remoteVideoEl) {
-        remoteVideoEl.removeEventListener("loadedmetadata", onTrackAdded);
+        remoteVideoEl.removeEventListener("loadedmetadata", checkRemoteVideo);
+        remoteVideoEl.removeEventListener("playing", checkRemoteVideo);
       }
     };
-  }, [isRemoteVideoOff, remoteVideoRef]);
+  }, [isRemoteVideoOff, isRemoteScreenSharing, remoteVideoRef]);
+
+  // Facebook Messenger "Cuộc gọi đã kết thúc" view
+  if (endedInfo) {
+    return (
+      <div className={styles.container} data-call-state="ended">
+        <div className={styles.topBar}>
+          <div />
+          <button
+            type="button"
+            aria-label="Đóng cửa sổ cuộc gọi"
+            className={styles.closeBtn}
+            onClick={handleCloseWindow || handleEndCallLocal}
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className={styles.endedScreen}>
+          <div className={styles.avatarRing}>
+            <Image
+              src={avatarSrc}
+              alt={displayName}
+              fill
+              sizes="120px"
+              className="object-cover"
+            />
+          </div>
+          <h2 className={styles.fallbackName}>{displayName}</h2>
+          <p className={styles.fallbackStatus} data-call-ended-title>
+            {endedInfo.title}
+          </p>
+          <p className={styles.endedDuration} data-call-ended-duration>
+            {formatClock(endedInfo.durationSeconds)}
+          </p>
+
+          <div className={styles.endedActions}>
+            {handleCallBack && (
+              <div className={styles.endedActionItem}>
+                <button
+                  type="button"
+                  className={styles.endedBtnCallback}
+                  onClick={handleCallBack}
+                  disabled={restartingCall}
+                  aria-label="Gọi lại"
+                  title="Gọi lại"
+                >
+                  {callType === "video" ? <Video size={24} /> : <Phone size={24} />}
+                </button>
+                <span>{restartingCall ? "Đang gọi..." : "Gọi lại"}</span>
+              </div>
+            )}
+
+            <div className={styles.endedActionItem}>
+              <button
+                type="button"
+                className={styles.endedBtnClose}
+                onClick={handleCloseWindow || handleEndCallLocal}
+                aria-label="Đóng"
+                title="Đóng"
+              >
+                <X size={24} />
+              </button>
+              <span>Đóng</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const showRemoteStream = hasRemoteVideo && (!isRemoteVideoOff || isRemoteScreenSharing);
+  const showLocalPip = !videoOff || isScreenSharing;
 
   return (
-    <div
-      className={`w-full h-full bg-zinc-900 rounded-lg overflow-hidden flex flex-col relative ${styles.container}`}
-    >
-      {/* Top bar */}
-      <div className="absolute top-0 right-0 flex items-center gap-2 p-4 z-20">
-        {/* Các nút điều khiển cửa sổ giữ nguyên */}
-        <button className="text-white p-2 rounded-full hover:bg-zinc-700">
-          <Search size={20} />
-        </button>
-        <button className="text-white p-2 rounded-full hover:bg-zinc-700">
-          <Maximize2 size={20} />
-        </button>
-        <button className="text-white p-2 rounded-full hover:bg-zinc-700">
-          <MoreHorizontal size={20} />
-        </button>
-        <button
-          className="text-white p-2 rounded-full hover:bg-zinc-700"
-          onClick={handleEndCallLocal}
-        >
-          <X size={20} />
-        </button>
+    <div className={styles.container} data-call-state="active">
+      {/* Floating top bar */}
+      <div className={styles.topBar}>
+        <div className={styles.peerBadge}>
+          <div className={styles.peerAvatarSmall}>
+            <Image
+              src={avatarSrc}
+              alt={displayName}
+              fill
+              sizes="38px"
+              className="object-cover"
+            />
+          </div>
+          <div className={styles.peerMeta}>
+            <strong>{displayName}</strong>
+            <span>{isConnected ? formatClock(elapsedSeconds) : callStatus}</span>
+          </div>
+        </div>
+
+        <div className={styles.topRight}>
+          {isScreenSharing && (
+            <span className={styles.sharingPill}>
+              <MonitorUp size={14} />
+              Đang chia sẻ màn hình
+            </span>
+          )}
+          {!isScreenSharing && isRemoteScreenSharing && (
+            <span className={styles.sharingPill}>
+              <MonitorUp size={14} />
+              {displayName} đang chia sẻ màn hình
+            </span>
+          )}
+          <button
+            type="button"
+            aria-label="Kết thúc cuộc gọi"
+            className={styles.closeBtn}
+            onClick={handleEndCallLocal}
+          >
+            <X size={20} />
+          </button>
+        </div>
       </div>
 
-      {/* Main content - video area / user info area */}
-      <div className="flex-1 flex items-center justify-center bg-zinc-800 relative overflow-hidden">
-        {/* Remote Video Display */}
+      {/* Full-bleed video stage */}
+      <div className={styles.stage}>
         <video
           ref={remoteVideoRef}
           autoPlay
           playsInline
-          className={`w-full ${styles.remoteVideo} ${
-            hasRemoteVideo && !isRemoteVideoOff ? "block" : "hidden"
-          }`}
-          style={{ maxWidth: "100%", height: "80dvh" }}
+          muted
+          className={`${styles.remoteVideo} ${
+            isRemoteScreenSharing ? styles.remoteVideoContain : ""
+          } ${showRemoteStream ? "block" : "hidden"}`}
         />
 
-        {/* Fallback: User Info when no remote video */}
-        <div
-          className={`absolute flex flex-col items-center text-white text-center p-4 ${
-            hasRemoteVideo && !isRemoteVideoOff ? "hidden" : "block"
-          }`}
-        >
-          <div className="h-24 w-24 md:h-32 md:w-32 rounded-full overflow-hidden mb-3 relative">
-            <Image
-              src={callerInfo.profilePicture}
-              alt={callerInfo.username || "Profile"}
-              className="w-full h-full object-cover"
-              layout="fill"
-            />
-          </div>
-          <h2 className="text-xl md:text-2xl font-semibold">
-            {callerInfo.username}
-          </h2>
-          <p className="text-gray-300 text-sm mt-1">{callStatus}</p>
-          {micMuted && (
-            <div className="mt-2 bg-red-500 text-white px-3 py-1 rounded-full text-xs">
-              Mic của bạn đã tắt
+        {!showRemoteStream && (
+          <div className={styles.fallbackCenter}>
+            <div className={styles.avatarRing}>
+              <Image
+                src={avatarSrc}
+                alt={displayName}
+                fill
+                sizes="120px"
+                className="object-cover"
+              />
             </div>
-          )}
-          {callType === "video" &&
-            isRemoteVideoOff &&
-            callStatus === "Đã kết nối" && (
-              <p className="text-gray-400 text-xs mt-1">
-                Đối phương đang tắt camera
-              </p>
+            <h2 className={styles.fallbackName}>{displayName}</h2>
+            <p className={styles.fallbackStatus}>
+              {isConnected ? formatClock(elapsedSeconds) : callStatus}
+            </p>
+            {micMuted && <div className={styles.mutedChip}>Micro của bạn đang tắt</div>}
+            {callType === "video" && isRemoteVideoOff && isConnected && (
+              <p className={styles.fallbackStatus}>Đối phương đang tắt camera</p>
             )}
-        </div>
+          </div>
+        )}
 
-        {/* Local video (camera của bạn) */}
-        <div
-          className={`absolute bottom-0 right-0 md:bottom-0 md:right-0 w-32 h-48 md:w-40 md:h-56 bg-black rounded-md overflow-hidden shadow-lg z-10 border-2 border-zinc-700 ${
-            !videoOff ? "block" : "hidden"
-          }`}
-        >
+        {/* PiP local camera / screen share preview */}
+        <div className={`${styles.localPip} ${showLocalPip ? "block" : "hidden"}`}>
           <video
             ref={localVideoRef}
             autoPlay
             playsInline
             muted
-            className="w-full h-full object-cover"
+            className={`${styles.localVideo} ${
+              isScreenSharing ? styles.localVideoUnmirrored : ""
+            }`}
           />
-        </div>
-
-        {/* Fallback khi bạn tắt camera */}
-        <div
-          className={`absolute bottom-20 right-4 md:bottom-24 md:right-6 w-32 h-48 md:w-40 md:h-56 bg-zinc-800 rounded-md overflow-hidden shadow-lg z-10 border-2 border-zinc-700 flex items-center justify-center ${
-            videoOff && !videoOff ? "block" : "hidden" // LỖI Ở ĐÂY
-          }`}
-        >
-          <div className="text-white text-center">
-            <VideoOff size={24} className="mx-auto mb-2" />
-            <p className="text-xs">Camera tắt</p>
-          </div>
+          <span className={styles.pipLabel}>
+            {isScreenSharing ? "Màn hình của bạn" : "Bạn"}
+          </span>
         </div>
       </div>
 
-      {/* Audio element để nghe đối phương */}
-      <audio ref={remoteAudioRef} autoPlay />
+      <audio ref={remoteAudioRef} autoPlay playsInline />
 
-      {/* Bottom controls */}
-      <div className="bg-zinc-900 p-4 flex flex-col items-center gap-4 z-10">
-        {/* Trạng thái thiết bị */}
-        <div className="text-white text-xs mb-2">
-          {callType === "video" && videoOff && (
-            <span className="mr-2">(Camera của bạn đang tắt)</span>
-          )}
-          Micrô {micMuted ? "đã tắt" : "đang bật"}
-        </div>
-
-        {/* Call controls */}
-        <div className="flex gap-3 sm:gap-4 items-center">
+      {/* Floating Facebook Messenger bottom control dock */}
+      <div className={styles.controlDockWrap}>
+        {audioBlocked && onUnlockAudio && (
           <button
-            className={`p-3 rounded-full ${
-              micMuted
-                ? "bg-red-600 hover:bg-red-700"
-                : "bg-zinc-700 hover:bg-zinc-600"
-            } text-white`}
-            onClick={handleToggleMic}
-            title={micMuted ? "Bật mic" : "Tắt mic"}
+            type="button"
+            onClick={onUnlockAudio}
+            className={styles.sharingPill}
+            style={{ pointerEvents: "auto", cursor: "pointer", border: 0 }}
           >
-            {micMuted ? <MicOff size={24} /> : <Mic size={24} />}
+            Bấm để bật loa cuộc gọi
+          </button>
+        )}
+        <div className={styles.controlDock}>
+          <button
+            type="button"
+            className={`${styles.controlBtn} ${micMuted ? styles.controlBtnMuted : ""}`}
+            onClick={handleToggleMic}
+            title={micMuted ? "Bật micro" : "Tắt micro"}
+            aria-label={micMuted ? "Bật micro" : "Tắt micro"}
+            aria-pressed={micMuted}
+          >
+            {micMuted ? <MicOff size={21} /> : <Mic size={21} />}
           </button>
 
-          {/* Nút bật/tắt video */}
           <button
-            className={`p-3 rounded-full ${
-              videoOff
-                ? "bg-red-600 hover:bg-red-700"
-                : "bg-zinc-700 hover:bg-zinc-600"
-            } text-white`}
+            type="button"
+            className={`${styles.controlBtn} ${
+              videoOff && !isScreenSharing ? styles.controlBtnMuted : ""
+            }`}
             onClick={handleToggleVideo}
             title={videoOff ? "Bật camera" : "Tắt camera"}
+            aria-label={videoOff ? "Bật camera" : "Tắt camera"}
+            aria-pressed={!videoOff}
           >
-            {videoOff ? <VideoOff size={24} /> : <Video size={24} />}
+            {videoOff && !isScreenSharing ? <VideoOff size={21} /> : <Video size={21} />}
           </button>
 
+          {canShareScreen && handleToggleScreenShare && (
+            <button
+              type="button"
+              className={`${styles.controlBtn} ${
+                isScreenSharing ? styles.controlBtnActive : ""
+              }`}
+              onClick={handleToggleScreenShare}
+              title={isScreenSharing ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
+              aria-label={isScreenSharing ? "Dừng chia sẻ màn hình" : "Chia sẻ màn hình"}
+              aria-pressed={isScreenSharing}
+            >
+              {isScreenSharing ? <MonitorOff size={21} /> : <MonitorUp size={21} />}
+            </button>
+          )}
+
           <button
-            className="p-3 rounded-full bg-zinc-700 hover:bg-zinc-600 text-white"
+            type="button"
+            className={styles.controlBtn}
             title="Thêm người"
             aria-label="Thêm người"
             onClick={onAddPeople}
             disabled={!onAddPeople}
           >
-            <UserPlus size={24} />
+            <UserPlus size={20} />
           </button>
 
           <button
-            className="p-3 rounded-full bg-red-500 hover:bg-red-600 text-white"
+            type="button"
+            className={`${styles.controlBtn} ${styles.controlBtnEnd}`}
             onClick={handleEndCallLocal}
             title="Kết thúc cuộc gọi"
+            aria-label="Kết thúc cuộc gọi"
           >
-            <Phone size={24} style={{ transform: "rotate(135deg)" }} />
+            <PhoneOff size={21} />
           </button>
         </div>
       </div>

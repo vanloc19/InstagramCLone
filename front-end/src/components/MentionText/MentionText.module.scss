@@ -1,0 +1,25 @@
+.link {
+  color: var(--ig-link-text, #708dff);
+  text-decoration: none;
+  font-weight: 500;
+  cursor: pointer;
+  word-break: break-word;
+
+  &:hover {
+    text-decoration: underline;
+    color: var(--ig-borderless-button-text-hover, #85a1ff);
+  }
+}
+
+.linkOnAccent {
+  color: #dbe6ff;
+  text-decoration: none;
+  font-weight: 500;
+  cursor: pointer;
+  word-break: break-word;
+
+  &:hover {
+    text-decoration: underline;
+    color: #ffffff;
+  }
+}

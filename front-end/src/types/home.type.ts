@@ -6,6 +6,12 @@ export interface Author {
   checkMark: boolean;
 }
 
+export interface PostMediaItem {
+  url: string;
+  publicId?: string;
+  type: "image" | "video";
+}
+
 export interface Post {
   likes: number;
   _id: string;
@@ -13,6 +19,7 @@ export interface Post {
   fileUrl: string;
   filePublicId: string;
   type: "image" | "video";
+  media?: PostMediaItem[];
   author: Author;
   createdAt: string; // ISO date string
   updatedAt: string;

@@ -9,17 +9,74 @@ import React, {
   ReactNode,
 } from "react";
 import { getUser } from "@/server/user";
-import { GetUserResponse } from "@/types/user.type";
+import { GetUserResponse, User } from "@/types/user.type";
 
 const CACHED_USER_KEY = "cached_user_profile";
+export const USER_UPDATED_EVENT = "ig-user-updated";
 
 interface UserContextType {
   user: GetUserResponse["user"] | null;
   loading: boolean;
   refreshUser: (username?: string) => Promise<void>;
+  updateCurrentUser: (patch: Partial<User>) => void;
 }
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
+
+function persistUserSnapshot(u: User) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      CACHED_USER_KEY,
+      JSON.stringify({
+        _id: u._id,
+        id: u.id || u._id,
+        username: u.username,
+        fullName: u.fullName,
+        profilePicture: u.profilePicture,
+        bio: u.bio,
+        website: u.website,
+        gender: u.gender,
+        email: u.email,
+        phoneNumber: u.phoneNumber,
+        isPrivate: u.isPrivate,
+        showThreadsBadge: u.showThreadsBadge,
+        showActivityStatus: u.showActivityStatus,
+        notificationPreferences: u.notificationPreferences,
+        language: u.language,
+        checkMark: u.checkMark,
+        authType: u.authType,
+      })
+    );
+    if (u.username) {
+      localStorage.setItem("username", u.username);
+    }
+    if (u.profilePicture) {
+      localStorage.setItem("profilePicture", u.profilePicture);
+    }
+    const rawLegacyUser = localStorage.getItem("user");
+    if (rawLegacyUser) {
+      try {
+        const parsed = JSON.parse(rawLegacyUser);
+        localStorage.setItem(
+          "user",
+          JSON.stringify({
+            ...parsed,
+            username: u.username ?? parsed.username,
+            fullName: u.fullName ?? parsed.fullName,
+            bio: u.bio ?? parsed.bio,
+            profilePicture: u.profilePicture ?? parsed.profilePicture,
+            isPrivate: u.isPrivate ?? parsed.isPrivate,
+          })
+        );
+      } catch {
+        // Ignore malformed legacy storage entry
+      }
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const UserProvider: React.FC<{ children: ReactNode }> = ({
   children,
@@ -40,6 +97,23 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
     } catch {
       // Ignore corrupt cache
     }
+  }, []);
+
+  const updateCurrentUser = useCallback((patch: Partial<User>) => {
+    setUser((prev) => {
+      const next = prev ? ({ ...prev, ...patch } as User) : (patch as User);
+      if (next && (next.username || next._id)) {
+        persistUserSnapshot(next);
+        if (typeof window !== "undefined") {
+          queueMicrotask(() => {
+            window.dispatchEvent(
+              new CustomEvent(USER_UPDATED_EVENT, { detail: next })
+            );
+          });
+        }
+      }
+      return next;
+    });
   }, []);
 
   const fetchUser = useCallback(async (username?: string) => {
@@ -64,24 +138,10 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
       const response = await getUser(finalUsername);
       if (response?.user) {
         setUser(response.user);
-        try {
-          localStorage.setItem(
-            CACHED_USER_KEY,
-            JSON.stringify({
-              _id: response.user._id,
-              id: response.user.id || response.user._id,
-              username: response.user.username,
-              fullName: response.user.fullName,
-              profilePicture: response.user.profilePicture,
-              checkMark: response.user.checkMark,
-            })
-          );
-        } catch {
-          // Ignore storage quota errors
-        }
+        persistUserSnapshot(response.user);
       }
-    } catch (error) {
-      console.error("Lỗi khi lấy dữ liệu người dùng:", error);
+    } catch {
+      // handled silently
     } finally {
       setLoading(false);
     }
@@ -92,7 +152,9 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
   }, [fetchUser]);
 
   return (
-    <UserContext.Provider value={{ user, loading, refreshUser: fetchUser }}>
+    <UserContext.Provider
+      value={{ user, loading, refreshUser: fetchUser, updateCurrentUser }}
+    >
       {children}
     </UserContext.Provider>
   );

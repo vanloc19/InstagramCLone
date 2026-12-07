@@ -1,48 +1,114 @@
+"use client";
+
 import React from "react";
+import Link from "next/link";
+import styles from "./MentionText.module.scss";
 
 interface MentionTextProps {
   text: string;
   className?: string;
   style?: React.CSSProperties;
+  tone?: "default" | "onAccent";
 }
 
-// Component để hiển thị text với mentions được highlight
+// Match http(s)://..., www...., or @username (supports letters, numbers, _, and dots like @quynhanh.style)
+// Negative lookbehind avoids matching emails like hr@astraler.com as @mentions.
+const TOKEN_REGEX =
+  /((?:https?:\/\/|www\.)[^\s<>"'`]+)|((?<![\p{L}\p{N}_.-])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.]*[\p{L}\p{N}_])?)/gu;
+
+function trimTrailingPunctuation(raw: string): { core: string; trailing: string } {
+  let core = raw;
+  let trailing = "";
+  while (core.length > 0 && /[.,;:!?)\]}"']$/.test(core)) {
+    const last = core[core.length - 1];
+    if (last === ")" && (core.match(/\(/g)?.length || 0) >= (core.match(/\)/g)?.length || 0)) {
+      break;
+    }
+    trailing = last + trailing;
+    core = core.slice(0, -1);
+  }
+  return { core, trailing };
+}
+
 export const MentionText: React.FC<MentionTextProps> = ({
   text,
   className,
   style,
+  tone = "default",
 }) => {
-  // Regex để tìm mentions (@username)
-  const mentionRegex = /@([\p{L}\p{N}_]+)/gu;
+  if (!text) return null;
 
-  // Split text thành các phần, giữ lại mentions
-  const parts = text.split(mentionRegex);
+  const linkClass = tone === "onAccent" ? styles.linkOnAccent : styles.link;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+
+  TOKEN_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = TOKEN_REGEX.exec(text)) !== null) {
+    const matchIndex = match.index;
+    const fullMatch = match[0];
+    const urlMatch = match[1];
+    const mentionMatch = match[2];
+
+    if (matchIndex > lastIndex) {
+      nodes.push(
+        <React.Fragment key={`t-${lastIndex}`}>
+          {text.slice(lastIndex, matchIndex)}
+        </React.Fragment>
+      );
+    }
+
+    if (urlMatch) {
+      const { core, trailing } = trimTrailingPunctuation(urlMatch);
+      if (core) {
+        const href = /^https?:\/\//i.test(core) ? core : `https://${core}`;
+        nodes.push(
+          <a
+            key={`u-${matchIndex}`}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={linkClass}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {core}
+          </a>
+        );
+      }
+      if (trailing) {
+        nodes.push(
+          <React.Fragment key={`ut-${matchIndex}`}>{trailing}</React.Fragment>
+        );
+      }
+    } else if (mentionMatch) {
+      const username = mentionMatch.slice(1);
+      nodes.push(
+        <Link
+          key={`m-${matchIndex}`}
+          href={`/${encodeURIComponent(username)}`}
+          className={linkClass}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {mentionMatch}
+        </Link>
+      );
+    }
+
+    lastIndex = matchIndex + fullMatch.length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(
+      <React.Fragment key={`e-${lastIndex}`}>
+        {text.slice(lastIndex)}
+      </React.Fragment>
+    );
+  }
 
   return (
     <span className={className} style={style}>
-      {parts.map((part, index) => {
-        // Nếu index lẻ, đây là username được mention
-        if (index % 2 === 1) {
-          return (
-            <span
-              key={index}
-              style={{
-                color: "#1877f2", // Màu xanh của Facebook
-                fontWeight: "600",
-                cursor: "pointer",
-              }}
-              onClick={() => {
-                // Có thể thêm logic để navigate đến profile user
-                console.log("Clicked on mention:", part);
-              }}
-            >
-              @{part}
-            </span>
-          );
-        }
-        // Nếu index chẵn, đây là text thường
-        return <span key={index}>{part}</span>;
-      })}
+      {nodes}
     </span>
   );
 };

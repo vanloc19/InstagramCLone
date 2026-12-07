@@ -1,115 +1,125 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
+import { Check, AlertCircle, X } from "lucide-react";
 import styles from "./LoadingComponent.module.scss";
-import { X } from "lucide-react";
 
 interface LoadingComponentProps {
   status?: "uploading" | "success" | "error" | null;
   errorMessage?: string;
-  onClose?: () => void; // Thêm prop này
+  onClose?: () => void;
+  uploadingText?: string;
+  successTitle?: string;
+  successText?: string;
+  errorTitle?: string;
 }
 
 export default function LoadingComponent({
   status = "uploading",
   errorMessage = "Đăng bài thất bại",
   onClose,
+  uploadingText = "Đang đăng bài viết...",
+  successTitle = "Đã chia sẻ bài viết",
+  successText = "Đã chia sẻ bài viết của bạn.",
+  errorTitle = "Không thể đăng bài",
 }: LoadingComponentProps) {
-  const handleReload = () => {
-    window.location.reload();
-  };
+  const isLocked = status === "uploading";
+
+  // Strictly block Escape key while uploading so user cannot dismiss or interrupt publishing
+  useEffect(() => {
+    if (!isLocked) return;
+    const blockEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", blockEscape, true);
+    return () => window.removeEventListener("keydown", blockEscape, true);
+  }, [isLocked]);
+
+  const headerTitle =
+    status === "uploading"
+      ? "Đang chia sẻ"
+      : status === "success"
+      ? successTitle
+      : errorTitle;
 
   return (
     <div
-      className={`flex flex-col items-center justify-center p-4 rounded-lg ${styles.modalOverlay}`}
+      className={styles.modalOverlay}
+      role="dialog"
+      aria-modal="true"
+      aria-busy={isLocked}
+      aria-label={headerTitle}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        if (!isLocked && e.target === e.currentTarget && onClose) {
+          onClose();
+        }
+      }}
     >
-      <button
-        className="absolute top-2 right-2 cursor-pointer"
-        onClick={status === "error" && onClose ? onClose : handleReload} // Ưu tiên gọi onClose khi lỗi, còn lại reload
+      <div
+        className={styles.dialog}
+        onMouseDown={(e) => e.stopPropagation()}
       >
-        <X size={30} />
-      </button>
+        <div className={styles.dialogHeader}>
+          <span>{headerTitle}</span>
+          {!isLocked && onClose && (
+            <button
+              type="button"
+              className={styles.closeBtn}
+              onClick={onClose}
+              aria-label="Đóng"
+            >
+              <X size={20} />
+            </button>
+          )}
+        </div>
 
-      {status === "uploading" && (
-        <>
-          {/* Loading indicator with Instagram-like gradient ring */}
-          <div className="relative w-24 h-24 mb-1">
-            {/* Gradient ring with auto-rotating animation */}
-            <div className="absolute inset-0 rounded-full animate-spin">
-              {/* Same gradient style as in the AddStory component */}
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-yellow-500 via-red-500 to-purple-500 p-1">
-                {/* Inner circle (empty for loading) */}
-                <div className="w-full h-full rounded-full bg-[#111]"></div>
+        <div className={styles.dialogBody}>
+          {status === "uploading" && (
+            <>
+              <div className={`${styles.ring} ${styles.ringSpin}`}>
+                <div className={styles.ringInner} />
               </div>
-            </div>
-          </div>
-          <span className="text-sm text-gray-400 font-semibold mt-4">
-            Đang đăng bài...
-          </span>
-        </>
-      )}
+              <p className={styles.statusText}>{uploadingText}</p>
+              <p className={styles.subText}>
+                Vui lòng giữ nguyên trang cho đến khi hoàn tất.
+              </p>
+            </>
+          )}
 
-      {status === "success" && (
-        <>
-          {/* Loading indicator with Instagram-like gradient ring */}
-          <div className="relative w-24 h-24 mb-1">
-            {/* Gradient ring with auto-rotating animation */}
-            <div className="absolute inset-0 rounded-full animate-spin">
-              {/* Same gradient style as in the AddStory component */}
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-yellow-500 via-red-500 to-purple-500 p-1">
-                {/* Inner circle (empty for loading) */}
-                <div className="w-full h-full rounded-full bg-[#111]"></div>
+          {status === "success" && (
+            <>
+              <div className={styles.ring}>
+                <div className={styles.ringInner}>
+                  <Check size={40} strokeWidth={2.4} className="text-[#f5f5f5]" />
+                </div>
               </div>
-            </div>
-          </div>
-          <span className="text-sm text-gray-400 font-semibold mt-4">
-            Đăng bài thành công
-          </span>
-        </>
-      )}
+              <p className={styles.statusText}>{successText}</p>
+            </>
+          )}
 
-      {status === "error" && (
-        <>
-          {/* Loading indicator with Instagram-like gradient ring */}
-          <div className="relative w-24 h-24 mb-1">
-            {/* Gradient ring with auto-rotating animation */}
-            <div className="absolute inset-0 rounded-full animate-spin">
-              {/* Same gradient style as in the AddStory component */}
-              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-yellow-500 via-red-500 to-purple-500 p-1">
-                {/* Inner circle (empty for loading) */}
-                <div className="w-full h-full rounded-full bg-[#111]"></div>
+          {status === "error" && (
+            <>
+              <div className={styles.errorRing}>
+                <AlertCircle size={36} strokeWidth={2} />
               </div>
-            </div>
-          </div>
-          <span className="text-sm text-gray-400 font-semibold mt-4">
-            {errorMessage}
-          </span>
-        </>
-      )}
-
-      {status === "error" && onClose && (
-        <button
-          className="mt-4 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600"
-          onClick={onClose}
-        >
-          Đóng
-        </button>
-      )}
-
-      <style jsx global>{`
-        @keyframes spin {
-          0% {
-            transform: rotate(0deg);
-          }
-          100% {
-            transform: rotate(360deg);
-          }
-        }
-
-        .animate-spin {
-          animation: spin 1.5s linear infinite;
-        }
-      `}</style>
+              <p className={styles.statusText}>{errorMessage}</p>
+              {onClose && (
+                <button
+                  type="button"
+                  className={styles.retryBtn}
+                  onClick={onClose}
+                >
+                  Đóng
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,9 @@ export type RecentChat = {
   user: {
     _id: string;
     username: string;
+    fullName?: string;
+    nickname?: string;
+    muted?: boolean;
     profilePicture?: string;
     checkMark: boolean;
     isOnline: boolean;
@@ -25,10 +28,19 @@ export type RecentChat = {
     senderId: string | null;
     _id: string;
     message: string;
+    isRecalled?: boolean;
     isOwnMessage: boolean;
     createdAt: string;
     isRead: boolean;
+    call?: Message['call'];
   };
+};
+
+export type ChatPreferences = {
+  muted: boolean;
+  nickname: string;
+  isBlockedByMe: boolean;
+  hasBlockedMe: boolean;
 };
 
 // Hàm tiện ích để lấy token từ localStorage
@@ -38,6 +50,19 @@ const getAuthToken = (): string | null => {
   }
   return null;
 };
+
+export type InboxPage = {
+  items: ({ kind: 'direct'; chat: RecentChat } | { kind: 'group'; group: import('./groups').GroupConversation } | { kind: 'recipient'; user: RecentChat['user'] })[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+export async function getInbox(before?: string): Promise<InboxPage> {
+  const response = await fetch(`${BASE_URL}/messenger/inbox?limit=20${before ? `&before=${encodeURIComponent(before)}` : ''}`, {
+    headers: { Authorization: `Bearer ${getAuthToken() || ''}` }, credentials: 'include',
+  });
+  if (!response.ok) throw new Error('Không thể tải hội thoại.');
+  return response.json();
+}
 
 // Lấy danh sách chat gần đây
 export const getRecentChats = async (): Promise<RecentChat[]> => {
@@ -102,8 +127,7 @@ export const getMessages = async (
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-    console.error("Response lỗi:", errorText);
+    await res.text().catch(() => "");
     throw new Error("Lỗi khi lấy tin nhắn");
   }
   return res.json();
@@ -112,13 +136,14 @@ export const getMessages = async (
 // Lấy tin nhắn với phân trang kiểu infinite scroll (dùng before, limit)
 export const getMessagesWithPagination = async (
   userId: string,
-  before?: string, // ISO date string hoặc undefined
-  limit = 20,
+  before?: string, // Owned message-ID cursor
+  limit = 50,
   signal?: AbortSignal
 ): Promise<{
   messages: Message[];
   hasMore: boolean;
   oldestTimestamp: string | null;
+  nextCursor?: string | null;
 }> => {
   const token = getAuthToken();
   let url = `${BASE_URL}/messenger/getMessagesWithPagination/${userId}?limit=${limit}`;
@@ -135,19 +160,25 @@ export const getMessagesWithPagination = async (
   });
 
   if (!res.ok) {
-    const errorText = await res.text();
-    console.error("Response lỗi:", errorText);
+    await res.text().catch(() => "");
     throw new Error("Lỗi khi lấy tin nhắn (infinite scroll)");
   }
-  return res.json();
+  const page = await res.json();
+  const id = (value: string | { _id: string }) => typeof value === 'string' ? value : value._id;
+  return { ...page, messages: page.messages.map((item: Message & { isRead?: boolean }) => ({
+    ...item, id: item._id, senderId: id(item.senderId), receiverId: id(item.receiverId),
+    read: item.isRead ?? item.read ?? false, content: item.message || '',
+    replyTo: typeof item.replyTo === 'object' && item.replyTo ? id(item.replyTo) : item.replyTo,
+  })) };
 };
 
-// Gửi tin nhắn qua REST API
+// Gửi tin nhắn qua REST API (hỗ trợ cả file upload và đính kèm mediaUrl/mediaType từ Story)
 export const sendMessage = async (
   receiverId: string,
   message: string,
   file?: File,
-  replyTo?: string
+  replyTo?: string,
+  storyMedia?: { mediaUrl: string; mediaType: "image" | "video" }
 ): Promise<{ message: Message }> => {
   const token = getAuthToken();
   if (!token) throw new Error("Không có token xác thực");
@@ -169,13 +200,12 @@ export const sendMessage = async (
       body: formData,
     });
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("File upload error response:", errorText);
+      await response.text().catch(() => "");
       throw new Error("Không thể gửi tin nhắn (file)");
     }
     return response.json();
   } else {
-    // Gửi text như cũ
+    // Gửi text (và mediaUrl/mediaType nếu thả tim / trả lời Story)
     const response = await fetch(`${BASE_URL}/messenger/sendMessage`, {
       method: "POST",
       headers: {
@@ -187,6 +217,12 @@ export const sendMessage = async (
         receiverId,
         message,
         ...(replyTo ? { replyTo } : {}),
+        ...(storyMedia?.mediaUrl
+          ? {
+              mediaUrl: storyMedia.mediaUrl,
+              mediaType: storyMedia.mediaType,
+            }
+          : {}),
       }),
     });
     if (!response.ok) {
@@ -301,25 +337,157 @@ export const getUserStatus = async (
   return data;
 };
 
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" },
+  { urls: "stun:stun.cloudflare.com:3478" },
+];
+
 export const createPeerConnection = async () => {
   try {
     const res = await fetch(`${BASE_URL}/ice-token`);
-    if (!res.ok) {
-      throw new Error("Không thể lấy ice-token");
+    if (res.ok) {
+      const data = await res.json();
+      const iceServers =
+        Array.isArray(data?.iceServers) && data.iceServers.length > 0
+          ? data.iceServers
+          : FALLBACK_ICE_SERVERS;
+      return {
+        peer: new RTCPeerConnection({ iceServers }),
+        iceData: { ...data, iceServers },
+      };
     }
-
-    const data = await res.json();
-
-    const peer = new RTCPeerConnection({
-      iceServers: data.iceServers,
-    });
-
-    return {
-      peer,
-      iceData: data,
-    };
-  } catch (error) {
-    console.error("Lỗi lấy ICE servers:", error);
-    throw error;
+  } catch {
+    // Fallback to public STUN servers when /api/ice-token is unavailable
   }
+
+  return {
+    peer: new RTCPeerConnection({ iceServers: FALLBACK_ICE_SERVERS }),
+    iceData: { iceServers: FALLBACK_ICE_SERVERS, fallback: true },
+  };
 };
+
+export type SearchMessengerUser = {
+  _id: string;
+  username: string;
+  fullName?: string;
+  profilePicture?: string;
+  checkMark?: boolean;
+  bio?: string;
+  isSelf?: boolean;
+  isOnline?: boolean;
+  lastActive?: string;
+  lastOnline?: string;
+};
+
+export async function searchMessenger(q: string): Promise<{
+  users: SearchMessengerUser[];
+  groups: import("./groups").GroupConversation[];
+}> {
+  const token = getAuthToken();
+  const res = await fetch(
+    `${BASE_URL}/messenger/search?q=${encodeURIComponent(q)}`,
+    {
+      method: "GET",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: "include",
+    }
+  );
+  if (!res.ok) throw new Error("Không thể tìm kiếm hội thoại");
+  return res.json();
+}
+
+export async function getChatPreferences(targetUserId: string): Promise<ChatPreferences> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/preferences/${encodeURIComponent(targetUserId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể tải tùy chọn trò chuyện");
+  return data;
+}
+
+export async function updateChatPreferences(
+  targetUserId: string,
+  patch: { muted?: boolean; nickname?: string; blocked?: boolean }
+): Promise<ChatPreferences> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/preferences/${encodeURIComponent(targetUserId)}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    credentials: "include",
+    body: JSON.stringify(patch),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể cập nhật tùy chọn");
+  return data;
+}
+
+export async function reportChatUser(
+  targetUserId: string,
+  reason: string,
+  details = ""
+): Promise<{ ok: boolean; reportId: string; message: string }> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/report/${encodeURIComponent(targetUserId)}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    credentials: "include",
+    body: JSON.stringify({ reason, details }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể gửi báo cáo");
+  return data;
+}
+
+export async function clearDirectConversation(targetUserId: string): Promise<{ ok: boolean }> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/conversations/${encodeURIComponent(targetUserId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể xóa đoạn chat");
+  return data;
+}
+
+export async function recallDirectMessage(messageId: string): Promise<{ ok: boolean; messageId: string; recalledAt: string }> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/messages/${encodeURIComponent(messageId)}/recall`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể thu hồi tin nhắn");
+  return data;
+}
+
+export async function deleteDirectMessageForMe(messageId: string): Promise<{ ok: boolean; messageId: string }> {
+  const token = getAuthToken();
+  if (!token) throw new Error("Không có token xác thực");
+  const res = await fetch(`${BASE_URL}/messenger/messages/${encodeURIComponent(messageId)}/me`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "include",
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || "Không thể xóa tin nhắn");
+  return data;
+}

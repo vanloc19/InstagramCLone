@@ -1,12 +1,12 @@
 .sidebar {
   width: 240px;
-  color: #fff;
+  color: var(--ig-primary-text);
   height: 100dvh;
   padding: 16px 12px 20px 12px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #262626;
-  background-color: #000;
+  border-right: 1px solid var(--ig-separator);
+  background-color: var(--ig-primary-background);
   z-index: 900;
   position: fixed;
   top: 0;
@@ -35,17 +35,17 @@
 
   @media (max-width: 768px) {
     width: 100% !important;
-    height: 60px;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
     position: fixed;
     top: auto;
     bottom: 0;
     left: 0;
     flex-direction: row;
     align-items: center;
-    padding: 7px;
+    padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
     border-right: none;
-    border-top: 1px solid #262626;
-    background-color: #0d1015;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: var(--ig-primary-background, #0c1014);
     overflow: hidden;
   }
 }
@@ -85,7 +85,7 @@
   display: inline-flex;
   align-items: center;
   height: 32px;
-  color: #fff;
+  color: var(--ig-primary-text);
 }
 
 .logoExpanded {
@@ -175,7 +175,7 @@
   text-align: left;
 
   &:hover {
-    background-color: #1a1a1a;
+    background-color: var(--ig-hover-overlay);
 
     @media (max-width: 768px) {
       background-color: transparent;
@@ -209,7 +209,7 @@
 
   @media (max-width: 768px) {
     width: auto;
-    padding: 8px 12px !important;
+    padding: 8px 14px !important;
   }
 }
 
@@ -258,11 +258,15 @@
 }
 
 .active {
-  background-color: #1a1a1a;
-  font-weight: 600;
+  background-color: transparent;
+  font-weight: 700;
 
-  @media (max-width: 768px) {
-    background-color: transparent;
+  &:hover {
+    background-color: var(--ig-hover-overlay);
+
+    @media (max-width: 768px) {
+      background-color: transparent;
+    }
   }
 }
 
@@ -289,7 +293,7 @@
 }
 
 .navItem.avatar.active img {
-  border: 2px solid #fff;
+  border: 2px solid var(--ig-primary-text);
   padding: 1px;
 }
 
@@ -304,9 +308,9 @@
 
 @media (max-width: 768px) {
   .item2,
-  .item4,
-  .item8,
-  .item6 {
+  .item6,
+  .item7,
+  .item8 {
     display: none;
   }
 }
@@ -357,25 +361,33 @@
   }
 
   @media (max-width: 768px) {
-    height: 60px;
-    padding: 7px;
+    height: calc(52px + env(safe-area-inset-bottom, 0px));
+    padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
   }
 }
 
 @media (max-width: 768px) {
-  .item3 {
-    order: 5;
+  .item1 {
+    order: 1;
   }
 
-  .item5 {
+  .item3 {
+    order: 2;
+  }
+
+  .item4 {
     order: 3;
   }
 
+  .item5 {
+    order: 4;
+  }
+
   .avatar {
-    order: 6;
+    order: 5;
     img {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
     }
   }
 }

@@ -1,50 +1,42 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Settings, ArrowLeft, LogOut, X } from "lucide-react";
+import React, { useMemo, useState, useEffect } from "react";
+import { ArrowLeft, Search, X, Shield, Menu } from "lucide-react";
 import { useRouter } from "next/navigation";
-import MobileHeader from "./MobileHeader";
 import MobileSidebar from "./MobileSidebar";
 import AccountContent from "./AccountContent";
 import PrivacyContent from "./PrivacyContent";
 import SecurityContent from "./SecurityContent";
 import NotificationsContent from "./NotificationsContent";
-import { tabs } from "./tab";
+import { LanguageContent, HelpContent, AboutContent } from "./ExtraTabs";
+import { tabs, SettingTab } from "./tab";
 import useLogout from "@/app/hooks/useLogout";
 import styles from "./Setting.module.scss";
 
+const GROUP_LABELS: { key: SettingTab["group"]; label: string }[] = [
+  { key: "use", label: "Cách bạn dùng Instagram" },
+  { key: "audience", label: "Ai có thể xem nội dung của bạn" },
+  { key: "app", label: "Ứng dụng và file phương tiện của bạn" },
+  { key: "support", label: "Thông tin khác và hỗ trợ" },
+];
+
 export default function Setting() {
   const [activeTab, setActiveTab] = useState("account");
+  const [searchQuery, setSearchQuery] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
-  const [isInitialized, setIsInitialized] = useState(false);
   const router = useRouter();
   const { handleLogout, isLoggingOut, logoutError } = useLogout();
 
-  // Chỉ chạy một lần khi component mount để check mobile
   useEffect(() => {
-    const isMobile = window.innerWidth < 768;
-    if (isMobile) {
-      setActiveTab(""); // Không active tab nào trên mobile
-      setMobileMenuOpen(true); // Mở sidebar sẵn
-    }
-    setIsInitialized(true);
-  }, []);
-
-  const handleBack = () => {
-    // Nếu đang ở mobile và chưa mở sidebar thì mở sidebar, clear tab
-    if (window.innerWidth < 768 && !mobileMenuOpen) {
-      setMobileMenuOpen(true);
-      setActiveTab("");
-    } else {
-      router.back();
-    }
-  };
-
-  const onLogout = async () => {
-    await handleLogout();
-    setShowLogoutModal(false);
-  };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && showLogoutModal && !isLoggingOut) {
+        setShowLogoutModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showLogoutModal, isLoggingOut]);
 
   const handleTabClick = (tabId: string) => {
     if (tabId === "logout") {
@@ -54,95 +46,70 @@ export default function Setting() {
     }
   };
 
+  const onLogout = async () => {
+    await handleLogout();
+    setShowLogoutModal(false);
+  };
+
+  const filteredTabs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tabs;
+    return tabs.filter(
+      (t) =>
+        t.label.toLowerCase().includes(q) ||
+        (t.keywords && t.keywords.toLowerCase().includes(q))
+    );
+  }, [searchQuery]);
+
+  const activeTabMeta = tabs.find((t) => t.id === activeTab);
+
   const renderTabContent = () => {
     switch (activeTab) {
       case "account":
         return <AccountContent />;
+      case "notifications":
+        return <NotificationsContent />;
       case "privacy":
         return <PrivacyContent />;
       case "security":
         return <SecurityContent />;
-      case "notifications":
-        return <NotificationsContent />;
+      case "language":
+        return <LanguageContent />;
+      case "help":
+        return <HelpContent />;
+      case "about":
+        return <AboutContent />;
       default:
-        return (
-          <div className="flex items-center justify-center h-40 text-gray-400">
-            Chưa có nội dung cho tab này
-          </div>
-        );
+        return <AccountContent />;
     }
   };
 
-  // Modal đăng xuất
-  const LogoutModal = () => {
-    if (!showLogoutModal) return null;
-
-    return (
-      <div
-        className={`fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4 ${styles.container}`}
-      >
-        <div className="bg-gray-800 rounded-xl max-w-md w-full shadow-2xl transform transition-all animate-fade-in">
-          <div className="flex items-center justify-between p-5 border-b border-gray-700">
-            <div className="flex items-center space-x-3">
-              <LogOut size={22} className="text-red-500" />
-              <h3 className="text-xl font-semibold">Đăng xuất tài khoản</h3>
-            </div>
-            <button
-              onClick={() => setShowLogoutModal(false)}
-              className="text-gray-400 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          <div className="p-6">
-            <p className="mb-6 text-gray-300">
-              Bạn có chắc chắn muốn đăng xuất khỏi tài khoản của mình?
-            </p>
-
-            {logoutError && (
-              <div className="mb-4 p-3 bg-red-900/50 border border-red-700 rounded-md text-red-200">
-                {logoutError}
-              </div>
-            )}
-
-            <div className="flex space-x-3 justify-end">
-              <button
-                onClick={() => setShowLogoutModal(false)}
-                className="px-4 py-2 rounded-md border border-gray-600 hover:bg-gray-700 transition-colors"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={onLogout}
-                disabled={isLoggingOut}
-                className="bg-gray-800 hover:bg-red-700 text-white px-4 py-2 rounded-md transition-colors disabled:bg-gray-600 disabled:cursor-not-allowed flex items-center"
-              >
-                {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Không render gì cho đến khi đã initialize xong
-  if (!isInitialized) {
-    return null;
-  }
-
   return (
-    <div className="flex flex-col md:flex-row text-white min-h-screen">
+    <div className={styles.page}>
       {/* Mobile Header */}
-      <MobileHeader
-        activeTab={activeTab}
-        tabs={tabs}
-        setMobileMenuOpen={setMobileMenuOpen}
-        handleBack={handleBack}
-      />
+      <div className={styles.mobileBar}>
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="text-[#f5f5f5] p-1"
+          aria-label="Quay lại"
+        >
+          <ArrowLeft size={22} />
+        </button>
+        <h1 className="text-[16px] font-semibold text-[#f5f5f5] truncate">
+          {activeTabMeta?.label || "Cài đặt"}
+        </h1>
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="text-[#f5f5f5] p-1"
+          aria-label="Mở menu cài đặt"
+        >
+          <Menu size={22} />
+        </button>
+      </div>
 
-      {/* Mobile Sidebar */}
+      {/* Mobile Drawer */}
       <MobileSidebar
         mobileMenuOpen={mobileMenuOpen}
         setMobileMenuOpen={setMobileMenuOpen}
@@ -151,74 +118,162 @@ export default function Setting() {
         tabs={tabs}
       />
 
-      {/* Desktop Sidebar */}
-      <div className="hidden md:block md:w-1/4 lg:w-1/5 border-r border-[#333] p-4">
-        {/* Top section: Back on the left, Settings + Title on the right */}
-        <div className="flex items-center justify-between mb-6">
-          {/* Left: Back */}
-          <div className="text-white">
-            <button onClick={handleBack} className="text-white cursor-pointer">
-              <ArrowLeft size={20} />
+      {/* Official Instagram Desktop Settings Sidebar */}
+      <aside className={styles.sidebar} aria-label="Danh mục cài đặt">
+        <h1 className={styles.sidebarTitle}>Cài đặt</h1>
+
+        <div className={styles.searchWrap}>
+          <Search size={15} className={styles.searchIcon} />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Tìm kiếm"
+            className={styles.searchInput}
+            aria-label="Tìm kiếm cài đặt"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className={styles.searchClear}
+              onClick={() => setSearchQuery("")}
+              aria-label="Xóa từ khóa"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        {/* Account Center Card */}
+        {!searchQuery.trim() && (
+          <div className={styles.navGroup}>
+            <p className={styles.navGroupLabel}>Tài khoản của bạn</p>
+            <button
+              type="button"
+              onClick={() => setActiveTab("security")}
+              className={`${styles.metaCard} ${
+                activeTab === "security" ? styles.metaCardActive : ""
+              }`}
+            >
+              <div className={styles.metaCardBrand}>
+                <Shield size={18} strokeWidth={2} />
+                <span>Trung tâm tài khoản</span>
+              </div>
+              <p className={styles.metaCardDesc}>
+                Mật khẩu, bảo mật, thông tin cá nhân, email và số điện thoại.
+              </p>
             </button>
           </div>
+        )}
 
-          {/* Right: Settings icon + Title */}
-          <div className="flex items-center space-x-2">
-            <Settings size={24} className="text-white" />
-            <h1 className="text-xl font-semibold text-white">Cài đặt</h1>
+        {/* Grouped Navigation Items */}
+        {GROUP_LABELS.map((group) => {
+          const groupItems = filteredTabs.filter((t) => t.group === group.key);
+          if (groupItems.length === 0) return null;
+          return (
+            <div key={group.key} className={styles.navGroup}>
+              <p className={styles.navGroupLabel}>{group.label}</p>
+              {groupItems.map((tab) => {
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => handleTabClick(tab.id)}
+                    className={`${styles.navItem} ${
+                      isActive ? styles.navItemActive : ""
+                    }`}
+                  >
+                    <span className={styles.navIcon}>{tab.icon}</span>
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+
+        {/* Logout Item */}
+        {filteredTabs.some((t) => t.id === "logout") && (
+          <>
+            <div className={styles.divider} />
+            {filteredTabs
+              .filter((t) => t.id === "logout")
+              .map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleTabClick(tab.id)}
+                  className={`${styles.navItem} ${styles.navItemDanger}`}
+                >
+                  <span className={styles.navIcon}>{tab.icon}</span>
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+          </>
+        )}
+
+        {filteredTabs.length === 0 && (
+          <p className="text-xs text-[#a8a8a8] px-3 py-4 text-center">
+            Không tìm thấy mục cài đặt phù hợp.
+          </p>
+        )}
+      </aside>
+
+      {/* Main Centered Content Column */}
+      <main className={styles.main}>
+        <div className={styles.mainInner}>
+          <h2 className={styles.sectionHeading}>
+            {activeTabMeta?.label || "Chỉnh sửa trang cá nhân"}
+          </h2>
+          {renderTabContent()}
+        </div>
+      </main>
+
+      {/* Instagram-style Stacked Logout Modal */}
+      {showLogoutModal && (
+        <div
+          className={styles.logoutOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ig-logout-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isLoggingOut) {
+              setShowLogoutModal(false);
+            }
+          }}
+        >
+          <div className={styles.logoutDialog}>
+            <div className={styles.logoutHeader}>
+              <h3 id="ig-logout-modal-title" className={styles.logoutTitle}>
+                Đăng xuất khỏi tài khoản?
+              </h3>
+              <p className={styles.logoutSubtitle}>
+                Bạn sẽ cần đăng nhập lại để tiếp tục sử dụng Instagram.
+              </p>
+              {logoutError && (
+                <p className="mt-3 text-xs text-[#ed4956]">{logoutError}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              disabled={isLoggingOut}
+              className={`${styles.logoutAction} ${styles.logoutDanger}`}
+            >
+              {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLogoutModal(false)}
+              disabled={isLoggingOut}
+              className={`${styles.logoutAction} ${styles.logoutCancel}`}
+            >
+              Hủy
+            </button>
           </div>
         </div>
-
-        {/* Tabs */}
-        <div className="space-y-1">
-          {tabs.map((tab) => (
-            <div
-              key={tab.id}
-              onClick={() => handleTabClick(tab.id)}
-              className={`flex items-center space-x-3 p-3 rounded-lg cursor-pointer transition-colors ${
-                activeTab === tab.id && tab.id !== "logout"
-                  ? "bg-gray-800"
-                  : "hover:bg-gray-800"
-              } ${tab.id === "logout" ? "text-gray-400" : ""}`}
-            >
-              <span
-                className={
-                  activeTab === tab.id && tab.id !== "logout"
-                    ? "text-white"
-                    : tab.id === "logout"
-                    ? ""
-                    : "text-gray-400"
-                }
-              >
-                {tab.icon}
-              </span>
-              <span
-                className={
-                  activeTab === tab.id && tab.id !== "logout"
-                    ? "text-white"
-                    : tab.id === "logout"
-                    ? ""
-                    : "text-gray-400"
-                }
-              >
-                {tab.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="w-full md:w-3/4 lg:w-4/5 p-4 md:p-6">
-        <h2 className="hidden md:block text-xl font-semibold mb-6">
-          {tabs.find((tab) => tab.id === activeTab)?.label}
-        </h2>
-
-        {renderTabContent()}
-      </div>
-
-      {/* Modal Đăng xuất */}
-      <LogoutModal />
+      )}
     </div>
   );
 }

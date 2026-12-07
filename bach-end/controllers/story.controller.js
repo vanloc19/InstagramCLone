@@ -5,6 +5,12 @@ import StoryMusic from '../models/storyMusic.model.js';
 import { uploadImage, uploadVideo, uploadAudio } from '../utils/cloudinaryUpload.js';
 import { viewStory } from '../server/story.service.js';
 import { getIO } from '../middlewares/socket.middleware.js';
+import {
+  getVirtualStoriesByUser,
+  isVirtualStoryId,
+  markVirtualStoryViewed,
+} from '../helper/virtualStories.js';
+import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
 
 // Lấy kho lưu trữ stories đã hết hạn
 export const getArchivedStories = async (req, res) => {
@@ -65,10 +71,24 @@ export const getArchivedStories = async (req, res) => {
   }
 };
 
-// Tạo story mới - đã cập nhật để hỗ trợ audio
+// Tạo story mới - hỗ trợ upload audio trực tiếp hoặc chọn nhạc từ kho StoryMusic
 export const createStory = async (req, res) => {
   try {
-    const { caption } = req.body;
+    const {
+      caption,
+      musicId,
+      audioUrl: bodyAudioUrl,
+      audioStart: bodyAudioStart,
+      audioDuration: bodyAudioDuration,
+      videoDuration: bodyVideoDuration,
+      muteOriginalAudio: bodyMuteOriginal,
+      musicName,
+      musicAuthor,
+      musicImage,
+      showMusicCard: bodyShowMusicCard,
+      captionX: bodyCaptionX,
+      captionY: bodyCaptionY,
+    } = req.body;
     const authorId = req.user.id;
 
     // Kiểm tra có file media không
@@ -82,6 +102,15 @@ export const createStory = async (req, res) => {
     const mediaFile = req.files.media[0];
     const audioFile = req.files.audio ? req.files.audio[0] : null;
 
+    // Tra cứu nhạc từ kho StoryMusic nếu người dùng chọn sẵn
+    let selectedMusicDoc = null;
+    if (!audioFile && musicId) {
+      selectedMusicDoc = await StoryMusic.findById(musicId).lean();
+    }
+
+    const hasExternalMusic = Boolean(selectedMusicDoc?.media || bodyAudioUrl);
+    const hasAnyAudio = Boolean(audioFile || hasExternalMusic);
+
     // Xác định loại media gốc
     const baseMediaType = mediaFile.mimetype.startsWith('image/') ? 'image' : 'video';
 
@@ -93,10 +122,7 @@ export const createStory = async (req, res) => {
     }
 
     // Xác định mediaType cuối cùng
-    let mediaType = baseMediaType;
-    if (audioFile) {
-      mediaType = `${baseMediaType}/audio`;
-    }
+    const mediaType = hasAnyAudio ? `${baseMediaType}/audio` : baseMediaType;
 
     // Upload media file
     let mediaResult;
@@ -105,48 +131,92 @@ export const createStory = async (req, res) => {
       mediaResult = await uploadImage(mediaFile.path, 'stories');
     } else {
       mediaResult = await uploadVideo(mediaFile.path, 'stories');
-      // Nếu là video thường (không có audio), lấy duration và kiểm tra max 1 phút
-      if (baseMediaType === 'video' && !audioFile) {
-        if (mediaResult.duration) {
-          videoDuration = mediaResult.duration;
-          if (videoDuration > 60) {
-            return res.status(400).json({
-              success: false,
-              message: 'Video gốc không được vượt quá 1 phút.'
-            });
-          }
+      const parsedBodyDur = Number(bodyVideoDuration);
+      const rawDur =
+        Number(mediaResult.duration) ||
+        (Number.isFinite(parsedBodyDur) && parsedBodyDur > 0 ? parsedBodyDur : null);
+      if (rawDur) {
+        videoDuration = Math.min(rawDur, 60);
+        if (rawDur > 60.5 && !hasAnyAudio) {
+          return res.status(400).json({
+            success: false,
+            message: 'Video gốc không được vượt quá 1 phút.'
+          });
         }
       }
     }
 
-    // Upload audio file nếu có
+    // Upload audio file nếu người dùng gửi file rời
     let audioResult = null;
     if (audioFile) {
       audioResult = await uploadAudio(audioFile.path, 'stories/audio');
     }
 
     // Tạo story mới
+    const parsedCapX = Number(bodyCaptionX);
+    const parsedCapY = Number(bodyCaptionY);
     const storyData = {
       author: authorId,
       media: mediaResult.secure_url,
       mediaType,
       mediaPublicId: mediaResult.public_id,
       caption,
-      // expiresAt 24 tiếng
-      expiresAt: isVanloc ? new Date('2099-01-01T00:00:00.000Z') : new Date(Date.now() + 24 * 60 * 60 * 1000)
+      showMusicCard: bodyShowMusicCard !== 'false',
+      captionPos: {
+        x: Number.isFinite(parsedCapX) ? Math.min(0.92, Math.max(0.08, parsedCapX)) : 0.5,
+        y: Number.isFinite(parsedCapY) ? Math.min(0.88, Math.max(0.14, parsedCapY)) : 0.8,
+      },
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
     };
-    // Nếu là video thường, thêm videoDuration
+
     if (videoDuration) {
       storyData.videoDuration = videoDuration;
     }
 
-    // Thêm thông tin audio nếu có (chỉ cho image/audio hoặc video/audio)
+    // Gắn thông tin nhạc (ưu tiên file upload rời, nếu không thì dùng nhạc từ kho StoryMusic)
     if (audioResult) {
       storyData.audio = audioResult.secure_url;
       storyData.audioPublicId = audioResult.public_id;
-      storyData.audioDuration = audioResult.duration || null;
+      storyData.audioStart = Math.max(0, Number(bodyAudioStart) || 0);
+      const targetDur =
+        baseMediaType === 'video' && videoDuration
+          ? Math.min(videoDuration, Number(audioResult.duration) || videoDuration)
+          : Number(bodyAudioDuration) || audioResult.duration || 15;
+      storyData.audioDuration = Math.max(3, Math.round(targetDur * 10) / 10);
       if (baseMediaType === 'video') {
-        storyData.muteOriginalAudio = true;
+        storyData.muteOriginalAudio = bodyMuteOriginal !== 'false';
+      }
+    } else if (hasExternalMusic) {
+      const resolvedUrl = selectedMusicDoc?.media || bodyAudioUrl;
+      const trackTotalDur = Number(selectedMusicDoc?.duration) || 30;
+      const parsedStart = Math.max(
+        0,
+        Math.min(Number(bodyAudioStart) || 0, Math.max(0, trackTotalDur - 3))
+      );
+      const remaining = Math.max(3, trackTotalDur - parsedStart);
+      const parsedReqDur = Number(bodyAudioDuration);
+
+      // Nếu là video: thời lượng nhạc TỰ ĐỘNG khớp theo thời lượng thực của video!
+      let finalAudioDuration;
+      if (baseMediaType === 'video' && videoDuration) {
+        finalAudioDuration = Math.min(videoDuration, remaining, 60);
+      } else if (Number.isFinite(parsedReqDur) && parsedReqDur > 0) {
+        finalAudioDuration = Math.min(parsedReqDur, remaining, 30);
+      } else {
+        finalAudioDuration = Math.min(15, remaining);
+      }
+
+      storyData.audio = resolvedUrl;
+      storyData.audioPublicId = selectedMusicDoc?.mediaPublicId || null;
+      storyData.audioStart = Math.round(parsedStart * 10) / 10;
+      storyData.audioDuration = Math.max(3, Math.round(finalAudioDuration * 10) / 10);
+      storyData.musicInfo = {
+        nameMusic: selectedMusicDoc?.nameMusic || musicName || null,
+        author: selectedMusicDoc?.author || musicAuthor || null,
+        image: selectedMusicDoc?.image || musicImage || null,
+      };
+      if (baseMediaType === 'video') {
+        storyData.muteOriginalAudio = bodyMuteOriginal !== 'false';
       }
     }
 
@@ -158,10 +228,10 @@ export const createStory = async (req, res) => {
       message: 'Đã tạo story thành công',
       story: {
         ...newStory.toObject(),
-        hasAudio: !!audioResult,
+        hasAudio: Boolean(newStory.audio),
         isVideoWithAudio: mediaType === 'video/audio',
         isImageWithAudio: mediaType === 'image/audio',
-        videoDuration: (!audioResult && (videoDuration || newStory.videoDuration)) || null
+        videoDuration: videoDuration || newStory.videoDuration || null
       }
     });
   } catch (error) {
@@ -193,26 +263,39 @@ export const getStoriesByUser = async (req, res) => {
       user = await User.findOne({ username: userId }).lean();
     }
 
+    const viewerId = req.user?.id?.toString() || req.user?._id?.toString() || null;
+
     if (!user) {
+      const virtualMeta = getVirtualUserByIdentifier(userId);
+      if (virtualMeta?.username) {
+        user = await User.findOne({ username: virtualMeta.username }).lean();
+      }
+    }
+
+    if (!user) {
+      const virtualResult = await getVirtualStoriesByUser(userId, viewerId);
+      if (virtualResult) {
+        return res.status(200).json({
+          success: true,
+          hasStory: virtualResult.hasStory,
+          allViewed: virtualResult.allViewed,
+          stories: virtualResult.stories,
+        });
+      }
       return res.status(404).json({ success: false, message: 'Không tìm thấy user' });
     }
 
-    // Nếu là user vanloc19_6 thì luôn trả về story, bất kể expiresAt
-    let storyQuery = {
+    // Tất cả story đều hiển thị vĩnh viễn (chỉ ẩn khi đã archive)
+    const storyQuery = {
       author: user._id,
       isArchived: false
     };
-    if (user.username !== 'vanloc19_6') {
-      storyQuery.expiresAt = { $gt: new Date() };
-    }
 
-    const viewerId = req.user?.id?.toString() || req.user?._id?.toString() || null;
     const stories = await Story.find(storyQuery)
       .populate('author', 'username profilePicture checkMark')
       .sort({ createdAt: -1 })
       .lean();
-    const hasStory = stories.length > 0;
-    const mappedStories = stories.map((story) => ({
+    const mappedRealStories = stories.map((story) => ({
       ...story,
       hasAudio: !!story.audio,
       isVideoWithAudio: story.mediaType === 'video/audio',
@@ -225,15 +308,27 @@ export const getStoriesByUser = async (req, res) => {
           )
         : false,
     }));
+
+    const isSeededVirtual = Boolean(
+      user.email?.endsWith('@virtual.ig.local') || user.isFake || user.isVirtual
+    );
+    const virtualResult = isSeededVirtual
+      ? await getVirtualStoriesByUser(user.username, viewerId)
+      : null;
+    const mergedStories = [
+      ...mappedRealStories,
+      ...(Array.isArray(virtualResult?.stories) ? virtualResult.stories : []),
+    ];
+    const hasStory = mergedStories.length > 0;
     const allViewed =
-      mappedStories.length > 0 && viewerId
-        ? mappedStories.every((story) => story.hasViewed)
+      mergedStories.length > 0 && viewerId
+        ? mergedStories.every((story) => story.hasViewed)
         : false;
     res.status(200).json({
       success: true,
       hasStory, // trả về true/false
       allViewed,
-      stories: mappedStories,
+      stories: mergedStories,
     });
   } catch (error) {
     console.error('Lỗi khi lấy stories theo user:', error);
@@ -248,6 +343,10 @@ export const markStoryViewed = async (req, res) => {
     const userId = req.user?.id || req.user?._id;
     if (!storyId || !userId) {
       return res.status(400).json({ success: false, message: 'Thiếu storyId hoặc userId' });
+    }
+    if (isVirtualStoryId(storyId)) {
+      const viewers = markVirtualStoryViewed(storyId, userId);
+      return res.status(200).json({ success: true, storyId, viewers });
     }
     const viewers = await viewStory(storyId, userId);
     if (!viewers) {

@@ -16,6 +16,20 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 
+// Trust Cloudflare + Nginx + Render reverse proxy hops for accurate req.ip and secure cookies
+const trustProxyRaw = process.env.TRUST_PROXY_HOPS;
+if (trustProxyRaw === 'true') {
+  app.set('trust proxy', true);
+} else if (trustProxyRaw === 'false') {
+  app.set('trust proxy', false);
+} else {
+  const hops = Number.parseInt(
+    trustProxyRaw || (process.env.NODE_ENV === 'production' ? '2' : '1'),
+    10
+  );
+  app.set('trust proxy', Number.isNaN(hops) ? 1 : hops);
+}
+
 // Khởi tạo Socket.IO
 initSocket(server);
 
@@ -24,7 +38,11 @@ connectDB();
 
 // Áp dụng middleware
 applyMiddlewares(app);
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 app.use(compression());
 // app.use(cache('2 minutes'));
 // Đã tắt cache toàn cục để các route luôn trả về dữ liệu mới nhất
@@ -40,6 +58,20 @@ app.use((req, res, next) => {
 
 // Áp dụng routes
 app.use(routes);
+
+// Health check endpoint for Render Free & Nginx gateway
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: 'instagram-clone-api',
+    uptime: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.head('/health', (req, res) => {
+  res.status(200).end();
+});
 
 // Route test
 app.get('/', (req, res) => {

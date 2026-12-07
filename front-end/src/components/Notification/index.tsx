@@ -1,23 +1,74 @@
-import { useEffect, useState, useRef } from "react";
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { X, Play } from "lucide-react";
 import {
   fetchNotifications,
   markNotificationsAsRead,
 } from "../../server/notification";
+import { followUserApi } from "../../server/user";
 import { socketService } from "../../server/socket";
-import Image from "next/image";
 import { useHandleUserClick } from "../../utils/useHandleUserClick";
-import { useRouter } from "next/navigation";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { NotificationListSkeleton } from "@/Skeleton";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
 
-function formatTimeAgo(dateString: string) {
+type FilterTab = "all" | "like" | "comment" | "follow";
+
+type NotificationPost = {
+  _id: string;
+  fileUrl?: string;
+  type?: string;
+  caption?: string;
+  media?: Array<{ url?: string; type?: string }>;
+};
+
+type NotificationType = {
+  _id: string;
+  type: "like" | "comment" | "reply" | "follow" | string;
+  fromUser?: {
+    _id?: string;
+    username?: string;
+    fullName?: string;
+    profilePicture?: string;
+    checkMark?: boolean;
+  };
+  post?: NotificationPost | string | boolean | null;
+  comment?: {
+    _id: string;
+    text?: string;
+    parentId?: string | null;
+  } | null;
+  isRead: boolean;
+  createdAt: string;
+};
+
+const FILTER_TABS: Array<{ id: FilterTab; label: string }> = [
+  { id: "all", label: "Tất cả" },
+  { id: "like", label: "Lượt thích" },
+  { id: "comment", label: "Bình luận" },
+  { id: "follow", label: "Theo dõi" },
+];
+
+function formatInstagramTime(dateString: string): string {
   const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return "";
   const now = new Date();
-  const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
-  if (diff < 60) return `${diff}s trước`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}p trước`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h trước`;
-  return `${Math.floor(diff / 86400)} ngày trước`;
+  const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+
+  if (diffSec < 60) return "vừa xong";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} giờ`;
+
+  const diffDays = Math.floor(diffSec / 86400);
+  if (diffDays < 7) return `${diffDays} ngày`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} tuần`;
+
+  const day = date.getDate();
+  const month = date.getMonth() + 1;
+  return `${day} thg ${month}`;
 }
 
 function getTimeCategory(dateString: string): string {
@@ -27,82 +78,95 @@ function getTimeCategory(dateString: string): string {
     (now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  if (diffInDays === 0) return "Hôm nay";
+  if (diffInDays <= 0) return "Hôm nay";
   if (diffInDays === 1) return "Hôm qua";
   if (diffInDays <= 7) return "Tuần này";
   if (diffInDays <= 30) return "Tháng này";
-  if (diffInDays <= 365) return "Năm nay";
-  return "Cũ";
+  return "Trước đó";
 }
 
 function groupNotificationsByTime(notifications: NotificationType[]) {
-  const groups: { [key: string]: NotificationType[] } = {};
+  const groups: Record<string, NotificationType[]> = {};
 
   notifications.forEach((notification) => {
     const category = getTimeCategory(notification.createdAt);
-    if (!groups[category]) {
-      groups[category] = [];
-    }
+    if (!groups[category]) groups[category] = [];
     groups[category].push(notification);
   });
 
-  // Sắp xếp theo thứ tự ưu tiên
-  const order = [
-    "Hôm nay",
-    "Hôm qua",
-    "Tuần này",
-    "Tháng này",
-    "Năm nay",
-    "Cũ",
-  ];
-  const sortedGroups: { [key: string]: NotificationType[] } = {};
+  const order = ["Hôm nay", "Hôm qua", "Tuần này", "Tháng này", "Trước đó"];
+  const sorted: Array<[string, NotificationType[]]> = [];
 
   order.forEach((category) => {
-    if (groups[category]) {
-      sortedGroups[category] = groups[category];
+    if (groups[category]?.length) {
+      sorted.push([category, groups[category]]);
     }
   });
 
-  return sortedGroups;
+  return sorted;
 }
 
-const notificationText = (type: string) => {
-  switch (type) {
-    case "like":
-      return "đã thích bài viết của bạn";
-    case "comment":
-      return "đã bình luận bài viết của bạn";
-    case "reply":
-      return "đã trả lời bình luận của bạn";
-    case "follow":
-      return "đã theo dõi bạn";
-    default:
-      return "có hoạt động mới";
+function getPostId(post: NotificationType["post"]): string | null {
+  if (!post || typeof post === "boolean") return null;
+  if (typeof post === "string") return post;
+  return post._id || null;
+}
+
+function getPostThumb(post: NotificationType["post"]): {
+  src: string | null;
+  isVideo: boolean;
+} {
+  if (!post || typeof post !== "object") return { src: null, isVideo: false };
+  const firstMedia = Array.isArray(post.media) && post.media.length > 0 ? post.media[0] : null;
+  const rawUrl = firstMedia?.url || post.fileUrl || "";
+  if (!rawUrl) return { src: null, isVideo: false };
+
+  const isVideo =
+    firstMedia?.type === "video" ||
+    post.type === "video" ||
+    /\.(mp4|webm|mov|m4v)(\?|$)/i.test(rawUrl);
+
+  if (isVideo) {
+    const poster = getVideoPosterUrl(rawUrl);
+    return { src: poster || null, isVideo: true };
   }
-};
+  return { src: rawUrl, isVideo: false };
+}
 
-type NotificationType = {
-  post: { _id: string } | boolean;
-  _id: string;
-  type: string;
-  fromUser?: {
-    username?: string;
-    profilePicture?: string;
-  };
-  comment?: {
-    _id: string;
-    text?: string;
-  };
-  isRead: boolean;
-  createdAt: string;
-};
+function getActionCopy(n: NotificationType): string {
+  const snippet = n.comment?.text?.trim();
+  const truncated =
+    snippet && snippet.length > 68 ? `${snippet.slice(0, 68).trim()}…` : snippet;
 
-export default function Notification({}: { onClose?: () => void } = {}) {
+  switch (n.type) {
+    case "like":
+      return "đã thích bài viết của bạn.";
+    case "comment":
+      return truncated
+        ? `đã bình luận: ${truncated}`
+        : "đã bình luận bài viết của bạn.";
+    case "reply":
+      return truncated
+        ? `đã trả lời bình luận của bạn: ${truncated}`
+        : "đã trả lời bình luận của bạn.";
+    case "follow":
+      return "đã bắt đầu theo dõi bạn.";
+    default:
+      return "có hoạt động mới.";
+  }
+}
+
+export default function Notification({ onClose }: { onClose?: () => void } = {}) {
   const [notifications, setNotifications] = useState<NotificationType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
+  const [activeTab, setActiveTab] = useState<FilterTab>("all");
+  const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
+  const [followBusyMap, setFollowBusyMap] = useState<Record<string, boolean>>({});
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
+  const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+
   const handleUserClick = useHandleUserClick();
   const router = useRouter();
   const showSkeleton = useDelayedLoading(
@@ -110,32 +174,51 @@ export default function Notification({}: { onClose?: () => void } = {}) {
     180
   );
 
-  // Fetch notifications on mount
+  const closePanel = () => {
+    onClose?.();
+    window.dispatchEvent(new CustomEvent("close-panel"));
+  };
+
   useEffect(() => {
     let ignore = false;
     setLoading(true);
     fetchNotifications()
       .then((data: unknown) => {
         if (!ignore && Array.isArray(data)) {
-          setNotifications(data as NotificationType[]);
-          setUnreadCount(
-            (data as NotificationType[]).filter((n) => !n.isRead).length
-          );
+          const list = data as NotificationType[];
+          setNotifications(list);
+          if (list.some((n) => !n.isRead)) {
+            markNotificationsAsRead()
+              .then(() => {
+                if (!ignore) {
+                  setNotifications((prev) =>
+                    prev.map((item) => ({ ...item, isRead: true }))
+                  );
+                }
+              })
+              .catch(() => {});
+          }
         }
       })
-      .catch(() => setError("Không thể tải thông báo"))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!ignore) setError("Không thể tải thông báo");
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
     return () => {
       ignore = true;
     };
   }, []);
 
-  // Listen for realtime notification
   useEffect(() => {
     const handleNewNotification = (data: { notification: unknown }) => {
-      const notification = data.notification as NotificationType;
-      setNotifications((prev) => [notification, ...prev]);
-      setUnreadCount((c) => c + 1);
+      const incoming = data?.notification as NotificationType | undefined;
+      if (!incoming?._id) return;
+      setNotifications((prev) => {
+        if (prev.some((n) => n._id === incoming._id)) return prev;
+        return [incoming, ...prev];
+      });
     };
     socketService.onNotificationNew(handleNewNotification);
     return () => {
@@ -143,212 +226,320 @@ export default function Notification({}: { onClose?: () => void } = {}) {
     };
   }, []);
 
-  // Mark as read when open notification page
-  useEffect(() => {
-    if (unreadCount > 0) {
-      markNotificationsAsRead().then(() => {
-        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-        setUnreadCount(0);
-      });
+  const filteredNotifications = useMemo(() => {
+    if (activeTab === "all") return notifications;
+    if (activeTab === "like") {
+      return notifications.filter((n) => n.type === "like");
     }
-  }, [unreadCount]);
+    if (activeTab === "comment") {
+      return notifications.filter(
+        (n) => n.type === "comment" || n.type === "reply"
+      );
+    }
+    return notifications.filter((n) => n.type === "follow");
+  }, [notifications, activeTab]);
 
-  if (loading) {
-    return (
-      <div className="p-4">
-        <h1 className="text-xl font-bold text-white mb-4">Thông báo</h1>
-        {showSkeleton ? <NotificationListSkeleton count={6} /> : null}
-      </div>
-    );
-  }
+  const grouped = useMemo(
+    () => groupNotificationsByTime(filteredNotifications),
+    [filteredNotifications]
+  );
 
-  if (error) {
-    return (
-      <div className="p-4">
-        <h1 className="text-xl font-bold text-white mb-4">Thông báo</h1>
-        <div className="text-center py-6">
-          <div className="text-red-400 text-2xl mb-2">⚠️</div>
-          <p className="text-red-400 text-sm">{error}</p>
-        </div>
-      </div>
-    );
-  }
+  const handleFollowToggle = async (
+    e: React.MouseEvent,
+    targetUserId?: string
+  ) => {
+    e.stopPropagation();
+    if (!targetUserId || followBusyMap[targetUserId]) return;
+    const prevFollowed = Boolean(followingMap[targetUserId]);
+    setFollowBusyMap((prev) => ({ ...prev, [targetUserId]: true }));
+    setFollowingMap((prev) => ({ ...prev, [targetUserId]: !prevFollowed }));
+    try {
+      const res = await followUserApi(targetUserId);
+      if (res?.action === "followed" || res?.action === "unfollowed") {
+        setFollowingMap((prev) => ({
+          ...prev,
+          [targetUserId]: res.action === "followed",
+        }));
+      }
+    } catch {
+      setFollowingMap((prev) => ({ ...prev, [targetUserId]: prevFollowed }));
+    } finally {
+      setFollowBusyMap((prev) => ({ ...prev, [targetUserId]: false }));
+    }
+  };
+
+  const handleRowClick = (n: NotificationType) => {
+    if (n.type === "follow") {
+      if (n.fromUser?.username) {
+        handleUserClick(n.fromUser.username);
+        closePanel();
+      }
+      return;
+    }
+
+    const postId = getPostId(n.post);
+    if (!postId) {
+      setNotice("Bài viết hoặc bình luận này không còn tồn tại.");
+      setTimeout(() => setNotice(null), 2600);
+      return;
+    }
+
+    if ((n.type === "comment" || n.type === "reply") && n.comment?._id) {
+      router.push(`/post/${postId}?commentId=${encodeURIComponent(n.comment._id)}`);
+      closePanel();
+      return;
+    }
+
+    if (n.type === "like" || n.type === "comment" || n.type === "reply") {
+      router.push(`/post/${postId}`);
+      closePanel();
+    }
+  };
+
+  const handleOpenProfile = (e: React.MouseEvent, username?: string) => {
+    e.stopPropagation();
+    if (!username) return;
+    handleUserClick(username);
+    closePanel();
+  };
 
   return (
-    <div className="p-4 max-w-lg mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl font-bold text-white">Thông báo</h1>
-        {unreadCount > 0 && (
-          <div className="bg-red-500 text-white text-xs font-medium px-2 py-1 rounded-full min-w-[20px] text-center">
-            {unreadCount}
-          </div>
-        )}
+    <div className="flex flex-col h-full text-[#f5f5f5] select-none">
+      {/* Header matching Instagram Notifications drawer */}
+      <div className="flex items-center justify-between px-5 pt-5 pb-3 flex-shrink-0">
+        <h1 className="text-[22px] leading-[28px] font-bold tracking-[-0.01em] text-[#f5f5f5] m-0">
+          Thông báo
+        </h1>
+        <button
+          type="button"
+          onClick={closePanel}
+          aria-label="Đóng thông báo"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[#f5f5f5] hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          <X size={20} strokeWidth={2} />
+        </button>
       </div>
 
-      {notifications.length === 0 ? (
-        <div className="text-center py-8">
-          <div className="text-gray-500 text-3xl mb-2">🔔</div>
-          <p className="text-gray-400 text-sm">Bạn chưa có thông báo nào.</p>
+      {/* Horizontal Filter Pills */}
+      <div className="flex items-center gap-2 px-5 pb-3.5 overflow-x-auto flex-shrink-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {FILTER_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 h-8 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer flex-shrink-0 border ${
+                isActive
+                  ? "bg-[#363940] text-[#f5f5f5] border-transparent"
+                  : "bg-transparent text-[#f5f5f5] border-white/20 hover:bg-white/[0.08]"
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {notice && (
+        <div className="mx-5 mb-2.5 px-3 py-2 rounded-lg bg-[#2b2e35] border border-white/10 text-[12.5px] text-[#e8eaed]">
+          {notice}
         </div>
-      ) : (
-        <div ref={listRef} className="space-y-4">
-          {Object.entries(groupNotificationsByTime(notifications)).map(
-            ([timeCategory, groupNotifications]) => (
-              <div key={timeCategory}>
-                {/* Time Category Header */}
-                <div className="flex items-center mb-3">
-                  <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wide">
-                    {timeCategory}
-                  </h2>
-                  <div className="flex-1 h-px bg-gradient-to-r from-gray-600 to-transparent ml-3"></div>
-                  <span className="text-xs text-gray-500 ml-2">
-                    {groupNotifications.length}
-                  </span>
-                </div>
+      )}
 
-                {/* Notifications in this category */}
-                <div className="space-y-1">
-                  {groupNotifications.map((n, idx) => {
-                    const handleClick = () => {
-                      if (n.type === "follow" && n.fromUser?.username) {
-                        handleUserClick(n.fromUser.username);
-                        window.dispatchEvent(new CustomEvent("close-panel"));
-                      } else if (
-                        (n.type === "comment" || n.type === "reply") &&
-                        n.post &&
-                        typeof n.post === "object" &&
-                        "_id" in n.post &&
-                        n.comment &&
-                        n.comment._id
-                      ) {
-                        // Điều hướng tới post và truyền commentId
-                        router.push(
-                          `/post/${n.post._id}?commentId=${n.comment._id}`
-                        );
-                        window.dispatchEvent(new CustomEvent("close-panel"));
-                      }
-                    };
+      {/* Body */}
+      <div className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.22)_transparent]">
+        {loading ? (
+          <div className="px-5 pt-2">
+            {showSkeleton ? <NotificationListSkeleton count={7} /> : null}
+          </div>
+        ) : error ? (
+          <div className="px-5 py-10 text-center">
+            <p className="text-[#ed4956] text-[14px]">{error}</p>
+          </div>
+        ) : grouped.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <p className="text-[#f5f5f5] text-[15px] font-semibold mb-1">
+              Chưa có thông báo nào
+            </p>
+            <p className="text-[#a8a8a8] text-[13px]">
+              Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện ở đây.
+            </p>
+          </div>
+        ) : (
+          <div>
+            {grouped.map(([timeCategory, items], groupIdx) => (
+              <section
+                key={timeCategory}
+                className={groupIdx > 0 ? "border-t border-white/[0.08] mt-2 pt-1" : "border-t border-white/[0.08] pt-1"}
+              >
+                <h2 className="px-5 pt-3.5 pb-2 text-[15px] leading-[20px] font-bold text-[#f5f5f5] m-0">
+                  {timeCategory}
+                </h2>
 
-                    const notificationItem = (
-                      <div
-                        className={`group flex items-center gap-3 p-3 rounded-lg transition-all duration-200 hover:bg-white/5 ${
-                          !n.isRead
-                            ? "bg-blue-500/10" // Đã bỏ border-l-2 border-blue-400
-                            : ""
-                        }`}
-                        onClick={
-                          n.type === "comment" ||
-                          n.type === "reply" ||
-                          n.type === "follow"
-                            ? handleClick
-                            : undefined
-                        }
-                        style={{
-                          cursor:
-                            n.type === "comment" ||
-                            n.type === "reply" ||
-                            n.type === "follow"
-                              ? "pointer"
-                              : undefined,
-                        }}
-                      >
-                        {/* Avatar */}
-                        <div className="relative flex-shrink-0">
-                          <Image
-                            src={
-                              n.fromUser?.profilePicture ||
-                              "/default-avatar.png"
-                            }
-                            alt={n.fromUser?.username || "user"}
-                            width={36}
-                            height={36}
-                            className={`rounded-full object-cover ${
-                              n.type !== "follow"
-                                ? "cursor-pointer hover:ring-2 hover:ring-white/20"
-                                : ""
-                            } transition-all duration-200`}
-                            onClick={() => {
-                              if (n.type !== "follow" && n.fromUser?.username) {
-                                handleUserClick(n.fromUser.username);
-                                window.dispatchEvent(
-                                  new CustomEvent("close-panel")
-                                );
-                              }
-                            }}
-                          />
-                        </div>
-
-                        {/* Content */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
-                            <p className="text-sm text-white leading-tight">
-                              <span
-                                className={`font-medium${
-                                  n.type !== "follow"
-                                    ? " cursor-pointer hover:text-blue-400 transition-colors"
-                                    : ""
-                                }`}
-                                onClick={() => {
-                                  if (
-                                    n.type !== "follow" &&
-                                    n.fromUser?.username
-                                  ) {
-                                    handleUserClick(n.fromUser.username);
-                                    window.dispatchEvent(
-                                      new CustomEvent("close-panel")
-                                    );
-                                  }
-                                }}
-                              >
-                                {n.fromUser?.username || "Người dùng"}
-                              </span>
-                              <span className="text-gray-300 ml-1">
-                                {notificationText(n.type)}
-                              </span>
-                            </p>
-
-                            {/* Unread indicator */}
-                            {!n.isRead && (
-                              <div className="w-2 h-2 bg-blue-400 rounded-full flex-shrink-0"></div>
-                            )}
-                          </div>
-
-                          {/* Comment preview */}
-                          {(n.type === "comment" || n.type === "reply") &&
-                            n.comment?.text && (
-                              <p className="text-xs text-gray-400 italic mt-1 truncate">
-                                {n.comment.text}
-                              </p>
-                            )}
-
-                          {/* Timestamp */}
-                          <p className="text-xs text-gray-500 mt-1">
-                            {formatTimeAgo(n.createdAt)}
-                          </p>
-                        </div>
-                      </div>
+                <div>
+                  {items.map((n, idx) => {
+                    const postId = getPostId(n.post);
+                    const isDeletedPost = n.type !== "follow" && !postId;
+                    const isClickable =
+                      (n.type === "follow" && Boolean(n.fromUser?.username)) ||
+                      n.type !== "follow";
+                    const username = n.fromUser?.username || "Người dùng";
+                    const avatarUrl = n.fromUser?.profilePicture;
+                    const showAvatarFallback = !avatarUrl || failedAvatarIds[n._id];
+                    const thumb = getPostThumb(n.post);
+                    const showThumbImg =
+                      Boolean(thumb.src) && !failedThumbIds[n._id];
+                    const fromUserId = n.fromUser?._id;
+                    const isFollowing = Boolean(
+                      fromUserId && followingMap[fromUserId]
                     );
 
-                    return n.type === "follow" ||
-                      n.type === "comment" ||
-                      n.type === "reply" ? (
+                    return (
                       <div
                         key={n._id || idx}
-                        className="cursor-pointer"
-                        onClick={handleClick}
+                        role={isClickable ? "button" : undefined}
+                        tabIndex={isClickable ? 0 : undefined}
+                        onClick={isClickable ? () => handleRowClick(n) : undefined}
+                        onKeyDown={
+                          isClickable
+                            ? (e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  handleRowClick(n);
+                                }
+                              }
+                            : undefined
+                        }
+                        className={`flex items-center gap-3 px-5 py-2.5 transition-colors ${
+                          isClickable
+                            ? "cursor-pointer hover:bg-white/[0.06] active:bg-white/[0.09]"
+                            : ""
+                        } ${!n.isRead ? "bg-[#4a5df9]/[0.08]" : ""} ${
+                          isDeletedPost ? "opacity-65" : ""
+                        }`}
                       >
-                        {notificationItem}
+                        {/* 44x44 Avatar */}
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
+                          aria-label={`Xem trang cá nhân ${username}`}
+                          className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-[#25292e] border border-white/10 flex items-center justify-center cursor-pointer p-0"
+                        >
+                          {!showAvatarFallback && avatarUrl ? (
+                            <Image
+                              src={avatarUrl}
+                              alt={username}
+                              width={44}
+                              height={44}
+                              unoptimized={
+                                avatarUrl.startsWith("data:") ||
+                                avatarUrl.startsWith("blob:")
+                              }
+                              onError={() =>
+                                setFailedAvatarIds((prev) => ({
+                                  ...prev,
+                                  [n._id]: true,
+                                }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[15px] font-semibold text-[#f5f5f5] uppercase">
+                              {username.charAt(0)}
+                            </span>
+                          )}
+                        </button>
+
+                        {/* Flowing Instagram-style text + inline compact timestamp */}
+                        <div className="flex-1 min-w-0 text-[13.5px] leading-[18px] text-[#f5f5f5] break-words">
+                          <span
+                            onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
+                            className="font-semibold text-[#f5f5f5] hover:underline cursor-pointer inline-flex items-center gap-1 align-baseline"
+                          >
+                            {username}
+                            {n.fromUser?.checkMark && (
+                              <svg
+                                aria-label="Đã xác minh"
+                                fill="#0095F6"
+                                height="12"
+                                role="img"
+                                viewBox="0 0 40 40"
+                                width="12"
+                                className="inline-block flex-shrink-0"
+                              >
+                                <title>Đã xác minh</title>
+                                <path
+                                  d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                                  fillRule="evenodd"
+                                />
+                              </svg>
+                            )}
+                          </span>{" "}
+                          <span className="text-[#e8eaed]">{getActionCopy(n)}</span>
+                          <span className="text-[#a8a8a8] ml-1.5 whitespace-nowrap">
+                            {formatInstagramTime(n.createdAt)}
+                          </span>
+                        </div>
+
+                        {/* Unread dot */}
+                        {!n.isRead && (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#4a5df9] flex-shrink-0"
+                            aria-label="Chưa đọc"
+                          />
+                        )}
+
+                        {/* Right accessory: Follow button OR 44x44 Post thumbnail */}
+                        {n.type === "follow" && fromUserId ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(followBusyMap[fromUserId])}
+                            onClick={(e) => handleFollowToggle(e, fromUserId)}
+                            className={`h-8 px-3.5 rounded-lg text-[13px] font-semibold flex-shrink-0 transition-colors cursor-pointer ${
+                              isFollowing
+                                ? "bg-[#2b2e35] hover:bg-[#363a43] text-[#f5f5f5]"
+                                : "bg-[#4a5df9] hover:bg-[#4150f7] text-white"
+                            }`}
+                          >
+                            {isFollowing ? "Đang theo dõi" : "Theo dõi"}
+                          </button>
+                        ) : postId && (showThumbImg || thumb.isVideo) ? (
+                          <div className="relative w-11 h-11 rounded-[8px] overflow-hidden flex-shrink-0 bg-[#1a1d22] border border-white/10 flex items-center justify-center">
+                            {showThumbImg && thumb.src ? (
+                              <Image
+                                src={thumb.src}
+                                alt="Bài viết"
+                                width={44}
+                                height={44}
+                                unoptimized
+                                onError={() =>
+                                  setFailedThumbIds((prev) => ({
+                                    ...prev,
+                                    [n._id]: true,
+                                  }))
+                                }
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Play size={16} className="text-white/80 fill-white/80" />
+                            )}
+                            {thumb.isVideo && showThumbImg && (
+                              <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center">
+                                <Play size={9} className="text-white fill-white ml-0.5" />
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
                       </div>
-                    ) : (
-                      <div key={n._id || idx}>{notificationItem}</div>
                     );
                   })}
                 </div>
-              </div>
-            )
-          )}
-        </div>
-      )}
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

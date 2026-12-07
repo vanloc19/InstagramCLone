@@ -37,9 +37,45 @@ const UserSchema = new mongoose.Schema({
     type: String,
     default: 'https://thumbs.dreamstime.com/b/default-avatar-profile-icon-vector-social-media-user-portrait-176256935.jpg',
   },
+  profilePicturePublicId: {
+    type: String,
+    default: null,
+  },
   bio: {
     type: String,
     default: '',
+    maxlength: 150,
+  },
+  website: {
+    type: String,
+    default: '',
+    trim: true,
+    maxlength: 200,
+  },
+  gender: {
+    type: String,
+    enum: ['male', 'female', 'custom', 'prefer_not_to_say'],
+    default: 'prefer_not_to_say',
+  },
+  showThreadsBadge: {
+    type: Boolean,
+    default: true,
+  },
+  showActivityStatus: {
+    type: Boolean,
+    default: true,
+  },
+  notificationPreferences: {
+    pauseAll: { type: Boolean, default: false },
+    likes: { type: Boolean, default: true },
+    comments: { type: Boolean, default: true },
+    follows: { type: Boolean, default: true },
+    messages: { type: Boolean, default: true },
+  },
+  language: {
+    type: String,
+    enum: ['vi', 'en'],
+    default: 'vi',
   },
   followers: [{
     type: mongoose.Schema.Types.ObjectId,

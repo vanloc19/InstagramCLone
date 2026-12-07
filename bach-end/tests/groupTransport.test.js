@@ -28,6 +28,9 @@ test('real HTTP and Socket.IO preserve private JWT rooms, membership and signali
  User.find=filter=>query(users.filter(user=>filter._id.$in.includes(user._id)));
  Group.findById=()=>query(group);
  Message.countDocuments=async()=>0;Message.findOne=()=>query(null);
+ const history=[];
+ Message.create=async data=>{const row={...data,_id:id(2000+history.length),createdAt:new Date()};history.push(row);return row;};
+ Group.updateOne=async()=>({modifiedCount:1});
  const app=express();app.use(cookieParser());app.use(express.json());app.use('/api/messenger/groups',groupRoutes);
  const server=createServer(app);const io=new Server(server);installGroupAuth(io);
  io.on('connection',socket=>{

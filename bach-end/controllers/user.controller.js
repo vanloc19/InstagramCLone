@@ -3,8 +3,57 @@ import Post from "../models/post.model.js";
 import cloudinary from "../config/cloudinary.config.js";
 import { uploadImage } from "../utils/cloudinaryUpload.js";
 import mongoose from "mongoose";
-import { getVirtualUserByIdentifier } from "../helper/realisticEngagement.js";
+import {
+  VIRTUAL_USERS,
+  EXTENDED_USERS,
+  getVirtualUserByIdentifier,
+} from "../helper/realisticEngagement.js";
+import { getVirtualStoryStatusMap } from "../helper/virtualStories.js";
+import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
 import { createNotification } from "../server/notification.service.js";
+
+function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 40) {
+  const pool = [...VIRTUAL_USERS, ...EXTENDED_USERS];
+  if (!virtualMeta?.username || pool.length === 0) return realUsers;
+  const targetTotal = Math.max(
+    0,
+    listType === "followers"
+      ? Number(virtualMeta.followersCount || 0)
+      : Number(virtualMeta.followingCount || 0)
+  );
+  const desiredVirtualCount = Math.min(maxItems, targetTotal);
+  const seen = new Set([
+    virtualMeta.username.toLowerCase(),
+    ...realUsers.map((u) => String(u?.username || "").toLowerCase()),
+  ]);
+
+  let seed = 2166136261 >>> 0;
+  const seedKey = `${virtualMeta.username}:${listType}`;
+  for (let i = 0; i < seedKey.length; i++) {
+    seed ^= seedKey.charCodeAt(i);
+    seed = Math.imul(seed, 16777619) >>> 0;
+  }
+
+  const sampled = [];
+  const step = 17;
+  let cursor = seed % pool.length;
+  for (let tries = 0; tries < pool.length && sampled.length < desiredVirtualCount; tries++) {
+    const candidate = pool[cursor];
+    cursor = (cursor + step) % pool.length;
+    const uname = String(candidate?.username || "").toLowerCase();
+    if (!uname || seen.has(uname)) continue;
+    seen.add(uname);
+    sampled.push({
+      _id: candidate._id,
+      username: candidate.username,
+      fullName: candidate.fullName || candidate.username,
+      profilePicture: candidate.profilePicture || "",
+      checkMark: Boolean(candidate.checkMark),
+      isPrivate: false,
+    });
+  }
+  return [...realUsers, ...sampled];
+}
 
 const getCookieClearOptions = () => {
   const isProd = process.env.NODE_ENV === "production";
@@ -81,33 +130,78 @@ export const getUser = async (req, res) => {
         .lean();
     }
 
-    // Nếu không tìm thấy user thật, thử tìm persona cộng đồng
+    // Nếu không tìm thấy user thật, thử tìm persona cộng đồng (và kiểm tra bản ghi DB theo username)
     if (!user) {
       const virtualUser = getVirtualUserByIdentifier(identifier);
       if (virtualUser) {
-        return res.status(200).json({
-          success: true,
-          user: virtualUser,
+        user = await User.findOne({ username: virtualUser.username })
+          .select("-password")
+          .populate(
+            "archivedStories",
+            "media mediaType caption createdAt viewCount"
+          )
+          .lean();
+        if (!user) {
+          const viewerId = req.user?.id?.toString() || null;
+          const virtualStoryStatus = getVirtualStoryStatusMap(viewerId).get(
+            virtualUser.username
+          );
+          return res.status(200).json({
+            success: true,
+            user: {
+              ...virtualUser,
+              isFollowing: false,
+              hasStories: Boolean(virtualStoryStatus?.hasStory),
+              hasViewedStories: Boolean(virtualStoryStatus?.hasViewedStories),
+            },
+          });
+        }
+      } else {
+        return res.status(404).json({
+          success: false,
+          message: "Không tìm thấy người dùng",
         });
       }
-      return res.status(404).json({
-        success: false,
-        message: "Không tìm thấy người dùng",
-      });
     }
 
-    // Đồng bộ danh sách post thật (bao gồm cả ảnh và video)
+    // Đồng bộ danh sách post thật + virtual creator nếu là tài khoản cộng đồng đã seed
     const realPosts = await Post.find({ author: user._id })
       .select("_id")
       .lean();
-    user.posts = realPosts.map((p) => p._id);
+    const viewerId = req.user?.id?.toString() || null;
+    const isSeededVirtual = Boolean(
+      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
+    );
+    const virtualMeta = isSeededVirtual
+      ? getVirtualUserByIdentifier(user.username)
+      : null;
 
-    user.followersCount = Array.isArray(user.followers)
-      ? user.followers.length
-      : 0;
-    user.followingCount = Array.isArray(user.following)
-      ? user.following.length
-      : 0;
+    if (virtualMeta) {
+      const realPostIds = realPosts.map((p) => p._id.toString());
+      user.posts = [...realPostIds, ...(virtualMeta.posts || [])];
+      const realFollowersLen = Array.isArray(user.followers)
+        ? user.followers.length
+        : 0;
+      const realFollowingLen = Array.isArray(user.following)
+        ? user.following.length
+        : 0;
+      user.followersCount = (virtualMeta.followersCount || 0) + realFollowersLen;
+      user.followingCount = (virtualMeta.followingCount || 0) + realFollowingLen;
+      user.isVirtual = true;
+    } else {
+      user.posts = realPosts.map((p) => p._id);
+      user.followersCount = Array.isArray(user.followers)
+        ? user.followers.length
+        : 0;
+      user.followingCount = Array.isArray(user.following)
+        ? user.following.length
+        : 0;
+    }
+    user.isFollowing = Boolean(
+      viewerId &&
+        Array.isArray(user.followers) &&
+        user.followers.some((f) => f?.toString() === viewerId)
+    );
     user.isBuffed = false;
 
     user.archivedStories = user.archivedStories || [];
@@ -127,14 +221,20 @@ export const getUser = async (req, res) => {
       .find(storyFilter)
       .select("_id viewers")
       .lean();
-    user.hasStories = activeUserStories.length > 0;
-    const viewerId = req.user?.id?.toString() || null;
+    const virtualStoryStatus = virtualMeta
+      ? getVirtualStoryStatusMap(viewerId).get(user.username)
+      : null;
+    user.hasStories =
+      activeUserStories.length > 0 || Boolean(virtualStoryStatus?.hasStory);
     user.hasViewedStories =
-      user.hasStories && viewerId
-        ? activeUserStories.every((s) =>
-            s.viewers?.some((v) => (v.user || v._id)?.toString() === viewerId)
+      activeUserStories.length > 0
+        ? Boolean(
+            viewerId &&
+              activeUserStories.every((s) =>
+                s.viewers?.some((v) => (v.user || v._id)?.toString() === viewerId)
+              )
           )
-        : false;
+        : Boolean(virtualStoryStatus?.hasViewedStories);
 
     res.status(200).json({
       success: true,
@@ -191,6 +291,7 @@ export const uploadAvatar = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Tải ảnh đại diện thành công",
+      profilePicture: updatedUser.profilePicture,
       user: updatedUser,
     });
   } catch (error) {
@@ -228,6 +329,7 @@ export const deleteAvatar = async (req, res) => {
       success: true,
       message: "Đã xóa ảnh đại diện",
       profilePicture: userResponse.profilePicture,
+      user: userResponse,
     });
   } catch (error) {
     console.error("Lỗi khi xóa avatar:", error);
@@ -274,6 +376,277 @@ export const updateBio = async (req, res) => {
   }
 };
 
+export const updateProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const {
+      username,
+      fullName,
+      bio,
+      website,
+      gender,
+      email,
+      phoneNumber,
+      isPrivate,
+      showThreadsBadge,
+      showActivityStatus,
+      notificationPreferences,
+      language,
+    } = req.body;
+
+    const currentUser = await User.findById(userId);
+    if (!currentUser) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy người dùng" });
+    }
+
+    const updateFields = {};
+
+    if (typeof username === "string") {
+      const normalizedUsername = username.trim().toLowerCase();
+      if (normalizedUsername !== (currentUser.username || "").toLowerCase()) {
+        if (normalizedUsername.length < 3 || normalizedUsername.length > 30) {
+          return res.status(400).json({
+            success: false,
+            message: "Tên người dùng phải dài từ 3 đến 30 ký tự",
+          });
+        }
+        if (
+          !/^[a-z0-9._]+$/.test(normalizedUsername) ||
+          normalizedUsername.startsWith(".") ||
+          normalizedUsername.endsWith(".") ||
+          normalizedUsername.includes("..")
+        ) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Tên người dùng chỉ gồm chữ thường, số, dấu chấm (.) và gạch dưới (_)",
+          });
+        }
+        const escaped = normalizedUsername.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        );
+        const existingUsername = await User.findOne({
+          username: new RegExp(`^${escaped}$`, "i"),
+          _id: { $ne: userId },
+        }).lean();
+        if (existingUsername) {
+          return res.status(409).json({
+            success: false,
+            message: "Tên người dùng này đã có người sử dụng",
+          });
+        }
+        updateFields.username = normalizedUsername;
+      }
+    }
+
+    if (typeof fullName === "string") {
+      const trimmedName = fullName.trim();
+      if (!trimmedName) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Họ tên không được để trống" });
+      }
+      if (trimmedName.length > 60) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Họ tên tối đa 60 ký tự" });
+      }
+      updateFields.fullName = trimmedName;
+    }
+
+    if (typeof bio === "string") {
+      if (bio.length > 150) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Tiểu sử tối đa 150 ký tự" });
+      }
+      updateFields.bio = bio;
+    }
+
+    if (typeof website === "string") {
+      const trimmedSite = website.trim();
+      if (trimmedSite.length > 200) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Trang web tối đa 200 ký tự" });
+      }
+      updateFields.website = trimmedSite;
+    }
+
+    if (typeof gender === "string") {
+      const allowedGenders = ["male", "female", "custom", "prefer_not_to_say"];
+      if (!allowedGenders.includes(gender)) {
+        return res
+          .status(400)
+          .json({ success: false, message: "Giá trị giới tính không hợp lệ" });
+      }
+      updateFields.gender = gender;
+    }
+
+    if (typeof email === "string") {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail && normalizedEmail !== (currentUser.email || "").toLowerCase()) {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(normalizedEmail)) {
+          return res
+            .status(400)
+            .json({ success: false, message: "Địa chỉ email không hợp lệ" });
+        }
+        const existingEmail = await User.findOne({
+          email: normalizedEmail,
+          _id: { $ne: userId },
+        }).lean();
+        if (existingEmail) {
+          return res
+            .status(409)
+            .json({ success: false, message: "Email này đã được sử dụng" });
+        }
+        updateFields.email = normalizedEmail;
+      }
+    }
+
+    if (typeof phoneNumber === "string") {
+      const normalizedPhone = phoneNumber.trim();
+      if (normalizedPhone && normalizedPhone !== (currentUser.phoneNumber || "")) {
+        const existingPhone = await User.findOne({
+          phoneNumber: normalizedPhone,
+          _id: { $ne: userId },
+        }).lean();
+        if (existingPhone) {
+          return res
+            .status(409)
+            .json({ success: false, message: "Số điện thoại này đã được sử dụng" });
+        }
+        updateFields.phoneNumber = normalizedPhone;
+      }
+    }
+
+    if (typeof isPrivate === "boolean") {
+      updateFields.isPrivate = isPrivate;
+    }
+
+    if (typeof showThreadsBadge === "boolean") {
+      updateFields.showThreadsBadge = showThreadsBadge;
+    }
+
+    if (typeof showActivityStatus === "boolean") {
+      updateFields.showActivityStatus = showActivityStatus;
+    }
+
+    if (notificationPreferences && typeof notificationPreferences === "object") {
+      const currentPrefs = currentUser.notificationPreferences?.toObject
+        ? currentUser.notificationPreferences.toObject()
+        : currentUser.notificationPreferences || {};
+      const nextPrefs = { ...currentPrefs };
+      for (const key of ["pauseAll", "likes", "comments", "follows", "messages"]) {
+        if (typeof notificationPreferences[key] === "boolean") {
+          nextPrefs[key] = notificationPreferences[key];
+        }
+      }
+      updateFields.notificationPreferences = nextPrefs;
+    }
+
+    if (typeof language === "string" && ["vi", "en"].includes(language)) {
+      updateFields.language = language;
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      userId,
+      { $set: updateFields },
+      { new: true, runValidators: true }
+    )
+      .select("-password")
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      message: "Đã lưu thay đổi",
+      user: updatedUser,
+    });
+  } catch (error) {
+    console.error("Lỗi khi cập nhật hồ sơ:", error);
+    if (error.code === 11000) {
+      return res
+        .status(409)
+        .json({ success: false, message: "Thông tin liên hệ đã tồn tại" });
+    }
+    if (error.name === "ValidationError") {
+      return res
+        .status(400)
+        .json({ success: false, message: "Dữ liệu không hợp lệ" });
+    }
+    return res
+      .status(500)
+      .json({ success: false, message: "Lỗi máy chủ khi cập nhật hồ sơ" });
+  }
+};
+
+export const changePassword = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng nhập mật khẩu hiện tại và mật khẩu mới",
+      });
+    }
+
+    if (typeof newPassword !== "string" || newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "Mật khẩu mới phải có ít nhất 6 ký tự",
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Mật khẩu mới không được trùng mật khẩu hiện tại",
+      });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy người dùng" });
+    }
+
+    if (user.authType && user.authType !== "local") {
+      return res.status(400).json({
+        success: false,
+        message: `Tài khoản đăng nhập bằng ${user.authType} không hỗ trợ đổi mật khẩu tại đây`,
+      });
+    }
+
+    const isMatch = await user.comparePassword(currentPassword);
+    if (!isMatch) {
+      return res.status(400).json({
+        success: false,
+        message: "Mật khẩu hiện tại không chính xác",
+      });
+    }
+
+    user.password = newPassword;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Đổi mật khẩu thành công",
+    });
+  } catch (error) {
+    console.error("Lỗi khi đổi mật khẩu:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Lỗi máy chủ khi đổi mật khẩu" });
+  }
+};
+
 export const toggleFollowUser = async (req, res) => {
   try {
     const currentUserId = req.user.id;
@@ -288,6 +661,9 @@ export const toggleFollowUser = async (req, res) => {
       targetUser = await User.findOne({ username: param }).select(
         "username followers"
       );
+    }
+    if (!targetUser) {
+      targetUser = await ensureVirtualUserDoc(param);
     }
 
     if (!targetUser) {
@@ -363,19 +739,69 @@ export const toggleFollowUser = async (req, res) => {
 export const getFollowing = async (req, res) => {
   try {
     const userId = req.params.id;
+    let user = null;
 
-    const user = await User.findById(userId)
-      .populate({
-        path: "following",
-        select: "username fullName profilePicture checkMark isPrivate",
-      })
-      .select("username fullName")
-      .lean();
-
+    if (mongoose.Types.ObjectId.isValid(userId)) {
+      user = await User.findById(userId)
+        .populate({
+          path: "following",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual following")
+        .lean();
+    }
     if (!user) {
+      user = await User.findOne({ username: userId })
+        .populate({
+          path: "following",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual following")
+        .lean();
+    }
+
+    const virtualFallback = !user ? getVirtualUserByIdentifier(userId) : null;
+    if (!user && virtualFallback) {
+      user = await User.findOne({ username: virtualFallback.username })
+        .populate({
+          path: "following",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual following")
+        .lean();
+    }
+
+    if (!user && !virtualFallback) {
       return res
         .status(404)
         .json({ success: false, message: "Không tìm thấy người dùng" });
+    }
+
+    const isSeededVirtual = Boolean(
+      !user || user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
+    );
+    const virtualMeta = isSeededVirtual
+      ? getVirtualUserByIdentifier(user?.username || virtualFallback?.username)
+      : null;
+    const realFollowing = Array.isArray(user?.following) ? user.following : [];
+
+    if (virtualMeta) {
+      const mergedFollowing = buildVirtualFollowSample(
+        virtualMeta,
+        "following",
+        realFollowing
+      );
+      const totalCount = (virtualMeta.followingCount || 0) + realFollowing.length;
+      return res.status(200).json({
+        success: true,
+        message: `Lấy danh sách đang theo dõi của ${virtualMeta.username} thành công`,
+        username: user?.username || virtualMeta.username,
+        fullName: user?.fullName || virtualMeta.fullName,
+        totalFollowingCount: totalCount,
+        realFollowingCount: realFollowing.length,
+        displayedFollowingCount: totalCount,
+        following: mergedFollowing,
+      });
     }
 
     res.status(200).json({
@@ -383,10 +809,10 @@ export const getFollowing = async (req, res) => {
       message: `Lấy danh sách đang theo dõi của ${user.username} thành công`,
       username: user.username,
       fullName: user.fullName,
-      totalFollowingCount: user.following.length,
-      realFollowingCount: user.following.length,
-      displayedFollowingCount: user.following.length,
-      following: user.following,
+      totalFollowingCount: realFollowing.length,
+      realFollowingCount: realFollowing.length,
+      displayedFollowingCount: realFollowing.length,
+      following: realFollowing,
     });
   } catch (error) {
     console.error("Lỗi khi lấy danh sách đang theo dõi:", error);
@@ -400,33 +826,82 @@ export const getFollowing = async (req, res) => {
 export const getFollowers = async (req, res) => {
   try {
     const userId = req.params.id;
+    let user = null;
 
-    const user = await User.findById(userId)
-      .populate({
-        path: "followers",
-        select: "username fullName profilePicture checkMark isPrivate",
-      })
-      .select("username fullName")
-      .lean();
-
+    if (mongoose.Types.ObjectId.isValid(userId)) {
+      user = await User.findById(userId)
+        .populate({
+          path: "followers",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual followers")
+        .lean();
+    }
     if (!user) {
+      user = await User.findOne({ username: userId })
+        .populate({
+          path: "followers",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual followers")
+        .lean();
+    }
+
+    const virtualFallback = !user ? getVirtualUserByIdentifier(userId) : null;
+    if (!user && virtualFallback) {
+      user = await User.findOne({ username: virtualFallback.username })
+        .populate({
+          path: "followers",
+          select: "username fullName profilePicture checkMark isPrivate",
+        })
+        .select("username fullName email isFake isVirtual followers")
+        .lean();
+    }
+
+    if (!user && !virtualFallback) {
       return res
         .status(404)
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
 
-    const followers = user.followers || [];
+    const isSeededVirtual = Boolean(
+      !user || user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
+    );
+    const virtualMeta = isSeededVirtual
+      ? getVirtualUserByIdentifier(user?.username || virtualFallback?.username)
+      : null;
+    const realFollowers = Array.isArray(user?.followers) ? user.followers : [];
+
+    if (virtualMeta) {
+      const mergedFollowers = buildVirtualFollowSample(
+        virtualMeta,
+        "followers",
+        realFollowers
+      );
+      const totalCount = (virtualMeta.followersCount || 0) + realFollowers.length;
+      return res.status(200).json({
+        success: true,
+        message: `Lấy danh sách người theo dõi của ${virtualMeta.username} thành công`,
+        username: user?.username || virtualMeta.username,
+        fullName: user?.fullName || virtualMeta.fullName,
+        totalFollowersCount: totalCount,
+        realFollowersCount: realFollowers.length,
+        displayedFollowersCount: totalCount,
+        isBuffed: false,
+        followers: mergedFollowers,
+      });
+    }
 
     res.status(200).json({
       success: true,
       message: `Lấy danh sách người theo dõi của ${user.username} thành công`,
       username: user.username,
       fullName: user.fullName,
-      totalFollowersCount: followers.length,
-      realFollowersCount: followers.length,
-      displayedFollowersCount: followers.length,
+      totalFollowersCount: realFollowers.length,
+      realFollowersCount: realFollowers.length,
+      displayedFollowersCount: realFollowers.length,
       isBuffed: false,
-      followers,
+      followers: realFollowers,
     });
   } catch (error) {
     console.error("Lỗi khi lấy danh sách người theo dõi:", error);

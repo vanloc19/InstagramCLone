@@ -1,24 +1,64 @@
+import styles from './TabProfile.module.scss';
 import { usePost } from "@/app/hooks/usePost";
 import Image from "next/image";
-import { Camera, Clapperboard } from "lucide-react";
+import { Camera, Clapperboard, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { getUserPosts } from "@/server/posts";
 import { User } from "@/types/user.type";
 import PostModal from "@/components/Modal/Post/PostModal";
 import { getVideoPosterUrl, getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import { POST_CREATED_EVENT } from "@/contexts/PostContext";
+import { socketService } from "@/server/socket";
+import type { Post } from "@/types/home.type";
 
 type GridPost = {
   _id: string;
   fileUrl: string;
   type?: "image" | "video";
   caption?: string;
+  media?: { url: string; type?: "image" | "video" }[];
+  totalLikes?: number;
+  likes?: number | unknown[];
+  totalComments?: number;
+  commentCount?: number;
+  engagement?: {
+    likes?: number;
+    comments?: number;
+  };
 };
+
+function getGridLikeCount(post: GridPost): number {
+  if (typeof post.totalLikes === "number") return post.totalLikes;
+  if (typeof post.engagement?.likes === "number") return post.engagement.likes;
+  if (typeof post.likes === "number") return post.likes;
+  if (Array.isArray(post.likes)) return post.likes.length;
+  return 0;
+}
+
+function getGridCommentCount(post: GridPost): number {
+  if (typeof post.totalComments === "number") return post.totalComments;
+  if (typeof post.engagement?.comments === "number") {
+    return post.engagement.comments;
+  }
+  if (typeof post.commentCount === "number") return post.commentCount;
+  return 0;
+}
+
+function formatGridStat(value: number): string {
+  if (value >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")}M`;
+  }
+  if (value >= 10_000) {
+    return `${(value / 1_000).toFixed(1).replace(/\.0$/, "").replace(".", ",")}K`;
+  }
+  return value.toLocaleString("vi-VN");
+}
 
 const userPostsCache = new Map<string, GridPost[]>();
 
 const PostSkeleton = () => (
-  <div className="relative aspect-square ig-skeleton rounded-lg" />
+  <div className={`${styles.postTile} ig-skeleton`} />
 );
 
 export default function TabPosts({ user }: { user: User }) {
@@ -65,8 +105,8 @@ export default function TabPosts({ user }: { user: User }) {
           }
           setPosts(list);
         }
-      } catch (error) {
-        console.error("Lỗi khi lấy bài đăng:", error);
+      } catch {
+        // handled silently
       } finally {
         if (!cancelled) {
           setIsLoading(false);
@@ -85,6 +125,54 @@ export default function TabPosts({ user }: { user: User }) {
     };
   }, [cacheKey, user?._id, user?.username]);
 
+  // Realtime prepend newly created posts belonging to this profile without page reload
+  useEffect(() => {
+    const maybePrepend = (incoming?: Post) => {
+      if (!incoming?._id) return;
+      const authorId =
+        typeof incoming.author === "object"
+          ? incoming.author?._id
+          : String(incoming.author || "");
+      const authorUsername =
+        typeof incoming.author === "object" ? incoming.author?.username : "";
+
+      const belongsHere =
+        (user?._id && authorId && String(authorId) === String(user._id)) ||
+        (user?.username &&
+          authorUsername &&
+          authorUsername.toLowerCase() === user.username.toLowerCase());
+      if (!belongsHere) return;
+
+      const gridItem: GridPost = {
+        _id: incoming._id,
+        fileUrl: incoming.fileUrl,
+        type: incoming.type === "video" ? "video" : "image",
+        caption: incoming.caption,
+        media: incoming.media,
+      };
+      setPosts((prev) => {
+        if (prev.some((p) => p._id === gridItem._id)) return prev;
+        const next = [gridItem, ...prev];
+        if (cacheKey) userPostsCache.set(cacheKey, next);
+        return next;
+      });
+    };
+
+    const onLocalCreated = (evt: Event) => {
+      maybePrepend((evt as CustomEvent<Post>).detail);
+    };
+    const onSocketCreated = (data: { post: Record<string, unknown> }) => {
+      maybePrepend(data?.post as unknown as Post);
+    };
+
+    window.addEventListener(POST_CREATED_EVENT, onLocalCreated);
+    socketService.onPostCreated(onSocketCreated);
+    return () => {
+      window.removeEventListener(POST_CREATED_EVENT, onLocalCreated);
+      socketService.offPostCreated(onSocketCreated);
+    };
+  }, [cacheKey, user?._id, user?.username]);
+
   const handleClick = async (postId: string) => {
     setLoadingPostId(postId);
     await handlePostClick(postId);
@@ -97,10 +185,10 @@ export default function TabPosts({ user }: { user: User }) {
   };
 
   return (
-    <div className="mt-5 min-h-[300px]">
+    <div className="min-h-[300px]">
       {isLoading ? (
         showSkeleton && expectedCount > 0 ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          <div className={styles.postGrid}>
             {Array.from({ length: Math.min(expectedCount, 9) }).map(
               (_, index) => (
                 <PostSkeleton key={index} />
@@ -129,17 +217,23 @@ export default function TabPosts({ user }: { user: User }) {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        <div className={styles.postGrid}>
           {posts.map((post) => {
             const isVideo = post.type === "video";
             const thumbUrl = isVideo
               ? getVideoPosterUrl(post.fileUrl)
               : post.fileUrl;
+            const likesCount = getGridLikeCount(post);
+            const commentsCount = getGridCommentCount(post);
 
             return (
-              <div
+              <button
+                type="button"
+                aria-label={`Mở bài viết: ${post.caption || 'Ảnh hoặc video'}`}
                 key={post._id}
-                className="relative aspect-square cursor-pointer hover:opacity-85 transition-opacity bg-[#111] rounded-lg overflow-hidden"
+                className={`${styles.postTile} select-none`}
+                onContextMenu={event => event.preventDefault()}
+                onDragStart={event => event.preventDefault()}
                 onClick={() => handleClick(post._id)}
               >
                 {isVideo && !thumbUrl ? (
@@ -154,22 +248,56 @@ export default function TabPosts({ user }: { user: User }) {
                   <Image
                     src={thumbUrl || post.fileUrl}
                     alt={post.caption || "Post"}
-                    className="w-full h-full rounded-lg object-cover"
+                    className="w-full h-full object-cover"
                     width={320}
                     height={320}
                   />
                 )}
-                {isVideo && (
-                  <div className="absolute top-2.5 right-2.5 text-white drop-shadow">
+                {isVideo ? (
+                  <div className="absolute top-2.5 right-2.5 z-[1] text-white drop-shadow">
                     <Clapperboard size={18} />
                   </div>
-                )}
+                ) : (post.media?.length ?? 0) > 1 ? (
+                  <div
+                    className="absolute top-2.5 right-2.5 z-[1] text-white drop-shadow"
+                    aria-label={`${post.media?.length} ảnh`}
+                  >
+                    <Copy size={18} />
+                  </div>
+                ) : null}
+
+                {/* Instagram hover overlay showing likes & comments */}
+                <div className={styles.tileHoverOverlay} aria-hidden="true">
+                  <span className={styles.tileStat}>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="19"
+                      height="19"
+                      fill="currentColor"
+                    >
+                      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                    </svg>
+                    <span>{formatGridStat(likesCount)}</span>
+                  </span>
+                  <span className={styles.tileStat}>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="19"
+                      height="19"
+                      fill="currentColor"
+                    >
+                      <path d="M20.656 17.008a9.993 9.993 0 1 0-3.59 3.615L22 22Z" />
+                    </svg>
+                    <span>{formatGridStat(commentsCount)}</span>
+                  </span>
+                </div>
+
                 {loadingPostId === post._id && (
-                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-lg">
+                  <div className="absolute inset-0 z-[3] bg-black/60 flex items-center justify-center">
                     <div className="w-7 h-7 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   </div>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>

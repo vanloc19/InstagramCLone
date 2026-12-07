@@ -1,0 +1,122 @@
+# Render Free Blueprint for InstagramClone (Backend + Frontend + Nginx Gateway)
+# Connect this repo in Render Dashboard -> Blueprints -> New Blueprint Instance.
+# After first deploy, update FRONTEND_URL, ALLOWED_ORIGINS, NEXT_PUBLIC_* and
+# Nginx upstream URLs with your real Render URLs or Cloudflare custom domain.
+
+services:
+  # 1. Express + Socket.IO Backend (Render Free Web Service)
+  - type: web
+    name: instagram-clone-api
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: bach-end
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: FRONTEND_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_MUSIC_NAME
+        sync: false
+      - key: CLOUDINARY_MUSIC_KEY
+        sync: false
+      - key: CLOUDINARY_MUSIC_SECRET
+        sync: false
+      - key: GOOGLE_APP_ID
+        sync: false
+      - key: GOOGLE_APP_SECRET
+        sync: false
+      - key: FACEBOOK_APP_ID
+        sync: false
+      - key: FACEBOOK_APP_SECRET
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_ZONE_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: CLOUDFLARE_TURNSTILE_SECRET_KEY
+        sync: false
+
+  # 2. Next.js Frontend (Render Free Web Service)
+  - type: web
+    name: instagram-clone-web
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: front-end
+    buildCommand: npm install && npm run build
+    startCommand: npm run start
+    healthCheckPath: /robots.txt
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_SITE_URL
+        sync: false
+      - key: NEXT_PUBLIC_SITE_NAME
+        value: Instagram
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_SOCKET_URL
+        sync: false
+      - key: BACKEND_INTERNAL_URL
+        value: https://instagram-clone-api.onrender.com
+      - key: NEXT_PUBLIC_GOOGLE_APP_ID
+        sync: false
+      - key: NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+        sync: false
+      - key: NEXT_PUBLIC_BING_SITE_VERIFICATION
+        sync: false
+      - key: NEXT_PUBLIC_CLOUDFLARE_WEB_ANALYTICS_TOKEN
+        sync: false
+      - key: NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY
+        sync: false
+
+  # 3. Nginx Reverse Proxy Gateway (Render Free Docker Web Service behind Cloudflare Free)
+  - type: web
+    name: instagram-clone-nginx
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: nginx
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /nginx-health
+    envVars:
+      - key: BACKEND_UPSTREAM
+        value: https://instagram-clone-api.onrender.com
+      - key: BACKEND_HOST
+        value: instagram-clone-api.onrender.com
+      - key: FRONTEND_UPSTREAM
+        value: https://instagram-clone-web.onrender.com
+      - key: FRONTEND_HOST
+        value: instagram-clone-web.onrender.com
+      - key: SITE_DOMAIN
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_ZONE_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { Settings, Activity, Bookmark, Moon, FileWarning } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { logout } from "@/server/auth";
+import { useLogout } from '@/app/hooks/useLogout';
 import type { NavItem } from "@/app/hooks/useNavItems";
 
 const getAbsolutePath = (href: string | undefined) => {
@@ -39,15 +39,8 @@ export default function MoreMenu({
     };
   }, [onClose]);
 
-  const handleLogout = async () => {
-    try {
-      await logout();
-      router.push("/accounts");
-      localStorage.clear();
-    } catch (error) {
-      console.error("Logout failed:", error);
-    }
-  };
+  const { handleLogout: logout, isLoggingOut, logoutError } = useLogout();
+  const handleLogout = () => { void logout(); };
 
   return (
     <div
@@ -59,9 +52,9 @@ export default function MoreMenu({
         bottom: "64px",
         width: "min(290px, calc(100vw - 24px))",
         maxHeight: "calc(100dvh - 76px)",
-        backgroundColor: "#262626",
-        border: "1px solid #363636",
-        color: "white",
+        backgroundColor: "var(--ig-menu-background)",
+        border: "1px solid var(--ig-elevated-separator)",
+        color: "var(--ig-menu-text)",
         scrollbarWidth: "none",
         animation: "moreMenuIn 160ms cubic-bezier(0.16, 1, 0.3, 1)",
         transformOrigin: "bottom left",
@@ -83,8 +76,8 @@ export default function MoreMenu({
                     item.onClick();
                   }
                 }}
-                className="w-full text-left px-4 py-2.5 hover:bg-[#363636] flex items-center gap-3 transition-colors"
-                style={{ color: "white" }}
+                className="w-full text-left px-4 py-2.5 hover:bg-white/10 flex items-center gap-3 transition-colors"
+                style={{ color: "var(--ig-menu-text)" }}
               >
                 <span className="w-6 h-6 inline-flex items-center justify-center flex-shrink-0">
                   {item.className === "avatar" &&
@@ -104,7 +97,7 @@ export default function MoreMenu({
               </button>
             ))}
           </div>
-          <div className="h-px my-1" style={{ backgroundColor: "#363636" }} />
+          <div className="h-px my-1" style={{ backgroundColor: "var(--ig-elevated-separator)" }} />
         </>
       )}
 
@@ -119,42 +112,44 @@ export default function MoreMenu({
           <button
             key={label}
             type="button"
-            className="w-full text-left px-4 py-2.5 hover:bg-[#363636] flex items-center gap-3 transition-colors"
-            style={{ color: "white" }}
+            className="w-full text-left px-4 py-2.5 hover:bg-white/10 flex items-center gap-3 transition-colors"
+            style={{ color: "var(--ig-menu-text)" }}
           >
-            <Icon size={20} color="white" />
+            <Icon size={20} color="#f8f9f9" />
             <span className="text-sm">{label}</span>
           </button>
         ))}
       </div>
 
-      <div className="h-px my-1" style={{ backgroundColor: "#363636" }}></div>
+      <div className="h-px my-1" style={{ backgroundColor: "var(--ig-elevated-separator)" }}></div>
 
       <button
         type="button"
-        className="w-full text-left px-4 py-2.5 hover:bg-[#363636] flex items-center gap-3 transition-colors"
-        style={{ color: "white" }}
+        className="w-full text-left px-4 py-2.5 hover:bg-white/10 flex items-center gap-3 transition-colors"
+        style={{ color: "var(--ig-menu-text)" }}
       >
         <span className="text-sm">Threads</span>
       </button>
 
-      <div className="h-px my-1" style={{ backgroundColor: "#363636" }}></div>
+      <div className="h-px my-1" style={{ backgroundColor: "var(--ig-elevated-separator)" }}></div>
 
       <button
         type="button"
-        className="w-full text-left px-4 py-2.5 hover:bg-[#363636] transition-colors"
-        style={{ color: "white" }}
+        className="w-full text-left px-4 py-2.5 hover:bg-white/10 transition-colors"
+        style={{ color: "var(--ig-menu-text)" }}
       >
         <span className="text-sm">Chuyển tài khoản</span>
       </button>
       <button
         type="button"
-        className="w-full text-left px-4 py-2.5 hover:bg-[#363636] transition-colors"
+        className="w-full text-left px-4 py-2.5 hover:bg-white/10 transition-colors"
         onClick={handleLogout}
-        style={{ color: "white" }}
+        disabled={isLoggingOut}
+        style={{ color: "var(--ig-menu-text)" }}
       >
         <span className="text-sm">Đăng xuất</span>
       </button>
+      {logoutError && <p role="alert" className="px-4 py-2 text-sm text-[#ed4956]">{logoutError}</p>}
 
       <style jsx>{`
         @keyframes moreMenuIn {

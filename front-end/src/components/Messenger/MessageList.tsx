@@ -1,15 +1,25 @@
 "use client";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { MdOutlineReply } from "react-icons/md";
 import { HiOutlineFaceSmile } from "react-icons/hi2";
 import { IoMdMore } from "react-icons/io";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useTime } from "@/app/hooks/useTime";
 import type { Message } from "@/types/user.type";
-import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import VideoPlayer from "@/components/VideoPlayer";
+import { computeChatMediaBox } from "@/utils/compressMedia";
 import { ReplyMessageDisplayText, ReplyMessageBubble } from "./ReplyMessage";
+import { MentionText } from "@/components/MentionText";
 import styles from "./Messenger.module.scss";
+import {
+  PhoneIcon,
+  VideoIcon,
+  CallMissedIcon,
+  CallVideoMissedIcon,
+} from "../ReferenceIcons";
+import { callLabel, callDuration } from './callRecord';
 const ImageVideoPreview = dynamic(() => import("@/components/Preview/ImageVideo"), { ssr: false });
 
 function getId(id: unknown): string {
@@ -34,10 +44,56 @@ type Props = {
   preview?: boolean;
   showNames?: boolean;
   onReply: (id: string) => void;
+  onRecallMessage?: (messageId: string) => void | Promise<void>;
+  onDeleteMessageForMe?: (messageId: string) => void | Promise<void>;
+  onCallBack?: (callType: "audio" | "video") => void;
 };
-export default function MessageList({ messages, replyMessages = messages, userId, senders, preview = false, showNames = false, onReply }: Props) {
+export default function MessageList({
+  messages,
+  replyMessages = messages,
+  userId,
+  senders,
+  preview = false,
+  showNames = false,
+  onReply,
+  onRecallMessage,
+  onDeleteMessageForMe,
+  onCallBack,
+}: Props) {
   const { formatTime } = useTime();
-  const [previewMedia, setPreviewMedia] = useState<{src: string; type: "image" | "video"} | null>(null);
+  const [previewMedia, setPreviewMedia] = useState<{
+    src: string;
+    type: "image" | "video";
+    initialTime?: number;
+  } | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [swipeState, setSwipeState] = useState<{ id: string; offset: number } | null>(null);
+  const swipeGestureRef = useRef<{
+    id: string;
+    startX: number;
+    startY: number;
+    isOwn: boolean;
+    locked: "h" | "v" | null;
+    offset: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-message-menu]")) return;
+      setOpenMenuId(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenuId]);
   const handleReplyClick = (replyToId: string) => {
     const el = document.getElementById(`message-${replyToId}`);
     if (el) {
@@ -52,8 +108,8 @@ export default function MessageList({ messages, replyMessages = messages, userId
     }
   };
 
-  const handleEmojiReaction = (messageId: string) => {
-    console.log("Emoji reaction for message:", messageId);
+  const handleEmojiReaction = (_messageId: string) => {
+    void _messageId;
   };
 
   return <>
@@ -72,9 +128,90 @@ export default function MessageList({ messages, replyMessages = messages, userId
                 nextMsg && getId(nextMsg.senderId) === msgSenderId
               );
               const showPartnerAvatar = !isCurrentUser && !isSameSenderAsNext;
-              const messageKey = msg._id
-                ? `${msg._id}-${index}`
-                : `temp-${msg.senderId}-${index}`;
+              const messageKey =
+                msg.clientKey ||
+                (msg._id
+                  ? `${msg._id}-${index}`
+                  : `temp-${msg.senderId}-${index}`);
+              const mediaBox =
+                msg.mediaType === "video" || msg.mediaType === "image"
+                  ? computeChatMediaBox(
+                      msg.mediaWidth,
+                      msg.mediaHeight,
+                      msg.mediaType === "video" ? 220 : 200,
+                      msg.mediaType === "video" ? 240 : 210
+                    )
+                  : null;
+
+              // Facebook/Instagram centered system message (leave, kick, rename, add member)
+              if (msg.type === "system") {
+                return (
+                  <div
+                    key={messageKey}
+                    id={`message-${msg._id}`}
+                    className={styles.systemMessage}
+                    title={new Date(msg.createdAt).toLocaleString("vi-VN")}
+                  >
+                    <span>{msg.message}</span>
+                  </div>
+                );
+              }
+
+              if (msg.call) {
+                const isMissedIncoming =
+                  !isCurrentUser &&
+                  ["missed", "cancelled", "declined"].includes(msg.call.status);
+                const Icon = isMissedIncoming
+                  ? msg.call.type === "video"
+                    ? CallVideoMissedIcon
+                    : CallMissedIcon
+                  : msg.call.type === "video"
+                  ? VideoIcon
+                  : PhoneIcon;
+                const titleText = isMissedIncoming
+                  ? msg.call.type === "video"
+                    ? "Cuộc gọi video nhỡ"
+                    : "Cuộc gọi nhỡ"
+                  : callLabel(msg.call);
+                const subtitleText =
+                  msg.call.status === "completed"
+                    ? callDuration(msg.call.durationSeconds)
+                    : isCurrentUser
+                    ? "Cuộc gọi đi"
+                    : "Cuộc gọi đến";
+
+                return (
+                  <div
+                    key={messageKey}
+                    id={`message-${msg._id}`}
+                    className={`flex mb-3 ${isCurrentUser ? "justify-end" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      data-call-record={msg.call.id}
+                      onClick={() => onCallBack?.(msg.call!.type)}
+                      disabled={!onCallBack}
+                      className={`${styles.callRecord} ${
+                        isMissedIncoming ? styles.missedCallCard : ""
+                      } ${onCallBack ? styles.callRecordClickable : ""}`}
+                      title={`${new Date(msg.createdAt).toLocaleString("vi-VN")} — Nhấn để gọi lại`}
+                    >
+                      <span className={isMissedIncoming ? styles.missedCallIcon : ""}>
+                        <Icon />
+                      </span>
+                      <div className="text-left min-w-0 flex-1">
+                        <p className={isMissedIncoming ? styles.missedCallTitle : ""}>
+                          {titleText}
+                        </p>
+                        <small>{subtitleText}</small>
+                      </div>
+                      {onCallBack && msg.call.status !== "completed" && (
+                        <span className={styles.callBackBadge}>Gọi lại</span>
+                      )}
+                    </button>
+                  </div>
+                );
+              }
               const tooltipTime = formatTime(
                 typeof msg.createdAt === "number"
                   ? new Date(msg.createdAt)
@@ -84,15 +221,94 @@ export default function MessageList({ messages, replyMessages = messages, userId
                 "HH:mm"
               );
 
+              const canSwipeReply = Boolean(!msg.isRecalled && !msg.pendingUpload && msg._id);
+              const activeOffset =
+                swipeState?.id === msg._id ? swipeState.offset : 0;
+              const swipeProgress = Math.min(1, Math.abs(activeOffset) / 42);
+
               return (
                 <div
                   key={messageKey}
                   id={`message-${msg._id}`}
-                  className={`${styles.messageContainer} flex ${
+                  data-no-tab-swipe="true"
+                  className={`${styles.messageContainer} ${styles.swipeRowWrap} ${
                     isSameSenderAsNext ? "mb-1" : "mb-3"
                   } ${isCurrentUser ? "justify-end" : ""}`}
+                  onTouchStart={(e) => {
+                    if (!canSwipeReply || e.touches.length !== 1) return;
+                    const t = e.touches[0];
+                    swipeGestureRef.current = {
+                      id: msg._id,
+                      startX: t.clientX,
+                      startY: t.clientY,
+                      isOwn: isCurrentUser,
+                      locked: null,
+                      offset: 0,
+                    };
+                  }}
+                  onTouchMove={(e) => {
+                    const g = swipeGestureRef.current;
+                    if (!g || g.id !== msg._id || e.touches.length !== 1) return;
+                    const t = e.touches[0];
+                    const dx = t.clientX - g.startX;
+                    const dy = t.clientY - g.startY;
+                    if (!g.locked) {
+                      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+                        g.locked = "v";
+                        return;
+                      }
+                      if (Math.abs(dx) > 8) {
+                        g.locked = "h";
+                      } else {
+                        return;
+                      }
+                    }
+                    if (g.locked !== "h") return;
+                    const validDir = g.isOwn ? dx < 0 : dx > 0;
+                    const clamped = validDir
+                      ? g.isOwn
+                        ? Math.max(-56, dx * 0.72)
+                        : Math.min(56, dx * 0.72)
+                      : 0;
+                    g.offset = clamped;
+                    setSwipeState({ id: msg._id, offset: clamped });
+                  }}
+                  onTouchEnd={() => {
+                    const g = swipeGestureRef.current;
+                    swipeGestureRef.current = null;
+                    if (g && g.id === msg._id && Math.abs(g.offset) >= 40) {
+                      onReply(msg._id);
+                    }
+                    setSwipeState(null);
+                  }}
+                  onTouchCancel={() => {
+                    swipeGestureRef.current = null;
+                    setSwipeState(null);
+                  }}
                 >
-                  <div className={`${styles.messageGroup} relative flex items-end`}>
+                  {activeOffset !== 0 && (
+                    <span
+                      aria-hidden="true"
+                      className={styles.swipeReplyIndicator}
+                      style={{
+                        [isCurrentUser ? "right" : "left"]: "6px",
+                        opacity: swipeProgress,
+                        transform: `translateY(-50%) scale(${0.75 + 0.25 * swipeProgress})`,
+                      }}
+                    >
+                      <MdOutlineReply size={16} />
+                    </span>
+                  )}
+                  <div
+                    className={`${styles.messageGroup} relative flex items-end`}
+                    style={{
+                      transform: activeOffset ? `translateX(${activeOffset}px)` : undefined,
+                      transition:
+                        activeOffset === 0
+                          ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)"
+                          : "none",
+                    }}
+                  >
                     {!isCurrentUser &&
                       (showPartnerAvatar ? (
                         <div
@@ -106,7 +322,7 @@ export default function MessageList({ messages, replyMessages = messages, userId
                               className="object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-gray-600 flex items-center justify-center text-xs">
+                            <div className="w-full h-full bg-[#25292e] flex items-center justify-center text-xs text-[#f5f5f5]">
                               {(sender?.username || "?").charAt(0).toUpperCase()}
                             </div>
                           )}
@@ -116,43 +332,98 @@ export default function MessageList({ messages, replyMessages = messages, userId
                       ))}
 
                     <div className={`flex-1 ${styles.action}`}>
-                      {showSenderName && <small className="block text-xs text-gray-400 mb-1 ml-2">{sender?.username}</small>}
+                      {showSenderName && <small className="block text-xs text-[#a8a8a8] mb-1 ml-2">{sender?.username}</small>}
                       <div
                         className={`${styles.messageActions} ${
                           isCurrentUser
                             ? styles.currentUser
                             : styles.otherUser
-                        } ${preview ? styles.compactActions : ""}`}
+                        } ${preview ? styles.compactActions : ""} ${
+                          openMenuId === msg._id ? styles.actionsPinned : ""
+                        }`}
                       >
-                        <button
-                          type="button"
-                          className={`${styles.messageActionBtn} ${styles.emojiBtn}`}
-                          onClick={() => handleEmojiReaction(msg._id)}
-                          title="Xem thêm"
-                          aria-label="Xem thêm"
-                        >
-                          <IoMdMore size={preview ? 16 : 20} />
-                        </button>
+                        <div className={styles.moreMenuWrap} data-message-menu>
+                          <button
+                            type="button"
+                            className={`${styles.messageActionBtn} ${styles.emojiBtn}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuId((prev) =>
+                                prev === msg._id ? null : msg._id
+                              );
+                            }}
+                            title="Xem thêm"
+                            aria-label="Xem thêm"
+                            aria-expanded={openMenuId === msg._id}
+                          >
+                            <IoMdMore size={preview ? 16 : 20} />
+                          </button>
 
-                        <button
-                          type="button"
-                          className={`${styles.messageActionBtn} ${styles.replyBtn}`}
-                          onClick={() => onReply(msg._id)}
-                          title="Trả lời tin nhắn"
-                          aria-label="Trả lời tin nhắn này"
-                        >
-                          <MdOutlineReply size={preview ? 16 : 20} />
-                        </button>
+                          {openMenuId === msg._id && (
+                            <div
+                              role="menu"
+                              className={`${styles.morePopover} ${
+                                isCurrentUser
+                                  ? styles.morePopoverRight
+                                  : styles.morePopoverLeft
+                              } ${index < 2 ? styles.morePopoverBelow : ""}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {isCurrentUser && !msg.isRecalled && onRecallMessage && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={`${styles.moreMenuItem} ${styles.moreMenuDanger}`}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void onRecallMessage(msg._id);
+                                  }}
+                                >
+                                  <RotateCcw size={15} />
+                                  <span>Thu hồi</span>
+                                </button>
+                              )}
+                              {onDeleteMessageForMe && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className={styles.moreMenuItem}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void onDeleteMessageForMe(msg._id);
+                                  }}
+                                >
+                                  <Trash2 size={15} />
+                                  <span>Xóa ở phía bạn</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
 
-                        <button
-                          type="button"
-                          className={`${styles.messageActionBtn} ${styles.emojiBtn}`}
-                          onClick={() => handleEmojiReaction(msg._id)}
-                          title="Thêm emoji"
-                          aria-label="Thêm emoji reaction"
-                        >
-                          <HiOutlineFaceSmile size={preview ? 16 : 20} />
-                        </button>
+                        {!msg.isRecalled && (
+                          <button
+                            type="button"
+                            className={`${styles.messageActionBtn} ${styles.replyBtn}`}
+                            onClick={() => onReply(msg._id)}
+                            title="Trả lời tin nhắn"
+                            aria-label="Trả lời tin nhắn này"
+                          >
+                            <MdOutlineReply size={preview ? 16 : 20} />
+                          </button>
+                        )}
+
+                        {!msg.isRecalled && (
+                          <button
+                            type="button"
+                            className={`${styles.messageActionBtn} ${styles.emojiBtn}`}
+                            onClick={() => handleEmojiReaction(msg._id)}
+                            title="Thêm emoji"
+                            aria-label="Thêm emoji reaction"
+                          >
+                            <HiOutlineFaceSmile size={preview ? 16 : 20} />
+                          </button>
+                        )}
                       </div>
 
                       <div
@@ -212,14 +483,154 @@ export default function MessageList({ messages, replyMessages = messages, userId
                               isCurrentUser ? "items-end" : "items-start"
                             }`}
                           >
-                            {msg.message && (
+                            {!msg.isRecalled && msg.mediaUrl && (
+                              <div
+                                title={tooltipTime}
+                                className="overflow-hidden w-fit relative group"
+                                style={{
+                                  backgroundColor: "transparent",
+                                  zIndex: 1,
+                                  borderRadius: msg.message
+                                    ? isCurrentUser
+                                      ? "16px 16px 5px 16px"
+                                      : "16px 16px 16px 5px"
+                                    : "16px",
+                                }}
+                              >
+                                {msg.mediaType === "audio" ? (
+                                  <audio src={msg.mediaUrl} controls preload="metadata" aria-label="Tin nhắn thoại" className="max-w-full" />
+                                ) : msg.mediaType === "image" ? (
+                                  <>
+                                    <div
+                                      className="absolute inset-0 pointer-events-none rounded-[inherit] opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                                      style={{ background: "rgba(0,0,0,0.08)" }}
+                                    />
+                                    <div
+                                      className="transition-transform duration-200 group-hover:scale-[1.03]"
+                                      style={
+                                        mediaBox
+                                          ? { width: mediaBox.width, height: mediaBox.height }
+                                          : undefined
+                                      }
+                                    >
+                                      <Image
+                                        src={msg.mediaUrl}
+                                        alt="Shared image"
+                                        width={mediaBox?.width || 200}
+                                        height={mediaBox?.height || 150}
+                                        unoptimized={msg.mediaUrl.startsWith("blob:")}
+                                        className={`object-cover ${msg.pendingUpload ? "cursor-default" : "cursor-pointer"}`}
+                                        style={{
+                                          ...(mediaBox
+                                            ? {
+                                                width: mediaBox.width,
+                                                height: mediaBox.height,
+                                              }
+                                            : {
+                                                maxHeight: "210px",
+                                                minHeight: "80px",
+                                                maxWidth: "200px",
+                                                width: "auto",
+                                                height: "auto",
+                                              }),
+                                          display: "block",
+                                          borderRadius: "inherit",
+                                          background: "transparent",
+                                          filter: msg.pendingUpload
+                                            ? "blur(6px) brightness(0.56)"
+                                            : "none",
+                                          transition: "filter 180ms ease",
+                                        }}
+                                        loading={msg.pendingUpload ? "eager" : "lazy"}
+                                        onClick={() => {
+                                          if (msg.pendingUpload) return;
+                                          setPreviewMedia({
+                                            src: msg.mediaUrl || "",
+                                            type: "image",
+                                          });
+                                        }}
+                                      />
+                                    </div>
+                                    {msg.pendingUpload && (
+                                      <div
+                                        aria-label="Đang tải ảnh lên"
+                                        className="absolute inset-0 pointer-events-none ig-skeleton-vertical rounded-[inherit] z-[3]"
+                                      />
+                                    )}
+                                  </>
+                                ) : msg.mediaType === "video" ? (
+                                  <div
+                                    className="relative rounded-[inherit] overflow-hidden"
+                                    style={
+                                      mediaBox
+                                        ? { width: mediaBox.width, height: mediaBox.height }
+                                        : undefined
+                                    }
+                                  >
+                                    <VideoPlayer
+                                      src={msg.mediaUrl}
+                                      compact
+                                      showProgressBar={false}
+                                      showVolumeSlider={false}
+                                      autoPlay={false}
+                                      containerStyle={
+                                        mediaBox
+                                          ? {
+                                              width: mediaBox.width,
+                                              height: mediaBox.height,
+                                              maxWidth: mediaBox.width,
+                                              maxHeight: mediaBox.height,
+                                            }
+                                          : undefined
+                                      }
+                                      style={{
+                                        ...(mediaBox
+                                          ? { width: "100%", height: "100%" }
+                                          : {}),
+                                        filter: msg.pendingUpload
+                                          ? "blur(6px) brightness(0.56)"
+                                          : "none",
+                                        transition: "filter 180ms ease",
+                                      }}
+                                      onExpand={
+                                        msg.pendingUpload
+                                          ? undefined
+                                          : (currentTime) => {
+                                              setPreviewMedia({
+                                                src: msg.mediaUrl || "",
+                                                type: "video",
+                                                initialTime: currentTime,
+                                              });
+                                            }
+                                      }
+                                    />
+                                    {msg.pendingUpload && (
+                                      <div
+                                        aria-label="Đang tải video lên"
+                                        className="absolute inset-0 pointer-events-none ig-skeleton-vertical rounded-[inherit] z-[6]"
+                                      />
+                                    )}
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+
+                            {msg.isRecalled ? (
+                              <div
+                                title={tooltipTime}
+                                className={styles.recalledBubble}
+                              >
+                                Tin nhắn đã được thu hồi
+                              </div>
+                            ) : msg.message && (
                               <div
                                 title={tooltipTime}
                                 className={`message-bubble ${
-                                  isCurrentUser ? "bg-blue-600" : "bg-[#333]"
+                                  isCurrentUser ? "bg-[#4a5df9]" : "bg-[#25292e]"
                                 } px-3 py-2 inline-block max-w-full w-fit`}
                                 style={{
                                   zIndex: 2,
+                                  marginTop: msg.mediaUrl ? "-4px" : "0",
                                   borderRadius: (() => {
                                     const messageLength =
                                       msg.message?.length || 0;
@@ -236,98 +647,23 @@ export default function MessageList({ messages, replyMessages = messages, userId
                                     }
 
                                     if (msg.mediaUrl) {
+                                      const snug = Math.max(5, borderRadius - 12);
                                       return isCurrentUser
-                                        ? `${borderRadius}px ${borderRadius}px ${
-                                            borderRadius - 12
-                                          }px ${borderRadius}px`
-                                        : `${borderRadius}px ${borderRadius}px ${borderRadius}px ${
-                                            borderRadius - 12
-                                          }px`;
+                                        ? `${borderRadius}px ${snug}px ${borderRadius}px ${borderRadius}px`
+                                        : `${snug}px ${borderRadius}px ${borderRadius}px ${borderRadius}px`;
                                     }
                                     return `${borderRadius}px`;
                                   })(),
                                 }}
                               >
                                 <p
-                                  className={`${styles.text} text-white text-sm leading-relaxed`}
+                                  className={`${styles.text} text-white ${preview ? 'text-[15px]' : 'text-base'} leading-[22px]`}
                                 >
-                                  {msg.message}
+                                  <MentionText
+                                    text={msg.message}
+                                    tone={isCurrentUser ? "onAccent" : "default"}
+                                  />
                                 </p>
-                              </div>
-                            )}
-
-                            {msg.mediaUrl && (
-                              <div
-                                title={tooltipTime}
-                                className="overflow-hidden w-fit relative group"
-                                style={{
-                                  backgroundColor: "transparent",
-                                  zIndex: 1,
-                                  borderRadius: msg.message
-                                    ? isCurrentUser
-                                      ? "16px 5px 16px 16px"
-                                      : "5px 16px 16px 16px"
-                                    : "16px",
-                                  marginTop: msg.message ? "-6px" : "0",
-                                }}
-                              >
-                                <div
-                                  className="absolute inset-0 pointer-events-none rounded-[inherit] opacity-0 group-hover:opacity-100 transition-opacity duration-200"
-                                  style={{ background: "rgba(0,0,0,0.08)" }}
-                                />
-                                <div className="transition-transform duration-200 group-hover:scale-[1.03]">
-                                  {msg.mediaType === "image" ? (
-                                    <Image
-                                      src={msg.mediaUrl}
-                                      alt="Shared image"
-                                      width={200}
-                                      height={150}
-                                      className="object-cover cursor-pointer"
-                                      style={{
-                                        maxHeight: "200px",
-                                        minHeight: "80px",
-                                        maxWidth: "200px",
-                                        width: "auto",
-                                        height: "auto",
-                                        display: "block",
-                                        borderRadius: "inherit",
-                                        background: "transparent",
-                                      }}
-                                      loading="lazy"
-                                      onClick={() => {
-                                        setPreviewMedia({
-                                          src: msg.mediaUrl || "",
-                                          type: "image",
-                                        });
-                                      }}
-                                    />
-                                  ) : msg.mediaType === "video" ? (
-                                    <video
-                                      src={getCompatibleVideoUrl(msg.mediaUrl)}
-                                      poster={getVideoPosterUrl(msg.mediaUrl)}
-                                      controls
-                                      playsInline
-                                      className="cursor-pointer object-cover"
-                                      style={{
-                                        maxHeight: "200px",
-                                        minHeight: "80px",
-                                        maxWidth: "200px",
-                                        width: "auto",
-                                        height: "auto",
-                                        display: "block",
-                                        borderRadius: "inherit",
-                                        background: "transparent",
-                                      }}
-                                      preload="metadata"
-                                      onClick={() => {
-                                        setPreviewMedia({
-                                          src: msg.mediaUrl || "",
-                                          type: "video",
-                                        });
-                                      }}
-                                    />
-                                  ) : null}
-                                </div>
                               </div>
                             )}
                           </div>
@@ -339,6 +675,13 @@ export default function MessageList({ messages, replyMessages = messages, userId
               );
             })
     }
-    {previewMedia && <ImageVideoPreview src={previewMedia.src} type={previewMedia.type} onClose={() => setPreviewMedia(null)}/> }
+    {previewMedia && (
+      <ImageVideoPreview
+        src={previewMedia.src}
+        type={previewMedia.type}
+        initialTime={previewMedia.initialTime}
+        onClose={() => setPreviewMedia(null)}
+      />
+    )}
   </>;
 }

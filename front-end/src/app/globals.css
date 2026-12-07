@@ -1,29 +1,124 @@
 @import "tailwindcss";
 
 :root {
-  --background: #000000;
-  --foreground: #ededed;
+  color-scheme: dark;
+
+  /* Official Instagram Dark Theme (__fb-dark-mode) */
+  --ig-primary-background: #0c1014;
+  --ig-secondary-background: #25292e;
+  --ig-elevated-background: #212328;
+  --ig-menu-background: #262b31;
+  --ig-dropdown-background: #29292e;
+  --ig-banner-background: #262626;
+  --ig-highlight-background: #262626;
+  --ig-elevated-highlight-background: #363636;
+  --ig-hover-overlay: rgba(255, 255, 255, 0.1);
+  --ig-toast-background: rgba(37, 41, 46, 0.95);
+  --ig-strong-shadow: 0 4px 32px 0 rgba(11, 16, 20, 0.16);
+
+  --ig-primary-text: #f5f5f5;
+  --ig-secondary-text: #a8a8a8;
+  --ig-tertiary-text: #737373;
+  --ig-primary-icon: #f5f5f5;
+  --ig-secondary-icon: #8e8e8e;
+  --ig-tertiary-icon: #737373;
+  --ig-text-on-color: #ffffff;
+  --ig-input-text-primary: #f8f9f9;
+  --ig-input-text-secondary: #a2aab4;
+  --ig-menu-text: #f8f9f9;
+
+  --ig-separator: #262626;
+  --ig-elevated-separator: #363636;
+  --ig-tablist-border: #2b3036;
+  --ig-stroke: #555555;
+  --ig-focus-stroke: #555555;
+  --ig-input-border-primary: #f8f9f9;
+  --ig-input-border-secondary: #5e646d;
+
+  --ig-primary-button: #4a5df9;
+  --ig-primary-button-hover: #4150f7;
+  --ig-primary-button-disabled: #18208b;
+  --ig-borderless-button-text: #708dff;
+  --ig-borderless-button-text-hover: #85a1ff;
+  --ig-borderless-button-text-pressed: #a3bcff;
+  --ig-link-text: #708dff;
+  --ig-link: #e0f1ff;
+  --ig-secondary-button-background: #25292e;
+  --ig-secondary-button-hover: #363c44;
+  --ig-secondary-button-elevated: #2b3036;
+  --ig-secondary-button-text: #ffffff;
+
+  --ig-badge: #ff3040;
+  --ig-error-or-destructive: #ed4956;
+  --ig-live-badge: #ff0169;
+  --ig-success: #58c322;
+  --ig-close-friends: #1cd14f;
+  --ig-incoming-message-bubble: #25292e;
+  --ig-outgoing-message-bubble: #4a5df9;
+  --ig-scroll-thumb: rgba(255, 255, 255, 0.3);
+
+  /* Official Instagram Typography Tokens */
+  --font-family-system: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-family-mono: ui-monospace, Menlo, Consolas, Monaco, monospace;
+  --font-weight-system-light: 300;
+  --font-weight-system-regular: 400;
+  --font-weight-system-medium: 500;
+  --font-weight-system-semibold: 600;
+  --font-weight-system-bold: 700;
+  --system-10-font-size: 10px;
+  --system-10-line-height: 12px;
+  --system-11-font-size: 11px;
+  --system-11-line-height: 13px;
+  --system-12-font-size: 12px;
+  --system-12-line-height: 16px;
+  --system-14-font-size: 14px;
+  --system-14-line-height: 18px;
+  --system-16-font-size: 16px;
+  --system-16-line-height: 24px;
+  --system-18-font-size: 18px;
+  --system-18-line-height: 24px;
+  --system-20-font-size: 20px;
+  --system-20-line-height: 25px;
+  --system-24-font-size: 24px;
+  --system-24-line-height: 27px;
+
+  --background: var(--ig-primary-background);
+  --foreground: var(--ig-primary-text);
+}
+
+@theme inline {
+  --font-sans: var(--font-family-system);
+  --font-mono: var(--font-family-mono);
 }
 
 html {
-  background-color: #000000;
+  background-color: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  font-family: var(--font-family-system);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  font-family: var(--font-family-system);
   scrollbar-width: thin;
-  scrollbar-color: #2c2c30 transparent;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
   overflow-x: hidden !important;
   -ms-overflow-style: none;
   box-sizing: border-box;
 }
 
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
 @media (max-width: 768px) {
   html,
   body {
-    background-color: #0d1015;
+    background-color: var(--ig-primary-background);
   }
 
   body::-webkit-scrollbar,
@@ -34,6 +129,20 @@ body {
   html {
     scrollbar-width: none;
     -ms-overflow-style: none;
+  }
+}
+
+/* Prevent iOS Safari / mobile browser auto-zoom when focusing inputs (< 16px) */
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+  html,
+  body {
+    touch-action: manipulation;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 
@@ -52,12 +161,20 @@ main {
   main {
     margin-left: 0;
   }
+
+  body:has([data-messenger-chat-open="true"]) aside[data-primary-nav="true"] {
+    display: none !important;
+  }
 }
 
 /* Các trang sidebar luôn collapse trên desktop */
 @media (min-width: 769px) {
   main[data-page="setting"],
-  main[data-page="messages"] {
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
     margin-left: 72px !important;
   }
 }
@@ -79,10 +196,35 @@ body.modal-open {
 .ig-skeleton {
   background: linear-gradient(
     90deg,
-    #18181b 25%,
-    #26262a 50%,
-    #18181b 75%
+    #1b2026 25%,
+    #25292e 50%,
+    #1b2026 75%
   );
   background-size: 200% 100%;
   animation: igShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes igShimmerVertical {
+  0% {
+    background-position: 0 200%;
+  }
+  50% {
+    background-position: 0 -200%;
+  }
+  100% {
+    background-position: 0 200%;
+  }
+}
+
+.ig-skeleton-vertical {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 13, 17, 0.56) 15%,
+    rgba(255, 255, 255, 0.28) 50%,
+    rgba(10, 13, 17, 0.56) 85%
+  );
+  background-size: 100% 200%;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: igShimmerVertical 1.35s ease-in-out infinite;
 }

@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import { useStory } from "@/contexts/StoryContext";
 import StoryRing from "@/components/StoryRing";
+import styles from "./StoryAvatar.module.scss";
 
 interface AuthorType {
   _id: string;
@@ -30,6 +31,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   className = "",
   initialIndex = 0,
   hasViewed,
+  onClick,
   variant = "default",
 }) => {
   const { openStory, isLoading: isStoryContextLoading, isAuthorViewed } =
@@ -41,35 +43,36 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   const sizeConfig = {
     small: {
       box: "w-11 h-11",
-      inner: "w-[36px] h-[36px]",
-      px: 36,
+      px: 44,
       ringSize: "small" as const,
       ringClass: "",
     },
     medium: {
-      box: "w-16 h-16",
-      inner: "w-[54px] h-[54px]",
-      px: 54,
+      box: "w-[72px] h-[72px] sm:w-[66px] sm:h-[66px]",
+      px: 64,
       ringSize: "medium" as const,
       ringClass: "",
     },
     large: {
       box: "w-20 h-20",
-      inner: "w-[68px] h-[68px]",
-      px: 68,
+      px: 80,
       ringSize: "large" as const,
       ringClass: "",
     },
     messenger: {
-      box: "w-12 h-12",
-      inner: "w-[40px] h-[40px]",
-      px: 40,
+      box: "w-full h-full",
+      px: 56,
       ringSize: "small" as const,
-      ringClass: "!w-12 !h-12",
+      ringClass: styles.messengerRing,
     },
   };
 
-  const handleClick = async () => {
+  const handleClick = async (e: React.MouseEvent) => {
+    if (onClick) {
+      e.stopPropagation();
+      await onClick();
+      return;
+    }
     if (!hasStories || isStoryContextLoading || !author?._id) return;
     await openStory(author, initialIndex);
   };
@@ -81,7 +84,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
     <div
       className={`flex flex-col items-center cursor-pointer ${className}`}
       onClick={handleClick}
-      style={variant === "messenger" ? { width: 48, height: 48 } : undefined}
+      style={variant === "messenger" ? { width: "100%", height: "100%" } : undefined}
     >
       <div className={`relative flex items-center justify-center ${cfg.box}`}>
         <StoryRing
@@ -90,9 +93,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
           size={cfg.ringSize}
           className={cfg.ringClass}
         >
-          <div
-            className={`${cfg.inner} rounded-full overflow-hidden bg-black flex items-center justify-center ring-2 ring-black`}
-          >
+          <div className="w-full h-full rounded-full overflow-hidden bg-[#0c1014] flex items-center justify-center">
             <Image
               src={author.profilePicture || "/api/placeholder/60/60"}
               alt={author.username}
@@ -106,8 +107,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       </div>
 
       {showUsername && variant !== "messenger" && (
-        <div className="flex items-center justify-center space-x-1 max-w-16 w-full mt-1.5">
-          <span className="text-white text-xs truncate">{author.username}</span>
+        <div className="flex items-center justify-center space-x-1 max-w-[74px] sm:max-w-[68px] w-full mt-1">
+          <span className="text-[#f5f5f5] text-[12px] leading-[15px] truncate">{author.username}</span>
           {author.checkMark && (
             <svg
               aria-label="Đã xác minh"

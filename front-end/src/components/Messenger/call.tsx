@@ -1,10 +1,11 @@
-// components/Call/Call.tsx - Phiên bản đã cập nhật
-import { Phone, Video, Info } from "lucide-react";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { setInCall } from "@/store/messengerSlice";
-import { socketService } from "@/server/socket";
-import { User } from "@/types/user.type";
-import styles from "./Messenger.module.scss";
+import { useRef, useState } from 'react';
+import { PhoneIcon as Phone, VideoIcon as Video } from '../ReferenceIcons';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { setInCall } from '@/store/messengerSlice';
+import { socketService } from '@/server/socket';
+import { User } from '@/types/user.type';
+import { announceCallWindow, callAck } from '@/components/GroupCall/lifecycle';
+import styles from './Messenger.module.scss';
 
 interface CallProps {
   userId: string;
@@ -15,124 +16,36 @@ interface CallProps {
 
 export default function Call({ userId, calleeId }: CallProps) {
   const dispatch = useAppDispatch();
-  const { inCall } = useAppSelector((state) => state.messenger);
+  const { inCall } = useAppSelector(state => state.messenger);
+  const starting = useRef(false);
+  const [error, setError] = useState('');
 
-  // Mở CallModal dạng popup
-  const openCallPopup = (callType: "audio" | "video") => {
-    const screenWidth = window.screen.availWidth;
-    const screenHeight = window.screen.availHeight;
-
-    const width = Math.floor(screenWidth * 0.8); // dùng 80% chiều rộng
-    const height = Math.floor(screenHeight * 0.9); // dùng 90% chiều cao
-    const left = (screenWidth - width) / 2;
-    const top = (screenHeight - height) / 2;
-
-    // Truyền tham số cần thiết qua URL để CallModal có thể biết đang gọi ai và loại cuộc gọi
-    const callWindow = window.open(
-      `/call-modal?userId=${userId}&calleeId=${calleeId}&callType=${callType}`,
-      "CallWindow",
-      `width=${width},height=${height},top=${top},left=${left},resizable=yes,scrollbars=no`
-    );
-
-    return callWindow;
+  const start = async (callType: 'audio' | 'video') => {
+    if (starting.current || inCall) return;
+    const socket = socketService.getSocket();
+    if (!socket.connected) { setError('Mất kết nối. Vui lòng thử lại.'); return; }
+    // Reserve in the click gesture; never depend on a popup's load event.
+    const child = window.open('about:blank', 'CallWindow', 'width=1100,height=760,resizable=yes');
+    if (!child) { setError('Hãy cho phép cửa sổ bật lên để gọi.'); return; }
+    starting.current = true; setError(''); dispatch(setInCall(true));
+    try {
+      const result = await callAck<{ ok: boolean; directCallId: string }>(socket, 'callUser', { calleeId, callType });
+      if (!result.directCallId) throw new Error('Máy chủ chưa tạo được cuộc gọi.');
+      if (child.closed) {
+        socket.emit('endCall', { directCallId: result.directCallId, to: calleeId });
+        dispatch(setInCall(false)); return;
+      }
+      announceCallWindow(child, { directCallId: result.directCallId, peerId: calleeId });
+      child.location.replace(`/call-modal?${new URLSearchParams({ userId, calleeId, callType, role: 'caller', directCallId: result.directCallId })}`);
+    } catch (error) {
+      child.close(); dispatch(setInCall(false));
+      setError(error instanceof Error ? error.message : 'Không thể bắt đầu cuộc gọi.');
+    } finally { starting.current = false; }
   };
 
-  // Gọi audio - mở popup và xử lý
-  const handleAudioCall = async () => {
-    const callWindow = openCallPopup("audio");
-
-    if (callWindow) {
-      dispatch(setInCall(true));
-
-      callWindow.onload = () => {
-        const socket = socketService.getSocket();
-        if (!socket) {
-          console.error("Socket connection not available");
-          return;
-        }
-
-        console.log("Emit callUser event:", {
-          callerId: userId,
-          calleeId,
-          callType: "audio",
-        });
-
-        socket.emit("callUser", {
-          callerId: userId,
-          calleeId,
-          callType: "audio",
-        });
-      };
-
-      callWindow.onbeforeunload = () => {
-        dispatch(setInCall(false));
-      };
-    } else {
-      alert(
-        "Không thể mở cửa sổ cuộc gọi. Vui lòng kiểm tra cài đặt trình duyệt của bạn."
-      );
-    }
-  };
-
-  const handleVideoCall = async () => {
-    const callWindow = openCallPopup("video");
-
-    if (callWindow) {
-      dispatch(setInCall(true));
-
-      callWindow.onload = () => {
-        const socket = socketService.getSocket();
-        if (!socket) {
-          console.error("Socket connection not available");
-          return;
-        }
-
-        console.log("Emit callUser event:", {
-          callerId: userId,
-          calleeId,
-          callType: "video",
-        });
-
-        socket.emit("callUser", {
-          callerId: userId,
-          calleeId,
-          callType: "video",
-        });
-      };
-
-      callWindow.onbeforeunload = () => {
-        dispatch(setInCall(false));
-      };
-    } else {
-      alert(
-        "Không thể mở cửa sổ cuộc gọi. Vui lòng kiểm tra cài đặt trình duyệt của bạn."
-      );
-    }
-  };
-
-  return (
-    <div className="flex items-center">
-      <button
-        onClick={handleAudioCall}
-        className="p-2 text-gray-400 hover:text-gray-200"
-        title="Gọi thoại"
-        disabled={inCall}
-      >
-        <Phone className="h-5 w-5" />
-      </button>
-      <button
-        onClick={handleVideoCall}
-        className="p-2 text-gray-400 hover:text-gray-200"
-        title="Gọi video"
-        disabled={inCall}
-      >
-        <Video className="h-5 w-5" />
-      </button>
-      <button
-        className={`p-2 text-gray-400 hover:text-gray-200 ${styles.info}`}
-      >
-        <Info className="h-5 w-5" />
-      </button>
-    </div>
-  );
+  return <div className={styles.callControls}>
+    <button onClick={() => void start('audio')} className="p-2 text-gray-400 hover:text-gray-200" title="Gọi thoại" aria-label="Gọi thoại" disabled={inCall}><Phone className="h-5 w-5" /></button>
+    <button onClick={() => void start('video')} className="p-2 text-gray-400 hover:text-gray-200" title="Gọi video" aria-label="Gọi video" disabled={inCall}><Video className="h-5 w-5" /></button>
+    {error && <span role="alert">{error}</span>}
+  </div>;
 }

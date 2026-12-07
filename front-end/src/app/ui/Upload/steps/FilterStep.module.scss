@@ -1,375 +1,439 @@
-@use "../UploadPost.module.scss" as *;
-
 .filterContent {
   flex: 1;
+  min-height: 0;
   display: flex;
-  background-color: #000;
-  min-height: 520px;
-  max-height: 520px;
+  background-color: var(--ig-primary-background);
+  overflow: hidden;
 
   @media (max-width: 768px) {
     flex-direction: column;
-    height: 100vh;
-    max-height: 100vh;
-    min-height: 100vh;
-    overflow: hidden;
-    position: relative;
+  }
+}
+
+@keyframes panelSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tabContentFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 .filterImageContainer {
-  flex: 1.5;
+  flex: 0 0 var(--upload-expanded-stage, 580px);
+  width: var(--upload-expanded-stage, 580px);
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #000;
+  background-color: #0c1014;
   position: relative;
+  overflow: hidden;
 
   @media (max-width: 768px) {
-    flex: 1;
-    height: calc(100vh - 60px); // Trừ đi height của mobile tabs
-    max-height: calc(100vh - 60px);
-    min-height: 300px;
-    border-bottom: none;
-    border-left: none;
+    flex: 0 0 52%;
+    width: 100%;
   }
 }
 
-.filterImageWrapper {
+.previewFrame {
   position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-
-  @media (max-width: 768px) {
-    padding: 12px;
-  }
+  max-width: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .filterImage {
-  object-fit: cover;
+  display: block;
   max-width: 100%;
   max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  user-select: none;
+  transition: filter 80ms linear;
+}
 
-  @media (max-width: 768px) {
-    border-radius: 8px;
+.effectOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.filterVideo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000000;
+}
+
+.slideNavBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(26, 26, 26, 0.8);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: background-color 140ms ease;
+
+  &:hover {
+    background: rgba(26, 26, 26, 0.96);
   }
 }
 
+.slideNavPrev {
+  left: 14px;
+}
+
+.slideNavNext {
+  right: 14px;
+}
+
+.slideDots {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slideDot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+
+.slideDotActive {
+  background: #4a5df9;
+  transform: scale(1.15);
+}
+
 .filterPanel {
-  flex: 1;
-  background-color: #1a1a1a;
-  border-left: 1px solid #363636;
+  width: var(--upload-panel-w, 340px);
+  flex-shrink: 0;
+  background-color: var(--ig-elevated-background);
+  border-left: 1px solid var(--ig-elevated-separator);
   display: flex;
   flex-direction: column;
-  min-width: 320px;
-  max-width: 400px;
+  min-height: 0;
+  animation: panelSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1);
 
   @media (max-width: 768px) {
-    display: none; // Ẩn hoàn toàn trên mobile
+    width: 100%;
+    flex: 1;
+    border-left: 0;
+    border-top: 1px solid var(--ig-elevated-separator);
   }
 }
 
 .filterTabs {
+  position: relative;
   display: flex;
-  border-bottom: 1px solid #363636;
+  height: 44px;
+  border-bottom: 1px solid var(--ig-elevated-separator);
   flex-shrink: 0;
+}
 
-  @media (max-width: 768px) {
-    background-color: #1a1a1a;
-  }
+.tabIndicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  height: 1.5px;
+  background-color: var(--ig-primary-text);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 .filterTab {
   flex: 1;
-  padding: 16px;
+  height: 100%;
   background: none;
-  border: none;
-  color: #a3a3a3;
+  border: 0;
+  color: var(--ig-secondary-text);
   font-weight: 500;
   font-size: 14px;
   cursor: pointer;
   text-align: center;
   position: relative;
-  transition: color 0.2s;
+  transition: color 140ms ease;
 
-  @media (max-width: 768px) {
-    padding: 12px;
-    font-size: 14px;
-    font-weight: 600;
+  &:hover:not(.active) {
+    color: var(--ig-primary-text);
   }
 }
 
-.filterTab.active {
-  color: white;
+.active {
+  color: var(--ig-primary-text);
+  font-weight: 600;
 }
 
-.filterTab.active::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background-color: white;
+.panelBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: tabContentFade 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.filterTab:hover:not(.active) {
-  color: #d4d4d4;
+.filterTabContent {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panelScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
 }
 
 .filterGrid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  overflow-y: auto;
-  flex: 1;
-  padding: 8px;
-  gap: 8px;
-
-  @media (max-width: 768px) {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    padding: 12px 16px;
-    max-height: calc(40vh - 57px); // 40vh - tab height
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
+  gap: 14px 12px;
+  padding: 16px;
 }
 
 .filterItem {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
-  padding: 8px;
-  border-radius: 8px;
-  transition: background-color 0.2s;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ig-secondary-text);
+  transition: transform 120ms ease;
 
-  @media (max-width: 768px) {
-    padding: 4px;
-    gap: 6px;
+  &:active {
+    transform: scale(0.97);
   }
-}
 
-.filterItem.selected .filterPreview {
-  border: 2px solid #0095f6;
+  &:hover .filterName {
+    color: var(--ig-primary-text);
+  }
 }
 
 .filterPreview {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   position: relative;
   border: 2px solid transparent;
-  transition: border-color 0.2s;
-
-  @media (max-width: 768px) {
-    border-radius: 4px;
-    aspect-ratio: 1;
-  }
+  background: #14171a;
+  transition: border-color 140ms ease;
 }
 
 .filterPreviewImage {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
 
 .filterName {
-  color: white;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 16px;
   font-weight: 400;
+  color: var(--ig-secondary-text);
   text-align: center;
-  line-height: 1.2;
+  transition: color 140ms ease;
+}
 
-  @media (max-width: 768px) {
-    font-size: 10px;
-    font-weight: 500;
-    color: #f5f5f5;
+.selected {
+  .filterPreview {
+    border-color: var(--ig-primary-button);
+  }
+
+  .filterName {
+    color: var(--ig-borderless-button-text);
+    font-weight: 600;
   }
 }
 
-.active {
-  color: white;
-}
-
-// Mobile tabs container - fixed at bottom
-.mobileTabsContainer {
-  display: none;
-
-  @media (max-width: 768px) {
-    display: block;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 100;
-    background-color: #1a1a1a;
-    border-top: 1px solid #363636;
-  }
-}
-
-.mobileFilterTabs {
+.strengthBox {
+  flex-shrink: 0;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--ig-elevated-separator);
+  background-color: var(--ig-elevated-background);
   display: flex;
-
-  @media (max-width: 768px) {
-    background-color: #1a1a1a;
-  }
-
-  @media (max-width: 480px) {
-    background-color: #0d1015;
-  }
+  flex-direction: column;
+  gap: 8px;
 }
 
-.mobileFilterTab {
+.adjustScroll {
   flex: 1;
-  padding: 16px;
-  background: none;
-  border: none;
-  color: #a3a3a3;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
+}
+
+.adjustItem {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  label,
+  span {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 400;
+    color: var(--ig-primary-text);
+  }
+}
+
+.resetLink {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  font-size: 13px;
   font-weight: 600;
-  font-size: 14px;
+  color: var(--ig-borderless-button-text);
   cursor: pointer;
-  text-align: center;
-  position: relative;
-  transition: color 0.2s;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease, color 140ms ease;
+
+  &:hover {
+    color: var(--ig-borderless-button-text-hover);
+  }
 }
 
-.mobileFilterTab.active {
-  color: white;
+.resetLinkVisible {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.mobileFilterTab.active::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background-color: white;
+.strengthBox .resetLink {
+  opacity: 1;
+  pointer-events: auto;
 }
 
-// Mobile slide up panel
-.mobileFilterPanel {
-  display: none;
+.sliderRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 
-  @media (max-width: 768px) {
-    display: block;
-    position: fixed;
-    bottom: 60px; // Height của mobile tabs
-    left: 0;
-    right: 0;
-    background-color: #1a1a1a;
-    border-top: 1px solid #363636;
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-    transform: translateY(150%);
-    transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-    z-index: 99;
-    max-height: 60vh;
-    overflow: hidden;
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    height: 2px;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
 
-    @media (max-width: 480px) {
-      background-color: #0d1015;
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f5f5f5;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+      transition: transform 120ms ease;
+    }
+
+    &::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+    }
+
+    &::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: 0;
+      border-radius: 50%;
+      background: #f5f5f5;
+      box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
     }
   }
 }
 
-.mobileFilterPanel.show {
-  @media (max-width: 768px) {
-    transform: translateY(10);
-  }
-  @media (max-width: 480px) {
-    background-color: #0d1015;
-  }
+.sliderValue {
+  width: 30px;
+  flex-shrink: 0;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ig-secondary-text);
 }
 
-.mobilePanelHandle {
-  @media (max-width: 768px) {
-    width: 32px;
-    height: 4px;
-    background-color: #4a4a4a;
-    border-radius: 2px;
-    margin: 8px auto 12px;
-  }
+.sliderValueActive {
+  color: var(--ig-primary-text);
+  font-weight: 600;
 }
 
-.mobileFilterGrid {
-  @media (max-width: 768px) {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    padding: 0 16px 20px;
-    max-height: calc(60vh - 40px);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-
-.mobileFilterItem {
-  @media (max-width: 768px) {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-    padding: 8px 4px;
-    border-radius: 8px;
-    transition: background-color 0.2s;
-  }
-  @media (max-width: 480px) {
-    background-color: #0d1015;
-  }
-}
-
-.mobileFilterItem.selected .mobileFilterPreview {
-  @media (max-width: 768px) {
-    border: 2px solid #0095f6;
-  }
-}
-
-.mobileFilterPreview {
-  @media (max-width: 768px) {
-    width: 60px;
-    height: 60px;
-    border-radius: 8px;
-    overflow: hidden;
-    position: relative;
-    border: 2px solid transparent;
-    transition: border-color 0.2s;
-  }
-}
-
-.mobileFilterPreviewImage {
-  @media (max-width: 768px) {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-}
-
-.mobileFilterName {
-  @media (max-width: 768px) {
-    color: #f5f5f5;
-    font-size: 10px;
-    font-weight: 500;
-    text-align: center;
-    line-height: 1.2;
-  }
-}
-
-// Ẩn scrollbar cho mobile panels
-@media (max-width: 768px) {
-  .mobileFilterGrid::-webkit-scrollbar {
-    width: 0px;
-    background: transparent;
+@media (prefers-reduced-motion: reduce) {
+  .filterPanel,
+  .panelBody {
+    animation: none;
   }
 
-  .mobileFilterGrid::-webkit-scrollbar-thumb {
-    background: transparent;
+  .tabIndicator,
+  .filterImage,
+  .filterItem,
+  .filterPreview,
+  .filterName,
+  .filterTab,
+  .resetLink {
+    transition: none;
   }
 }

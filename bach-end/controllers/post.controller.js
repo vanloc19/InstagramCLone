@@ -4,6 +4,7 @@ import cloudinary from "cloudinary";
 import Post from "../models/post.model.js";
 import User from "../models/user.model.js";
 import Comment from "../models/comment.model.js";
+import StoryMusic from "../models/storyMusic.model.js";
 import VirtualInteraction from "../models/virtualInteraction.model.js";
 import { uploadImage, uploadVideo } from "../utils/cloudinaryUpload.js";
 import {
@@ -13,6 +14,8 @@ import {
   getCommentsListForItem,
 } from "../server/comment.service.js";
 import {
+  VIRTUAL_HOME_FEED,
+  VIRTUAL_REELS_FEED,
   buildPostMatchQuery,
   findSeedCommentBaseLikes,
   getPostBaseLikes,
@@ -28,8 +31,9 @@ import {
   createNotification,
   removeLikeNotification,
 } from "../server/notification.service.js";
+import { getIO } from "../middlewares/socket.middleware.js";
 
-// Đăng bài viết (ảnh hoặc video)
+// Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
 export const createPost = async (req, res) => {
   try {
     const { caption, desc, type } = req.body;
@@ -43,32 +47,60 @@ export const createPost = async (req, res) => {
       });
     }
 
-    if (!req.file) {
+    const incomingFiles = [
+      ...(Array.isArray(req.files?.files) ? req.files.files : []),
+      ...(Array.isArray(req.files?.file) ? req.files.file : []),
+      ...(req.file ? [req.file] : []),
+    ].slice(0, 10);
+
+    if (incomingFiles.length === 0) {
       return res
         .status(400)
         .json({ success: false, message: "Không có file nào được tải lên" });
     }
 
-    if (!["image", "video"].includes(type)) {
-      return res.status(400).json({
-        success: false,
-        message: "Loại file không hợp lệ (image hoặc video)",
-      });
+    const preparedFiles = [];
+    for (const file of incomingFiles) {
+      const itemType = file.mimetype?.startsWith("video/")
+        ? "video"
+        : file.mimetype?.startsWith("image/")
+        ? "image"
+        : ["image", "video"].includes(type)
+        ? type
+        : null;
+
+      if (!itemType) {
+        return res.status(400).json({
+          success: false,
+          message: "Loại file không hợp lệ (image hoặc video)",
+        });
+      }
+      preparedFiles.push({ file, itemType });
     }
 
-    let result;
-    if (type === "image") {
-      result = await uploadImage(req.file.path, "posts");
-    } else {
-      result = await uploadVideo(req.file.path, "reels");
-    }
+    // Upload all media items in parallel for dramatically faster multi-photo publishing
+    const mediaItems = await Promise.all(
+      preparedFiles.map(async ({ file, itemType }) => {
+        const uploaded =
+          itemType === "video"
+            ? await uploadVideo(file.path, "reels")
+            : await uploadImage(file.path, "posts");
+        return {
+          url: uploaded.secure_url,
+          publicId: uploaded.public_id,
+          type: itemType,
+        };
+      })
+    );
 
+    const primary = mediaItems[0];
     const newPost = new Post({
       caption,
       desc,
-      fileUrl: result.secure_url,
-      filePublicId: result.public_id,
-      type,
+      fileUrl: primary.url,
+      filePublicId: primary.publicId,
+      type: primary.type,
+      media: mediaItems,
       author: authorId,
     });
 
@@ -79,10 +111,48 @@ export const createPost = async (req, res) => {
       $addToSet: { posts: newPost._id },
     });
 
+    const realtimePost = {
+      ...newPost.toObject(),
+      author: {
+        _id: currentUser._id,
+        id: String(currentUser._id),
+        username: currentUser.username,
+        fullName: currentUser.fullName,
+        profilePicture: currentUser.profilePicture,
+        checkMark: Boolean(currentUser.checkMark),
+        isPrivate: Boolean(currentUser.isPrivate),
+      },
+      totalLikes: 0,
+      totalComments: 0,
+      isLike: false,
+      hasStories: false,
+      hasViewedStories: false,
+    };
+
+    // Broadcast new post in real time so active viewers see it immediately without refreshing
+    try {
+      const io = getIO();
+      if (io) {
+        if (currentUser.isPrivate) {
+          const recipients = new Set([
+            String(currentUser._id),
+            ...(currentUser.followers || []).map((fid) => String(fid)),
+          ]);
+          recipients.forEach((uid) => {
+            io.to(uid).emit("post:created", { post: realtimePost });
+          });
+        } else {
+          io.emit("post:created", { post: realtimePost });
+        }
+      }
+    } catch (socketError) {
+      console.error("Không thể phát sự kiện post:created:", socketError);
+    }
+
     res.status(201).json({
       success: true,
       message: "Đăng bài viết thành công",
-      post: newPost,
+      post: realtimePost,
     });
   } catch (error) {
     console.error("Lỗi khi tạo bài viết:", error);
@@ -124,10 +194,21 @@ export const deletePostById = async (req, res) => {
       });
     }
 
-    if (post.filePublicId) {
+    const destroyTargets = new Map();
+    if (Array.isArray(post.media)) {
+      for (const item of post.media) {
+        if (item?.publicId) {
+          destroyTargets.set(item.publicId, item.type === "video" ? "video" : "image");
+        }
+      }
+    }
+    if (post.filePublicId && !destroyTargets.has(post.filePublicId)) {
+      destroyTargets.set(post.filePublicId, post.type === "video" ? "video" : "image");
+    }
+    for (const [publicId, resourceType] of destroyTargets.entries()) {
       try {
-        await cloudinary.v2.uploader.destroy(post.filePublicId, {
-          resource_type: post.type === "video" ? "video" : "image",
+        await cloudinary.v2.uploader.destroy(publicId, {
+          resource_type: resourceType,
         });
       } catch (cloudinaryError) {
         console.error("Lỗi khi xóa file từ Cloudinary:", cloudinaryError);
@@ -295,7 +376,7 @@ export const getPostUser = async (req, res) => {
       user = await User.findOne({ username: userId });
     }
 
-    // Nếu không phải user thật trong DB -> kiểm tra persona ảo
+    // Nếu không phải user thật trong DB -> kiểm tra persona ảo (và kiểm tra bản ghi DB theo username)
     if (!user) {
       const virtualUser = getVirtualUserByIdentifier(userId);
       if (!virtualUser) {
@@ -304,18 +385,21 @@ export const getPostUser = async (req, res) => {
           message: "Không tìm thấy người dùng",
         });
       }
-      let vPosts = getVirtualPostsByUsername(virtualUser._id);
-      if (type === "image" || type === "video") {
-        vPosts = vPosts.filter((p) => p.type === type);
+      user = await User.findOne({ username: virtualUser.username });
+      if (!user) {
+        let vPosts = getVirtualPostsByUsername(virtualUser._id);
+        if (type === "image" || type === "video") {
+          vPosts = vPosts.filter((p) => p.type === type);
+        }
+        const processedVirtualPosts = await Promise.all(
+          vPosts.map((p) => enrichPost(p, loggedInUserId))
+        );
+        return res.status(200).json({
+          success: true,
+          posts: processedVirtualPosts,
+          isBuffedUser: false,
+        });
       }
-      const processedVirtualPosts = await Promise.all(
-        vPosts.map((p) => enrichPost(p, loggedInUserId))
-      );
-      return res.status(200).json({
-        success: true,
-        posts: processedVirtualPosts,
-        isBuffedUser: false,
-      });
     }
 
     const filter = { author: user._id };
@@ -331,6 +415,27 @@ export const getPostUser = async (req, res) => {
     const processedPosts = await Promise.all(
       posts.map((post) => enrichPost(post, loggedInUserId))
     );
+
+    const isSeededVirtual = Boolean(
+      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
+    );
+    if (isSeededVirtual) {
+      const virtualMeta = getVirtualUserByIdentifier(user.username);
+      if (virtualMeta) {
+        let vPosts = getVirtualPostsByUsername(virtualMeta._id);
+        if (type === "image" || type === "video") {
+          vPosts = vPosts.filter((p) => p.type === type);
+        }
+        const processedVirtualPosts = await Promise.all(
+          vPosts.map((p) => enrichPost(p, loggedInUserId))
+        );
+        return res.status(200).json({
+          success: true,
+          posts: [...processedPosts, ...processedVirtualPosts],
+          isBuffedUser: false,
+        });
+      }
+    }
 
     res.status(200).json({
       success: true,
@@ -372,13 +477,20 @@ export const getPostById = async (req, res) => {
     }
 
     const post = await Post.findById(postId)
-      .populate("author", "username profilePicture fullName checkMark")
+      .populate("author", "username profilePicture fullName checkMark isPrivate")
       .lean();
 
     if (!post) {
       return res.status(404).json({
         success: false,
         message: "Không tìm thấy bài viết",
+      });
+    }
+
+    if (!loggedInUserId && post.author?.isPrivate) {
+      return res.status(403).json({
+        success: false,
+        message: "Bài viết này thuộc tài khoản riêng tư",
       });
     }
 
@@ -465,6 +577,9 @@ export const getCommentsForItem = async (req, res) => {
     const { itemId, itemType } = req.params;
     const limit = Math.max(1, parseInt(req.query.limit) || 15);
     const skip = Math.max(0, parseInt(req.query.skip) || 0);
+    const focusCommentId = req.query.focusCommentId
+      ? String(req.query.focusCommentId).trim()
+      : null;
     const loggedInUserId = req.user?.id?.toString() || null;
 
     if (!itemId || !itemType) {
@@ -481,7 +596,8 @@ export const getCommentsForItem = async (req, res) => {
       normalizedType,
       limit,
       loggedInUserId,
-      skip
+      skip,
+      focusCommentId
     );
 
     res.status(200).json({
@@ -651,9 +767,12 @@ export const toggleCommentLike = async (req, res) => {
       ) {
         const postDoc = await Post.findById(parsedPostId)
           .populate("author", "username")
-          .select("author")
+          .select("author buffedCommentCount")
           .lean();
-        isViralPost = isVanlocPost(postDoc);
+        isViralPost =
+          isVanlocPost(postDoc) ||
+          (typeof postDoc?.buffedCommentCount === "number" &&
+            postDoc.buffedCommentCount > 0);
       }
 
       const baseLikes = findSeedCommentBaseLikes(commentId, isViralPost);
@@ -704,5 +823,415 @@ export const toggleCommentLike = async (req, res) => {
   } catch (error) {
     console.error("Lỗi khi thích bình luận:", error);
     res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+};
+
+const toVideoPosterUrl = (url) => {
+  if (typeof url !== "string" || !url.trim()) return "";
+  if (url.includes("res.cloudinary.com") && url.includes("/video/upload/")) {
+    return url.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, ".jpg");
+  }
+  return "";
+};
+
+const buildPublicPostSeoPayload = (post) => {
+  const mediaList = Array.isArray(post.media) ? post.media : [];
+  const imageUrls = [];
+
+  for (const item of mediaList) {
+    if (!item?.url) continue;
+    if (item.type === "video") {
+      const poster = toVideoPosterUrl(item.url);
+      if (poster) imageUrls.push(poster);
+    } else {
+      imageUrls.push(item.url);
+    }
+  }
+
+  if (imageUrls.length === 0 && post.fileUrl) {
+    if (post.type === "video") {
+      const poster = toVideoPosterUrl(post.fileUrl);
+      if (poster) imageUrls.push(poster);
+    } else {
+      imageUrls.push(post.fileUrl);
+    }
+  }
+
+  const uniqueImages = Array.from(new Set(imageUrls.filter(Boolean)));
+  const likesCount =
+    typeof post.buffedLikes === "number"
+      ? post.buffedLikes
+      : Array.isArray(post.likes)
+      ? post.likes.length
+      : Number(post.likeCount || 0);
+  const commentsCount =
+    typeof post.buffedCommentCount === "number"
+      ? post.buffedCommentCount
+      : Array.isArray(post.comments)
+      ? post.comments.length
+      : Number(post.commentCount || 0);
+
+  return {
+    _id: String(post._id),
+    caption: String(post.caption || post.desc || "").trim(),
+    type: post.type === "video" ? "video" : "image",
+    fileUrl: post.fileUrl || "",
+    thumbnailUrl: uniqueImages[0] || "",
+    images: uniqueImages,
+    likesCount,
+    commentsCount,
+    createdAt: post.createdAt || null,
+    updatedAt: post.updatedAt || post.createdAt || null,
+    author: {
+      username: post.author?.username || "instagram",
+      fullName: post.author?.fullName || post.author?.username || "Instagram",
+      profilePicture: post.author?.profilePicture || "",
+      checkMark: Boolean(post.author?.checkMark),
+    },
+  };
+};
+
+// Public read-only SEO metadata endpoint for search engine crawlers (/post/[id])
+export const getPublicPostSeo = async (req, res) => {
+  try {
+    const { postId } = req.params;
+
+    if (isVirtualPostId(postId)) {
+      const vpost = getVirtualPostById(postId);
+      if (!vpost || vpost.author?.isPrivate) {
+        return res.status(404).json({ success: false, message: "Không tìm thấy bài viết" });
+      }
+      res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+      return res.status(200).json({
+        success: true,
+        post: buildPublicPostSeoPayload(vpost),
+      });
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy bài viết" });
+    }
+
+    const post = await Post.findById(postId)
+      .select("caption desc fileUrl type media author likes comments buffedLikes buffedCommentCount createdAt updatedAt")
+      .populate("author", "username fullName profilePicture isPrivate checkMark")
+      .lean();
+
+    if (!post || !post.author || post.author.isPrivate) {
+      return res.status(404).json({ success: false, message: "Không tìm thấy bài viết công khai" });
+    }
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    return res.status(200).json({
+      success: true,
+      post: buildPublicPostSeoPayload(post),
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy SEO bài viết:", error);
+    return res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+};
+
+// Public read-only sitemap feed of recent public posts for /sitemap.xml
+export const getPublicSitemapPosts = async (req, res) => {
+  try {
+    const requestedLimit = Number.parseInt(String(req.query.limit || "200"), 10);
+    const limit = Number.isNaN(requestedLimit)
+      ? 200
+      : Math.min(Math.max(requestedLimit, 1), 500);
+
+    const posts = await Post.find({})
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .limit(limit)
+      .select("_id caption fileUrl type media author createdAt updatedAt")
+      .populate("author", "username isPrivate")
+      .lean();
+
+    const publicPosts = posts
+      .filter((post) => post.author && !post.author.isPrivate)
+      .map((post) => {
+        const seo = buildPublicPostSeoPayload(post);
+        return {
+          _id: seo._id,
+          updatedAt: seo.updatedAt,
+          createdAt: seo.createdAt,
+          thumbnailUrl: seo.thumbnailUrl,
+          images: seo.images,
+        };
+      });
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    return res.status(200).json({
+      success: true,
+      posts: publicPosts,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy sitemap bài viết:", error);
+    return res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+};
+
+// In-memory 5-minute cache of StoryMusic tracks used as lightweight fallback audio for silent stock videos
+let cachedStoryMusic = { tracks: [], fetchedAt: 0 };
+async function getCachedStoryMusicTracks() {
+  const now = Date.now();
+  if (cachedStoryMusic.tracks.length > 0 && now - cachedStoryMusic.fetchedAt < 300_000) {
+    return cachedStoryMusic.tracks;
+  }
+  const tracks = await StoryMusic.find()
+    .select("nameMusic author image media duration")
+    .lean();
+  cachedStoryMusic = { tracks, fetchedAt: now };
+  return tracks;
+}
+
+function stableHashIndex(str, mod) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return mod > 0 ? (h >>> 0) % mod : 0;
+}
+
+// Lấy danh sách Reels (chỉ các bài viết dạng video, tái sử dụng dữ liệu Post + engagement thật)
+export const getReels = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+    const limit = Math.min(
+      30,
+      Math.max(1, parseInt(String(req.query.limit || "12"), 10) || 12)
+    );
+    const loggedInUserId = req.user?.id?.toString() || null;
+
+    let followingSet = new Set();
+    if (loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)) {
+      const me = await User.findById(loggedInUserId).select("following").lean();
+      if (Array.isArray(me?.following)) {
+        followingSet = new Set(me.following.map((id) => id.toString()));
+      }
+    }
+
+    const [realVideoPosts, storyMusicTracks] = await Promise.all([
+      Post.find({
+        $or: [{ type: "video" }, { "media.type": "video" }],
+      })
+        .populate("author", "username fullName profilePicture checkMark isPrivate")
+        .sort({ createdAt: -1 })
+        .lean(),
+      getCachedStoryMusicTracks(),
+    ]);
+
+    const visibleReal = realVideoPosts.filter((post) => {
+      if (!post.author) return false;
+      const authorId = post.author._id?.toString();
+      if (
+        post.author.isPrivate &&
+        authorId !== loggedInUserId &&
+        !followingSet.has(authorId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const total = visibleReal.length + VIRTUAL_REELS_FEED.length;
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+
+    const realSlice = visibleReal.slice(
+      Math.min(startIndex, visibleReal.length),
+      Math.min(endIndex, visibleReal.length)
+    );
+    const virtualSlice = VIRTUAL_REELS_FEED.slice(
+      Math.max(0, startIndex - visibleReal.length),
+      Math.max(0, endIndex - visibleReal.length)
+    );
+    const pageItems = [...realSlice, ...virtualSlice];
+
+    const reels = await Promise.all(
+      pageItems.map(async (post) => {
+        const enriched = await enrichPost(post, loggedInUserId);
+        const videoMedia = Array.isArray(post.media)
+          ? post.media.find((m) => m?.type === "video" && m?.url)
+          : null;
+        const authorId = post.author?._id?.toString() || "";
+        const hasNativeAudio = post.hasNativeAudio !== false;
+
+        let fallbackAudio = null;
+        if (!hasNativeAudio && storyMusicTracks.length > 0) {
+          const track =
+            storyMusicTracks[
+              stableHashIndex(String(post._id), storyMusicTracks.length)
+            ];
+          if (track?.media) {
+            fallbackAudio = {
+              url: track.media,
+              title: track.nameMusic,
+              author: track.author,
+              image: track.image,
+            };
+          }
+        }
+
+        return {
+          ...enriched,
+          type: "video",
+          fileUrl: videoMedia?.url || post.fileUrl,
+          hasNativeAudio,
+          fallbackAudio,
+          isFollowing: Boolean(authorId && followingSet.has(authorId)),
+        };
+      })
+    );
+
+    return res.status(200).json({
+      success: true,
+      reels,
+      posts: reels,
+      total,
+      page,
+      limit,
+      hasMore: startIndex + limit < total,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy danh sách Reels:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi lấy danh sách Reels",
+    });
+  }
+};
+
+// Precomputed unified virtual Explore feed combining Home posts + ALL Reels videos (deduped & varied)
+const VIRTUAL_EXPLORE_FEED = (() => {
+  const seen = new Set();
+  const homeList = [];
+  const reelsList = [];
+
+  for (const p of VIRTUAL_HOME_FEED) {
+    if (!p?._id || seen.has(p._id)) continue;
+    seen.add(p._id);
+    homeList.push(p);
+  }
+  for (const r of VIRTUAL_REELS_FEED) {
+    if (!r?._id || seen.has(r._id)) continue;
+    seen.add(r._id);
+    reelsList.push(r);
+  }
+
+  // Interleave videos/Reels and multi-photo/photo posts evenly so every 4-column row matches Instagram Explore rhythm
+  const combined = [];
+  let hi = 0;
+  let ri = 0;
+  while (hi < homeList.length || ri < reelsList.length) {
+    if (ri < reelsList.length) combined.push(reelsList[ri++]);
+    for (let k = 0; k < 2 && hi < homeList.length; k++) {
+      combined.push(homeList[hi++]);
+    }
+    if (ri < reelsList.length) combined.push(reelsList[ri++]);
+    if (hi < homeList.length) combined.push(homeList[hi++]);
+  }
+  return combined;
+})();
+
+// Lấy danh sách Khám phá tổng hợp TẤT CẢ bài viết (ảnh, carousel, video, Reels)
+export const getExplore = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
+    const limit = Math.min(
+      48,
+      Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24)
+    );
+    const loggedInUserId = req.user?.id?.toString() || null;
+
+    let followingSet = new Set();
+    if (loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)) {
+      const me = await User.findById(loggedInUserId).select("following").lean();
+      if (Array.isArray(me?.following)) {
+        followingSet = new Set(me.following.map((id) => id.toString()));
+      }
+    }
+
+    const [realPosts, storyMusicTracks] = await Promise.all([
+      Post.find()
+        .populate("author", "username fullName profilePicture checkMark isPrivate")
+        .sort({ createdAt: -1 })
+        .lean(),
+      getCachedStoryMusicTracks(),
+    ]);
+
+    const visibleReal = realPosts.filter((post) => {
+      if (!post.author) return false;
+      const authorId = post.author._id?.toString();
+      if (
+        post.author.isPrivate &&
+        authorId !== loggedInUserId &&
+        !followingSet.has(authorId)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    // Interleave real posts into top page cleanly alongside all virtual Explore posts & Reels
+    const pinnedFirst = visibleReal.slice(0, 2);
+    const remainingReal = visibleReal.slice(2);
+    const realIds = new Set(visibleReal.map((p) => p._id.toString()));
+    const virtualList = VIRTUAL_EXPLORE_FEED.filter(
+      (vp) => !realIds.has(String(vp._id))
+    );
+
+    const allOrdered = [...pinnedFirst, ...virtualList.slice(0, 6), ...remainingReal, ...virtualList.slice(6)];
+    const total = allOrdered.length;
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+    const pageItems = allOrdered.slice(startIndex, endIndex);
+
+    const posts = await Promise.all(
+      pageItems.map(async (post) => {
+        const enriched = await enrichPost(post, loggedInUserId);
+        const authorId = post.author?._id?.toString() || "";
+        const hasNativeAudio = post.hasNativeAudio !== false;
+
+        let fallbackAudio = null;
+        if (post.type === "video" && !hasNativeAudio && storyMusicTracks.length > 0) {
+          const track =
+            storyMusicTracks[
+              stableHashIndex(String(post._id), storyMusicTracks.length)
+            ];
+          if (track?.media) {
+            fallbackAudio = {
+              url: track.media,
+              title: track.nameMusic,
+              author: track.author,
+              image: track.image,
+            };
+          }
+        }
+
+        return {
+          ...enriched,
+          hasNativeAudio,
+          fallbackAudio,
+          isFollowing: Boolean(authorId && followingSet.has(authorId)),
+        };
+      })
+    );
+
+    return res.status(200).json({
+      success: true,
+      posts,
+      total,
+      page,
+      limit,
+      hasMore: endIndex < total,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy danh sách Khám phá:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi lấy danh sách Khám phá",
+    });
   }
 };

@@ -5,6 +5,7 @@ import { io, Socket } from "socket.io-client";
 
 // --- Type Definitions (from your "after" code) ---
 export type MessageData = {
+  call?: import('@/types/user.type').CallRecord;
   _id: string;
   message: string;
   senderId: string;
@@ -66,7 +67,6 @@ export const socketService = {
   // It can return null if essential pre-conditions like API_URL aren't met.
   initSocket: (): Socket | null => {
     if (!API_URL) {
-      console.warn("Socket URL is not defined. Socket initialization skipped.");
       return null;
     }
     if (!socket) {
@@ -74,15 +74,6 @@ export const socketService = {
         transports: ["websocket"],
         auth: (callback) => callback({ token: typeof window !== "undefined" ? localStorage.getItem("authToken") : null }),
       });
-      socket.on("connect", () =>
-        console.log("[Socket] Connected:", socket?.id)
-      );
-      socket.on("disconnect", (reason) =>
-        console.log("[Socket] Disconnected:", reason)
-      );
-      socket.on("connect_error", (error) =>
-        console.error("[Socket] Connection error:", error)
-      );
     }
     return socket;
   },
@@ -126,7 +117,6 @@ export const socketService = {
     mediaType?: "image" | "video";
   }) => {
     const currentSocket = socketService.getSocket();
-    console.log("[Socket] Send message:", data);
     currentSocket.emit("sendMessage", data);
   },
 
@@ -297,11 +287,8 @@ export const socketService = {
       currentSocket.off("iceCandidate");
       currentSocket.off("callEnded");
       currentSocket.off("callRejected"); // Added
-    } catch (error) {
-      console.warn(
-        "Could not turn off call listeners, socket not available:",
-        error
-      );
+    } catch {
+      // socket not initialized
     }
   },
 
@@ -565,6 +552,16 @@ export const socketService = {
   ) => {
     const currentSocket = socketService.getSocket();
     currentSocket.off("post:liked", callback);
+  },
+
+  // --- Post Created (Realtime) ---
+  onPostCreated: (callback: (data: { post: Record<string, unknown> }) => void) => {
+    const currentSocket = socketService.getSocket();
+    currentSocket.on("post:created", callback);
+  },
+  offPostCreated: (callback: (data: { post: Record<string, unknown> }) => void) => {
+    const currentSocket = socketService.getSocket();
+    currentSocket.off("post:created", callback);
   },
 
   // --- Comment List Realtime (comments:updated) ---

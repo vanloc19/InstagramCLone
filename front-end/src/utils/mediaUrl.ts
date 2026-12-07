@@ -16,6 +16,11 @@ export function getCompatibleVideoUrl(url?: string | null): string {
   const prefix = match[1];
   let rest = match[2];
 
+  // Các video rv2_ đã được chuẩn hóa sạch H.264/AAC faststart trước khi upload -> phát trực tiếp không cần transform đồng thời
+  if (/\/rv2_[a-f0-9]+/i.test(rest)) {
+    return trimmed;
+  }
+
   // Nếu URL chưa có transform codec H.264/MP4 thì chèn vào trước version/publicId
   if (!/(^|[\/,])vc_h264([\/,]|$)/.test(rest)) {
     rest = `f_mp4,vc_h264,ac_aac,q_auto/${rest}`;

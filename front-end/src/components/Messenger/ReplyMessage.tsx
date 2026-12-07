@@ -29,7 +29,7 @@ export function ReplyMessageDisplayText({
     const foundMsg = messages.find((msg) => msg._id === replyTo);
     if (!foundMsg) {
       return (
-        <p className="text-gray-300 font-medium text-[10px] mb-0.5">
+        <p className="text-[#a8a8a8] font-medium text-[10px] mb-0.5">
           Tin nhắn gốc
         </p>
       );
@@ -144,7 +144,7 @@ export function ReplyMessageDisplayText({
     }
   }
   return (
-    <p className="text-[12px] text-gray-300 font-medium mb-2">{displayText}</p>
+    <p className="text-[12px] text-[#a8a8a8] font-medium mb-2">{displayText}</p>
   );
 }
 
@@ -232,11 +232,11 @@ export function ReplyMessageBubble({
     <div
       className={"reply-bubble-mess-fb message-bubble-reply"}
       style={{
-        background: "#333",
+        background: "var(--ig-secondary-background)",
         borderRadius: getBorderRadius(),
       }}
     >
-      <p className="text-md text-gray-300 line-clamp-2">
+      <p className="text-md text-[#a8a8a8] line-clamp-2">
         {replyObj.message || "Tin nhắn"}
       </p>
       <style jsx>{`

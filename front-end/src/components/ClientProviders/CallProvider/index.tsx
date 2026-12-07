@@ -8,11 +8,24 @@ import { getUser } from '@/server/user';
 import type { GroupCall, GroupMember } from '@/server/groups';
 import { openGroupCall } from '@/components/GroupCall/call';
 import IncomingCall from './IncomingCall';
+import { announceCallWindow, CALL_WINDOW_OPENED, callAck, callWindowId, watchCallWindow, type CallWindowSession } from '@/components/GroupCall/lifecycle';
+import { initTabAlertAudioUnlock, playSoftNotificationChime, startCallTabAlert, stopCallTabAlert } from '@/utils/tabAlert';
+import { useNotification } from '@/utils/useNotification';
 
-type Invitation = { callerId: string; callType: 'audio' | 'video'; caller?: GroupMember; directCallId?: string; call?: GroupCall };
+type Invitation = {
+  callerId: string;
+  callType: 'audio' | 'video';
+  caller?: GroupMember;
+  callerName?: string;
+  callerFullName?: string;
+  callerProfilePicture?: string;
+  directCallId?: string;
+  call?: GroupCall;
+};
 
 export default function CallProvider({ userId }: { userId: string }) {
   const dispatch = useAppDispatch();
+  const { notify, closeAll } = useNotification();
   const { availableUsers, inCall } = useAppSelector(state => state.messenger);
   const [incoming, setCurrent] = useState<Invitation | null>(null);
   const [metadata, setMetadata] = useState<GroupMember | null>(null);
@@ -24,17 +37,32 @@ export default function CallProvider({ userId }: { userId: string }) {
   busy.current = inCall || !!(popup.current && !popup.current.closed);
   const clear = () => {
     current.current = null; setCurrent(null); setMetadata(null); setError(''); dispatch(setIncoming(null));
+    stopCallTabAlert();
+    closeAll();
     if (ringtone.current) { ringtone.current.pause(); ringtone.current.currentTime = 0; }
   };
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (popup.current?.closed) { popup.current = null; busy.current = false; dispatch(setInCall(false)); }
-    }, 1000);
-    return () => window.clearInterval(timer);
+    if (window.location.pathname === '/call-modal') return;
+    let dispose: (() => void) | undefined;
+    const opened = (event: Event) => {
+      const { child, session } = (event as CustomEvent<{ child: Window; session: CallWindowSession }>).detail;
+      dispose?.(); popup.current = child; busy.current = true; dispatch(setInCall(true));
+      dispose = watchCallWindow(child, callWindowId(session), closed => {
+        if (closed) {
+          const socket = socketService.getSocket();
+          if ('directCallId' in session) socket.emit('endCall', { directCallId: session.directCallId, to: session.peerId });
+          else socket.emit('group:call-leave', { callId: session.callId });
+        }
+        if (popup.current === child) { popup.current = null; busy.current = false; dispatch(setInCall(false)); }
+      });
+    };
+    window.addEventListener(CALL_WINDOW_OPENED, opened);
+    return () => { dispose?.(); window.removeEventListener(CALL_WINDOW_OPENED, opened); };
   }, [dispatch]);
   useEffect(() => { if (userId && !window.location.pathname.includes('call-modal')) dispatch(fetchAvailableUsers()); }, [dispatch, userId]);
   useEffect(() => {
     if (!userId || window.location.pathname.includes('call-modal')) return;
+    initTabAlertAudioUnlock();
     const socket = socketService.initSocket();
     if (!socket) return;
     socketService.registerUser(userId);
@@ -43,18 +71,34 @@ export default function CallProvider({ userId }: { userId: string }) {
       if (busy.current || current.current) {
         if (current.current?.call?.callId && current.current.call.callId === data.call?.callId) return;
         if (data.call) socket.emit('group:call-decline', { callId: data.call.callId });
-        else socket.emit('rejectCall', { callerId: data.callerId, calleeId: userId, reason: 'Đang bận' });
+        else socket.emit('rejectCall', { directCallId: data.directCallId, callerId: data.callerId, reason: 'Đang bận' });
         return;
       }
       current.current = data; setCurrent(data); setError('');
       if (!data.call) dispatch(setIncoming({ callerId: data.callerId, callType: data.callType }));
-      void ringtone.current?.play().catch(() => {});
+      const callerLabel =
+        data.caller?.fullName?.trim() ||
+        data.callerFullName?.trim() ||
+        data.caller?.username ||
+        data.callerName ||
+        'Người dùng';
+      startCallTabAlert(callerLabel, data.callType);
+      notify(
+        data.callType === 'video' ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến',
+        {
+          body: `${callerLabel} đang gọi cho bạn`,
+          icon: data.callerProfilePicture || data.caller?.profilePicture || '/favicon.ico',
+        }
+      );
+      void ringtone.current?.play().catch(() => {
+        playSoftNotificationChime();
+      });
     };
     const direct = (data: Invitation) => receive(data);
     const group = ({ call, caller }: { call: GroupCall; caller: GroupMember }) => receive({ call, caller, callerId: caller._id, callType: call.type });
-    const ended = (data: { from?: string; callerId?: string; endedBy?: string }) => {
+    const ended = (data: { directCallId?: string; from?: string; callerId?: string; endedBy?: string }) => {
       const value = current.current;
-      if (value && !value.call && [data.from, data.callerId, data.endedBy].includes(value.callerId)) clear();
+      if (value && !value.call && (data.directCallId ? data.directCallId === value.directCallId : [data.from, data.callerId, data.endedBy].includes(value.callerId))) clear();
     };
     const groupEnded = ({ callId }: { callId: string }) => { if (current.current?.call?.callId === callId) clear(); };
     socket.on('incomingCall', direct); socket.on('group:call-incoming', group);
@@ -62,6 +106,7 @@ export default function CallProvider({ userId }: { userId: string }) {
     return () => {
       socket.off('incomingCall', direct); socket.off('group:call-incoming', group);
       socket.off('callEnded', ended); socket.off('group:call-ended', groupEnded);
+      stopCallTabAlert();
       ringtone.current?.pause();
     };
     // Listener identity is stable; mutable refs carry current invitation/busy state.
@@ -71,14 +116,14 @@ export default function CallProvider({ userId }: { userId: string }) {
     if (!incoming) return;
     let active = true;
     if (!incoming.caller && !availableUsers.some(u => u._id === incoming.callerId)) {
-      void getUser(incoming.callerId).then(data => { if (active && data.user) setMetadata({ _id: incoming.callerId, username: data.user.username, profilePicture: data.user.profilePicture }); }).catch(() => {});
+      void getUser(incoming.callerId).then(data => { if (active && data.user) setMetadata({ _id: incoming.callerId, username: data.user.username, fullName: data.user.fullName, profilePicture: data.user.profilePicture }); }).catch(() => {});
     }
     const timer = window.setTimeout(() => {
       const socket = socketService.getSocket();
       if (incoming.call) socket.emit('group:call-decline', { callId: incoming.call.callId });
-      else socket.emit('rejectCall', { callerId: incoming.callerId, calleeId: userId, reason: 'Không trả lời' });
+      else socket.emit('rejectCall', { directCallId: incoming.directCallId, callerId: incoming.callerId, reason: 'Không trả lời' });
       clear();
-    }, 45000);
+    }, 60000);
     return () => { active = false; window.clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming, userId]);
@@ -86,21 +131,43 @@ export default function CallProvider({ userId }: { userId: string }) {
     if (!incoming) return;
     const socket = socketService.getSocket();
     if (incoming.call) socket.emit('group:call-decline', { callId: incoming.call.callId });
-    else socket.emit('rejectCall', { callerId: incoming.callerId, calleeId: userId, reason: 'Người dùng đã từ chối cuộc gọi' });
+    else socket.emit('rejectCall', { directCallId: incoming.directCallId, callerId: incoming.callerId, reason: 'Người dùng đã từ chối cuộc gọi' });
     clear();
   };
-  const accept = () => {
-    if (!incoming || busy.current) return;
+  const accept = async () => {
+    const value = current.current;
+    if (!value || busy.current) return;
     const socket = socketService.getSocket();
     if (!socket.connected) { setError('Mất kết nối. Vui lòng thử lại.'); return; }
-    const child = incoming.call ? openGroupCall(incoming.call) : window.open(`/call-modal?${new URLSearchParams({ userId, calleeId: incoming.callerId, callType: incoming.callType, role: 'receiver', ...(incoming.directCallId ? { directCallId: incoming.directCallId } : {}) })}`, 'CallWindow', 'width=1100,height=760,resizable=yes');
+    const child = value.call ? openGroupCall(value.call) : window.open('about:blank', 'CallWindow', 'width=1100,height=760,resizable=yes');
     if (!child) { setError('Trình duyệt đã chặn cửa sổ cuộc gọi. Hãy cho phép cửa sổ bật lên rồi thử lại.'); return; }
-    popup.current = child; busy.current = true;
-    if (!incoming.call) socket.emit('acceptCall', { callerId: incoming.callerId, calleeId: userId, directCallId: incoming.directCallId });
-    dispatch(setInCall(true));
-    child.addEventListener('beforeunload', () => { busy.current = false; dispatch(setInCall(false)); });
-    clear();
+    busy.current = true; popup.current = child; dispatch(setInCall(true));
+    try {
+      if (!value.call) {
+        const result = await callAck<{ ok: boolean; directCallId: string }>(socket, 'acceptCall', { callerId: value.callerId, directCallId: value.directCallId });
+        if (!result.directCallId) throw new Error('Cuộc gọi không còn hoạt động.');
+        if (child.closed || current.current !== value) {
+          socket.emit('endCall', { directCallId: result.directCallId, to: value.callerId });
+          child.close(); popup.current = null; busy.current = false; dispatch(setInCall(false)); clear(); return;
+        }
+        announceCallWindow(child, { directCallId: result.directCallId, peerId: value.callerId });
+        child.location.replace(`/call-modal?${new URLSearchParams({ userId, calleeId: value.callerId, callType: value.callType, role: 'receiver', directCallId: result.directCallId })}`);
+      }
+      clear();
+    } catch (error) {
+      child.close(); popup.current = null; busy.current = false; dispatch(setInCall(false));
+      if (current.current === value) setError(error instanceof Error ? error.message : 'Không thể nhận cuộc gọi.');
+    }
   };
-  const caller = incoming?.caller || availableUsers.find(u => u._id === incoming?.callerId) || metadata || { _id: incoming?.callerId || '', username: 'Người dùng' };
+  const matchedUser = availableUsers.find(u => u._id === incoming?.callerId);
+  const caller: GroupMember =
+    incoming?.caller ||
+    matchedUser ||
+    metadata || {
+      _id: incoming?.callerId || '',
+      username: incoming?.callerName || 'Người dùng',
+      fullName: incoming?.callerFullName || incoming?.callerName || 'Người dùng',
+      profilePicture: incoming?.callerProfilePicture || '',
+    };
   return <><audio ref={ringtone} src="/RingTone.mp3" loop />{incoming && <IncomingCall caller={caller} groupName={incoming.call?.groupName} type={incoming.callType} onAccept={accept} onReject={reject} error={error} />}</>;
 }

@@ -1,9 +1,9 @@
 .container {
   display: flex;
   flex-direction: column;
-  background-color: #000;
-
-  @media (max-width: 1050px) {
-    gap: 0;
-  }
+  width: 100%;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-color: var(--ig-primary-background);
+  color: var(--ig-primary-text);
 }

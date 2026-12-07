@@ -1,6 +1,17 @@
 import Notification from '../models/notification.model.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 
+async function emitPopulatedNotification(notification, user) {
+  const io = getIO && getIO();
+  if (!io || !notification) return;
+  await notification.populate([
+    { path: 'fromUser', select: 'username fullName profilePicture checkMark' },
+    { path: 'post', select: '_id fileUrl type media caption' },
+    { path: 'comment', select: '_id text parentId' },
+  ]);
+  io.to(user.toString()).emit('notification:new', { notification });
+}
+
 // Tạo thông báo (like, comment, reply)
 export async function createNotification({ user, type, fromUser, post = null, comment = null, parentComment = null }) {
   if (user.toString() === fromUser.toString()) return; // Không gửi thông báo cho chính mình
@@ -16,9 +27,7 @@ export async function createNotification({ user, type, fromUser, post = null, co
     const existed = await Notification.findOne({ user, type: notificationType, fromUser, post, comment });
     if (existed) return;
     const notification = await Notification.create({ user, type: notificationType, fromUser, post, comment });
-    // Emit notification:new cho user nhận
-    const io = getIO && getIO();
-    if (io) io.to(user.toString()).emit('notification:new', { notification });
+    await emitPopulatedNotification(notification, user);
     return;
   }
   // Reply: type = 'reply' (nếu muốn tách riêng)
@@ -26,14 +35,12 @@ export async function createNotification({ user, type, fromUser, post = null, co
     const existed = await Notification.findOne({ user, type: 'reply', fromUser, post, comment });
     if (existed) return;
     const notification = await Notification.create({ user, type: 'reply', fromUser, post, comment });
-    const io = getIO && getIO();
-    if (io) io.to(user.toString()).emit('notification:new', { notification });
+    await emitPopulatedNotification(notification, user);
     return;
   }
   // Các loại khác (follow...)
   const notification = await Notification.create({ user, type, fromUser, post, comment });
-  const io = getIO && getIO();
-  if (io) io.to(user.toString()).emit('notification:new', { notification });
+  await emitPopulatedNotification(notification, user);
 }
 
 // Xóa notification like khi unlike

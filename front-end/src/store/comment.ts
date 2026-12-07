@@ -39,6 +39,7 @@ export interface CommentMetrics {
   totalReplies: number;
   totalLikes: number;
   hasMore: boolean;
+  focusedCommentFound?: boolean;
 }
 
 export interface CommentState {
@@ -77,12 +78,20 @@ export const fetchComments = createAsyncThunk(
     itemId,
     itemType,
     limit = 15,
+    focusCommentId,
   }: {
     itemId: string;
     itemType: CommentableItemType;
     limit?: number;
+    focusCommentId?: string;
   }) => {
-    const response = await getCommentsForItem(itemId, itemType, limit, 0);
+    const response = await getCommentsForItem(
+      itemId,
+      itemType,
+      limit,
+      0,
+      focusCommentId
+    );
     return { itemId, response };
   }
 );

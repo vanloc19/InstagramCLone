@@ -1,7 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import { User } from "@/types/user.type";
 import styles from "./Profile.module.scss";
 import Infor from "./Infor/Infor";
+import Action from "./Action";
 import TabProfile from "./TabProfile";
 import AddStory from "../../../components/AddStory";
 import UploadAvatar from "@/components/Modal/AvatarPicture/upLoadAvatar";
@@ -9,17 +12,50 @@ import IsProfile from "@/components/isProfile";
 import { useEffect, useState } from "react";
 import HeaderProfile from "./HeaderProfile";
 import StoryAvatarProfile from "./StoryAvatarProfile";
+import DiscoverPeople from "./DiscoverPeople";
+import { MentionText } from "@/components/MentionText";
 import { useStory } from "@/contexts/StoryContext";
+import { useUser } from "@/app/hooks/useUser";
+import { Plus } from "lucide-react";
 
 export default function Profile({ user: initialUser }: { user: User }) {
+  const { user: currentUser } = useUser();
   const [user, setUser] = useState<User>(initialUser);
   const [showAvatarModal, setShowAvatarModal] = useState(false);
   const [showChoiceModal, setShowChoiceModal] = useState(false);
+  const [showDiscover, setShowDiscover] = useState(true);
   const { openStory, isLoading: isStoryLoading } = useStory();
 
   useEffect(() => {
     setUser(initialUser);
   }, [initialUser]);
+
+  // Keep own profile instantaneously synchronized with UserContext updates (avatar, bio, fullName, website, privacy)
+  useEffect(() => {
+    if (!currentUser) return;
+    const isSameUser =
+      (currentUser._id && user._id && currentUser._id === user._id) ||
+      (currentUser.username &&
+        user.username &&
+        currentUser.username === user.username);
+    if (!isSameUser) return;
+
+    setUser((prev) => ({
+      ...prev,
+      fullName: currentUser.fullName ?? prev.fullName,
+      profilePicture: currentUser.profilePicture || prev.profilePicture,
+      bio: currentUser.bio ?? prev.bio,
+      website: currentUser.website ?? prev.website,
+      isPrivate:
+        typeof currentUser.isPrivate === "boolean"
+          ? currentUser.isPrivate
+          : prev.isPrivate,
+      showThreadsBadge:
+        typeof currentUser.showThreadsBadge === "boolean"
+          ? currentUser.showThreadsBadge
+          : prev.showThreadsBadge,
+    }));
+  }, [currentUser, user._id, user.username]);
 
   const handleAvatarClick = () => {
     if (user.hasStories) {
@@ -30,9 +66,10 @@ export default function Profile({ user: initialUser }: { user: User }) {
   };
 
   const handleAvatarChange = (newAvatarUrl: string | null) => {
+    if (!newAvatarUrl) return;
     setUser((prev) => ({
       ...prev,
-      profilePicture: newAvatarUrl || prev.profilePicture,
+      profilePicture: newAvatarUrl,
     }));
   };
 
@@ -52,79 +89,143 @@ export default function Profile({ user: initialUser }: { user: User }) {
                       hasStories={true}
                       hasViewed={Boolean(user.hasViewedStories)}
                     />
-                    <div className={styles.fullName}>
-                      <h3>{user.fullName}</h3>
-                    </div>
                   </div>
                 ) : (
                   <div className={styles.avatar}>
                     <Image
+                      key={user.profilePicture}
                       src={user.profilePicture}
                       alt="avatar"
                       width={150}
                       height={150}
+                      unoptimized={
+                        user.profilePicture.startsWith("data:") ||
+                        user.profilePicture.startsWith("blob:")
+                      }
                       className={styles.avatarImage}
                     />
-                    <div className={styles.fullName}>
-                      <h3>{user.fullName}</h3>
-                    </div>
                   </div>
                 )}
               </>
             }
           >
-            {user.hasStories ? (
-              <div className={styles.hasStories}>
-                <StoryAvatarProfile
-                  author={user}
-                  hasStories={true}
-                  hasViewed={Boolean(user.hasViewedStories)}
-                  profileOpen={true}
+            <div className={styles.ownerAvatarWrap}>
+              {user.hasStories ? (
+                <div className={styles.hasStories}>
+                  <StoryAvatarProfile
+                    author={user}
+                    hasStories={true}
+                    hasViewed={Boolean(user.hasViewedStories)}
+                    profileOpen={true}
+                    onClick={handleAvatarClick}
+                  />
+                </div>
+              ) : (
+                <div
+                  className={styles.avatar}
                   onClick={handleAvatarClick}
-                />
-                <div className={styles.fullName}>
-                  <h3>{user.fullName}</h3>
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Thay đổi ảnh đại diện"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleAvatarClick();
+                    }
+                  }}
+                >
+                  <Image
+                    key={user.profilePicture}
+                    src={user.profilePicture}
+                    alt="avatar"
+                    width={150}
+                    height={150}
+                    unoptimized={
+                      user.profilePicture.startsWith("data:") ||
+                      user.profilePicture.startsWith("blob:")
+                    }
+                    className={styles.avatarImage}
+                  />
                 </div>
-              </div>
-            ) : (
-              <div
-                className={styles.avatar}
+              )}
+              <button
+                type="button"
+                className={styles.avatarPlusBadge}
                 onClick={handleAvatarClick}
-                style={{ cursor: "pointer" }}
+                aria-label="Cập nhật ảnh đại diện hoặc thêm tin"
               >
-                <Image
-                  src={user.profilePicture}
-                  alt="avatar"
-                  width={150}
-                  height={150}
-                  className={styles.avatarImage}
-                />
-                <div className={styles.fullName}>
-                  <h3>{user.fullName}</h3>
-                </div>
-              </div>
-            )}
+                <Plus size={14} strokeWidth={2.75} />
+              </button>
+            </div>
           </IsProfile>
 
           <Infor user={user} />
         </div>
 
-        {/* phần thêm tin */}
-        <AddStory profileId={user.id || user.username} />
+        {/* Mobile identity pill & bio section matching 47586cb2 & 9a8f9278 */}
+        <div className={styles.mobileBioSection}>
+          <div className={styles.handlePill}>
+            <span>@ {user.username}</span>
+          </div>
+          {user.bio && (
+            <p className={styles.mobileBioText}>
+              <MentionText text={user.bio} />
+            </p>
+          )}
+          {user.website && (
+            <a
+              href={
+                user.website.startsWith("http://") ||
+                user.website.startsWith("https://")
+                  ? user.website
+                  : `https://${user.website}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.mobileWebsiteLink}
+            >
+              {user.website.replace(/^https?:\/\//i, "")}
+            </a>
+          )}
+        </div>
 
-        {/* phần tab */}
+        <div className={styles.actions}>
+          <Action
+            user={user}
+            showDiscover={showDiscover}
+            onToggleDiscover={() => setShowDiscover((v) => !v)}
+          />
+        </div>
+
+        {/* Discover nearby people to follow — strictly on the local user's own profile */}
+        <IsProfile profileId={user.username || user._id}>
+          <DiscoverPeople
+            visible={showDiscover}
+            currentProfileId={user._id}
+          />
+        </IsProfile>
+
+        {/* Highlights row */}
+        <AddStory profileId={user._id || user.username} username={user.username} />
+
+        {/* Posts / Saved / Tagged tabs */}
         <TabProfile user={user} />
       </div>
 
-      {/* Modal lựa chọn - Facebook style */}
+      {/* Dark Instagram-style Story vs Avatar choice modal */}
       {showChoiceModal && (
         <div
-          className="fixed inset-0 z-[997] flex items-center justify-center"
-          style={{ backgroundColor: "rgba(0, 0, 0, 0.6)" }}
+          className="fixed inset-0 z-[1190] flex items-center justify-center bg-black/65 px-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowChoiceModal(false);
+          }}
         >
-          <div className="bg-white rounded-lg shadow-xl min-w-[280px] max-w-[320px] mx-4 overflow-hidden">
+          <div className="w-full max-w-[400px] bg-[#212328] rounded-[14px] overflow-hidden shadow-2xl text-center">
             <button
-              className="w-full py-3 px-4 text-left flex items-center gap-3 text-gray-900 font-medium hover:bg-gray-50 transition-colors duration-150 border-b border-gray-200"
+              type="button"
+              className="w-full h-12 text-sm font-semibold text-[#f5f5f5] hover:bg-white/[0.06] transition-colors"
               onClick={async () => {
                 setShowChoiceModal(false);
                 if (!isStoryLoading) {
@@ -132,73 +233,30 @@ export default function Profile({ user: initialUser }: { user: User }) {
                 }
               }}
             >
-              <div className="w-8 h-8 flex items-center justify-center">
-                <svg
-                  className="w-5 h-5 text-gray-700"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-                  />
-                </svg>
-              </div>
               Xem tin
             </button>
             <button
-              className="w-full py-3 px-4 text-left flex items-center gap-3 text-gray-900 font-medium hover:bg-gray-50 transition-colors duration-150 border-b border-gray-200"
+              type="button"
+              className="w-full h-12 text-sm font-bold text-[#4a5df9] border-t border-[#363636] hover:bg-white/[0.06] transition-colors"
               onClick={() => {
                 setShowChoiceModal(false);
                 setShowAvatarModal(true);
               }}
             >
-              <div className="w-8 h-8 flex items-center justify-center">
-                <svg
-                  className="w-5 h-5 text-gray-700"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                  />
-                </svg>
-              </div>
-              Tải ảnh đại diện
+              Thay đổi ảnh đại diện
             </button>
             <button
-              className="w-full py-3 px-4 text-left flex items-center gap-3 text-gray-600 font-medium hover:bg-gray-50 transition-colors duration-150"
+              type="button"
+              className="w-full h-12 text-sm font-normal text-[#f5f5f5] border-t border-[#363636] hover:bg-white/[0.06] transition-colors"
               onClick={() => setShowChoiceModal(false)}
             >
-              <div className="w-8 h-8 flex items-center justify-center">
-                <svg
-                  className="w-5 h-5 text-gray-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </div>
               Hủy
             </button>
           </div>
         </div>
       )}
 
-      {/* Modal upload avatar */}
+      {/* Official Instagram Avatar Upload Modal */}
       {showAvatarModal && (
         <UploadAvatar
           currentAvatar={user.profilePicture}
@@ -206,23 +264,6 @@ export default function Profile({ user: initialUser }: { user: User }) {
           onAvatarChange={handleAvatarChange}
         />
       )}
-
-      <style jsx>{`
-        @keyframes fadeIn {
-          from {
-            opacity: 0;
-            transform: scale(0.95);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-
-        .animate-fadeIn {
-          animation: fadeIn 0.2s ease-out;
-        }
-      `}</style>
     </div>
   );
 }

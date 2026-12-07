@@ -1,0 +1,155 @@
+.carouselRoot {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.viewport {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #000000;
+}
+
+.viewportRounded {
+  border-radius: 6px;
+}
+
+.viewportDraggable {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.viewportDragging {
+  cursor: grabbing;
+}
+
+.track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.trackDragging {
+  transition: none;
+}
+
+.slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.slideImage {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+
+.navBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.94) !important;
+  }
+
+  &:active {
+    transform: translateY(-50%) scale(0.92);
+  }
+}
+
+.navPrev {
+  left: 12px;
+}
+
+.navNext {
+  right: 12px;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dotsViewport {
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  height: 12px;
+}
+
+.dotsTrack {
+  display: flex;
+  align-items: center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.dotSlot {
+  width: 10px;
+  height: 12px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dotsOverlay {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+
+.dotsBelow {
+  padding: 10px 0 2px;
+  background: transparent;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.42);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 200ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+.dotBelowIdle {
+  background: rgba(168, 168, 168, 0.52);
+}
+
+.dotOverlayActive {
+  background: #ffffff;
+}
+
+.dotBelowActive {
+  background: #4a5df9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .dotsTrack,
+  .navBtn,
+  .dot {
+    transition: none;
+  }
+}

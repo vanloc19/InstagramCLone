@@ -1,8 +1,8 @@
 .homeContainerResponsiveBg {
-  background-color: #000;
+  background-color: var(--ig-primary-background);
 
   @media (max-width: 768px) {
-    background-color: #0d1015;
+    background-color: var(--ig-primary-background);
     margin: 0 !important;
     padding: 0 !important;
     width: 100% !important;
@@ -12,18 +12,31 @@
 }
 
 .postItemResponsiveBg {
-  background-color: #000;
+  background-color: transparent;
+  overflow: visible;
+  position: relative;
 
   @media (max-width: 768px) {
-    background-color: #0d1015;
-  }
-
-  @media (max-width: 480px) {
-    padding-bottom: 20px;
+    background-color: transparent;
+    padding-bottom: 16px;
     border: none;
 
     img {
       padding: 0 !important;
+    }
+  }
+}
+
+.homeVideoFrame {
+  @media (max-width: 768px) {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 82dvh;
+    border-radius: 0 !important;
+
+    :global([class*="videoContainer"]),
+    :global([class*="videoContainer"]) video {
+      border-radius: 0 !important;
     }
   }
 }
@@ -35,14 +48,22 @@
 }
 
 .mediaContainerResponsiveBg {
-  background-color: #000;
+  background-color: transparent;
+  overflow: visible;
+  position: relative;
 
-  img {
-    padding: 1px;
+  :global([class*="videoContainer"]) {
+    background-color: transparent !important;
+    background: transparent !important;
+    border-radius: 6px !important;
+  }
+
+  :global([class*="videoContainer"]) video {
+    border-radius: 6px !important;
   }
 
   @media (max-width: 768px) {
-    background-color: #0d1015;
+    background-color: transparent;
   }
 }
 

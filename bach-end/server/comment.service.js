@@ -188,7 +188,8 @@ export const getCommentsListForItem = async (
   itemType,
   limit = 15,
   loggedInUserId = null,
-  skip = 0
+  skip = 0,
+  focusCommentId = null
 ) => {
   const mappedField = itemType === "reel" ? "reels" : "post";
   const matchId = mappedField === "post" ? buildPostMatchQuery(itemId) : itemId;
@@ -295,12 +296,48 @@ export const getCommentsListForItem = async (
     .sort(sortByCreatedAtDesc);
 
   const orderedRealTop = [...ownComments, ...otherRealComments];
+
+  // If deep-linking via notification (?focusCommentId=...), locate the root thread
+  // (walking up nested parentId chains) and pin it to index 0 so it appears immediately on page 1
+  const focusIdStr = focusCommentId ? String(focusCommentId).trim() : null;
+  let focusedCommentFound = false;
+  let pinnedSeedTopId = null;
+
+  if (focusIdStr) {
+    // Case 1: focusCommentId is a real DB comment or reply (any depth)
+    if (commentMap.has(focusIdStr)) {
+      let curr = commentMap.get(focusIdStr);
+      const visited = new Set([focusIdStr]);
+      while (curr && curr.parentId && commentMap.has(curr.parentId) && !visited.has(curr.parentId)) {
+        visited.add(curr.parentId);
+        curr = commentMap.get(curr.parentId);
+      }
+      if (curr && curr.parentId && isVirtualCommentId(curr.parentId)) {
+        pinnedSeedTopId = curr.parentId;
+        focusedCommentFound = true;
+      } else if (curr) {
+        const rootIdx = orderedRealTop.findIndex((c) => c._id === curr._id);
+        if (rootIdx >= 0) {
+          focusedCommentFound = true;
+          if (skip === 0 && rootIdx > 0) {
+            const [pinned] = orderedRealTop.splice(rootIdx, 1);
+            orderedRealTop.unshift(pinned);
+          }
+        }
+      }
+    } else if (isVirtualCommentId(focusIdStr)) {
+      // Case 2: focusCommentId is a seed comment or seed reply (vcmt_<postId>_<idx>[_r<k>])
+      pinnedSeedTopId = focusIdStr.replace(/_r\d+$/, "");
+      focusedCommentFound = true;
+    }
+  }
+
   const realSlice = orderedRealTop.slice(skip, skip + limit);
   const neededFromSeeds = Math.max(0, limit - realSlice.length);
   const seedStart = Math.max(0, skip - orderedRealTop.length);
 
   // 3. Sinh CHỈ `neededFromSeeds` seed comments ở vị trí `seedStart` trong O(limit)
-  const rawSeedSlice =
+  let rawSeedSlice =
     mappedField === "post" && neededFromSeeds > 0
       ? getSeedCommentsSliceForPost(
           itemId,
@@ -310,9 +347,31 @@ export const getCommentsListForItem = async (
         )
       : [];
 
+  // If focusing a seed thread on page 0, ensure that exact seed thread is pinned at index 0
+  let pinnedSeedObj = null;
+  if (skip === 0 && pinnedSeedTopId && mappedField === "post") {
+    const existingSeedIdx = rawSeedSlice.findIndex((s) => s._id === pinnedSeedTopId);
+    if (existingSeedIdx >= 0) {
+      [pinnedSeedObj] = rawSeedSlice.splice(existingSeedIdx, 1);
+    } else {
+      const m = pinnedSeedTopId.match(/_(\d+)$/);
+      const seedIdx = m ? parseInt(m[1], 10) : -1;
+      if (seedIdx >= 0 && seedIdx < seedTopCount) {
+        const one = getSeedCommentsSliceForPost(itemId, postContext, seedIdx, 1);
+        if (one[0] && one[0]._id === pinnedSeedTopId) {
+          pinnedSeedObj = one[0];
+        }
+      }
+    }
+    if (!pinnedSeedObj) {
+      focusedCommentFound = false;
+    }
+  }
+
   // 4. Batch-query VirtualInteraction CHỈ cho các IDs trong slice hiện tại
   const seedIdsInSlice = [];
-  for (const sc of rawSeedSlice) {
+  const allSeedsToHydrate = pinnedSeedObj ? [pinnedSeedObj, ...rawSeedSlice] : rawSeedSlice;
+  for (const sc of allSeedsToHydrate) {
     seedIdsInSlice.push(sc._id);
     if (Array.isArray(sc.replies)) {
       for (const r of sc.replies) {
@@ -356,8 +415,11 @@ export const getCommentsListForItem = async (
     };
   };
 
+  const hydratedPinnedSeed = pinnedSeedObj ? hydrateSeed(pinnedSeedObj) : null;
   const hydratedSeedSlice = rawSeedSlice.map(hydrateSeed);
-  const paginatedComments = [...realSlice, ...hydratedSeedSlice];
+  const paginatedComments = hydratedPinnedSeed
+    ? [hydratedPinnedSeed, ...realSlice, ...hydratedSeedSlice]
+    : [...realSlice, ...hydratedSeedSlice];
 
   const totalReplies = realReplyCount + seedReplyCount;
   const totalTopLevel = orderedRealTop.length + seedTopCount;
@@ -368,6 +430,7 @@ export const getCommentsListForItem = async (
     totalReplies,
     totalLikes,
     hasMore: totalTopLevel > skip + limit,
+    ...(focusIdStr ? { focusedCommentFound } : {}),
   };
 
   return {

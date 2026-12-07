@@ -51,8 +51,8 @@ export default function Suggestions() {
             })
           );
         });
-      } catch (error) {
-        console.error("Lỗi khi lấy danh sách gợi ý:", error);
+      } catch {
+        // handled silently
       } finally {
         setLoading(false);
       }
@@ -64,8 +64,8 @@ export default function Suggestions() {
   const handleFollowClick = async (userId: string) => {
     try {
       await dispatch(toggleFollowState(userId)).unwrap();
-    } catch (error) {
-      console.error("Lỗi khi thay đổi trạng thái follow:", error);
+    } catch {
+      // handled silently
     }
   };
 
@@ -193,7 +193,7 @@ export default function Suggestions() {
                         onClick={() => handleUserClick(user.username)}
                         style={{ cursor: "pointer" }}
                       >
-                        {user.username}
+                        {user.fullName?.trim() || user.username}
                       </span>
                       {user.checkMark && (
                         <Image

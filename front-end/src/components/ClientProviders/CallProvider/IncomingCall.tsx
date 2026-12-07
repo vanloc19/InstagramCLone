@@ -1,40 +1,115 @@
 "use client";
 
-import { useEffect, useId, useRef } from 'react';
-import { Phone, PhoneOff, Video, UserRound } from 'lucide-react';
-import type { GroupMember } from '@/server/groups';
-import styles from './IncomingCall.module.scss';
+import { useEffect, useId, useRef } from "react";
+import { Phone, PhoneOff, Video, UserRound, X } from "lucide-react";
+import type { GroupMember } from "@/server/groups";
+import styles from "./IncomingCall.module.scss";
 
-export default function IncomingCall({ caller, groupName, type, onAccept, onReject, error }: {
-  caller: GroupMember; groupName?: string; type: 'audio' | 'video'; onAccept: () => void; onReject: () => void; error?: string;
+export default function IncomingCall({
+  caller,
+  groupName,
+  type,
+  onAccept,
+  onReject,
+  error,
+}: {
+  caller: GroupMember;
+  groupName?: string;
+  type: "audio" | "video";
+  onAccept: () => void;
+  onReject: () => void;
+  error?: string;
 }) {
   const title = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const displayName =
+    caller.fullName?.trim() || caller.username || "Người dùng";
+
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
-    return () => previous?.focus();
-  }, []);
-  return <div className={styles.overlay}>
-    <div ref={ref} className={styles.card} role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={e => {
-      if (e.key === 'Escape') { e.preventDefault(); onReject(); }
-      if (e.key === 'Tab') {
-        const buttons = ref.current?.querySelectorAll('button');
-        if (!buttons?.length) return;
-        if (e.shiftKey && document.activeElement === buttons[0]) { e.preventDefault(); buttons[buttons.length - 1].focus(); }
-        if (!e.shiftKey && document.activeElement === buttons[buttons.length - 1]) { e.preventDefault(); buttons[0].focus(); }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onReject();
       }
-    }}>
-      <p className={styles.eyebrow}>Cuộc gọi đến</p>
-      <div className={styles.avatar}>{caller.profilePicture ? <img src={caller.profilePicture} alt="" /> : <UserRound size={48} />}</div>
-      <h2 id={title}>{caller.username || 'Người dùng'}</h2>
-      <p>{groupName ? `Nhóm ${groupName}` : 'Đang gọi cho bạn'}</p>
-      <p className={styles.type}>{type === 'video' ? <Video size={16} /> : <Phone size={16} />} {type === 'video' ? 'Cuộc gọi video' : 'Cuộc gọi thoại'}</p>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
-      <div className={styles.actions}>
-        <button onClick={onReject}><span className={styles.reject}><PhoneOff /></span>Từ chối</button>
-        <button onClick={onAccept}><span className={styles.accept}>{type === 'video' ? <Video /> : <Phone />}</span>Trả lời</button>
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onReject]);
+
+  return (
+    <div className={styles.overlay} data-incoming-call-card>
+      <div
+        ref={ref}
+        className={styles.card}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={title}
+      >
+        <div className={styles.topRow}>
+          <p className={styles.eyebrow}>
+            <span className={styles.liveDot} aria-hidden="true" />
+            <span>Cuộc gọi đến</span>
+          </p>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={onReject}
+            aria-label="Từ chối cuộc gọi"
+            title="Từ chối"
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className={styles.identity}>
+          <div className={styles.avatar}>
+            {caller.profilePicture ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={caller.profilePicture} alt={displayName} />
+            ) : (
+              <UserRound size={26} />
+            )}
+          </div>
+          <div className={styles.meta}>
+            <h2 id={title}>{displayName}</h2>
+            <p className={styles.subtitle}>
+              {type === "video" ? <Video size={13} /> : <Phone size={13} />}
+              <span>
+                {groupName
+                  ? `Nhóm ${groupName}`
+                  : type === "video"
+                  ? "Cuộc gọi video đến"
+                  : "Cuộc gọi thoại đến"}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        )}
+
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.reject}`}
+            onClick={onReject}
+          >
+            <PhoneOff size={16} />
+            <span>Từ chối</span>
+          </button>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.accept}`}
+            onClick={onAccept}
+          >
+            {type === "video" ? <Video size={16} /> : <Phone size={16} />}
+            <span>Trả lời</span>
+          </button>
+        </div>
       </div>
     </div>
-  </div>;
+  );
 }

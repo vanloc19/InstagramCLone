@@ -1,19 +1,24 @@
 import {
   FormEvent,
   ChangeEvent,
+  KeyboardEvent,
   useState,
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
 } from "react";
-import { VscSend } from "react-icons/vsc";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store";
 import { addComment } from "@/store/comment";
 import styles from "@/components/Modal/Post/PostModal.module.scss";
-import { X } from "lucide-react";
+import { Smile, X } from "lucide-react";
 import { Post } from "@/types/home.type";
-import Image from "next/image";
-import { useUser } from "@/app/hooks/useUser";
+
+const QUICK_EMOJIS = [
+  "❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂",
+  "😊", "🫶", "✨", "🥳", "😎", "🥺", "💯", "🫂",
+];
 
 interface ReplyData {
   commentId: string;
@@ -24,12 +29,15 @@ interface ReplyData {
 interface CommentInputProps {
   post: Post;
   comment?: string;
-  handleCommentChange?: (e: ChangeEvent<HTMLInputElement>) => void;
+  handleCommentChange?: (
+    e: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>
+  ) => void;
   handleSubmitComment?: (e: FormEvent) => void;
   isSubmitting?: boolean;
   replyTo?: ReplyData | null;
   onReplyCancel?: () => void;
   inputStyle?: React.CSSProperties;
+  variant?: "default" | "reels";
 }
 
 export default function CommentInput({
@@ -41,13 +49,14 @@ export default function CommentInput({
   replyTo,
   onReplyCancel,
   inputStyle,
-  detail = false, // Thêm prop detail để xác định chế độ detail
+  detail = false,
+  variant = "default",
 }: CommentInputProps & { detail?: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
-  const { user } = useUser();
-
-  // Local state for comment input
   const [commentText, setCommentText] = useState(externalComment || "");
+  const [showEmoji, setShowEmoji] = useState(false);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const loading = useSelector(
     (state: RootState) =>
@@ -59,40 +68,29 @@ export default function CommentInput({
       (state.comments as RootState["comments"]).error[`add_${post._id}`]
   );
 
-  // Determine if we're currently submitting
   const isCurrentlySubmitting = isSubmitting || loading;
 
-  // Effect to handle reply mode
   useEffect(() => {
     if (replyTo) {
       const mentionText = `@${replyTo.username} `;
       setCommentText(mentionText);
-    } else {
-      // Only clear if we're not externally controlled
-      if (externalComment === undefined) {
-        setCommentText("");
-      }
+      inputRef.current?.focus();
+    } else if (externalComment === undefined) {
+      setCommentText("");
     }
   }, [replyTo, externalComment]);
 
-  // Handle input change
   const handleInputChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
+    (e: ChangeEvent<HTMLTextAreaElement>) => {
       const value = e.target.value;
-
-      // If we're in reply mode, ensure the mention stays
       if (replyTo) {
         const mentionText = `@${replyTo.username} `;
         if (!value.startsWith(mentionText)) {
-          // If user tries to delete the mention, restore it
           setCommentText(mentionText);
           return;
         }
       }
-
       setCommentText(value);
-
-      // Call external handler if provided
       if (externalHandleChange) {
         externalHandleChange(e);
       }
@@ -100,29 +98,18 @@ export default function CommentInput({
     [externalHandleChange, replyTo]
   );
 
-  // Handle submit with Redux - MODIFIED to include mention in the actual comment text
   const handleReduxSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (commentText.trim().length === 0 || isCurrentlySubmitting) return;
 
-    if (commentText.trim().length === 0 || isCurrentlySubmitting) {
-      return;
-    }
-
-    // For replies, we keep the full text including the mention
-    let actualCommentText = commentText.trim();
-
+    const actualCommentText = commentText.trim();
     if (replyTo) {
       const mentionText = `@${replyTo.username} `;
-      // Check if there's actual content after the mention
       if (actualCommentText.startsWith(mentionText)) {
         const contentAfterMention = actualCommentText
           .slice(mentionText.length)
           .trim();
-        if (contentAfterMention.length === 0) {
-          return; // Don't submit if only mention text
-        }
-        // Keep the full text with mention for display purposes
-        actualCommentText = actualCommentText;
+        if (contentAfterMention.length === 0) return;
       }
     }
 
@@ -136,124 +123,154 @@ export default function CommentInput({
         })
       ).unwrap();
 
-      // Clear input and reply state after successful submission
       setCommentText("");
-      if (onReplyCancel) {
-        onReplyCancel();
-      }
-    } catch (error) {
-      console.error("Failed to add comment:", error);
+      setShowEmoji(false);
+      onReplyCancel?.();
+    } catch {
+      // handled silently
     }
   };
 
-  // Use custom handler if provided, otherwise use Redux handler
   const submitHandler = handleSubmitComment || handleReduxSubmit;
-
-  // Use external comment value if controlled from parent
   const inputValue =
     externalComment !== undefined ? externalComment : commentText;
   const inputChangeHandler = externalHandleChange || handleInputChange;
 
-  // Calculate if we can submit
   const canSubmit = replyTo
     ? inputValue.length > `@${replyTo.username} `.length
     : inputValue.trim().length > 0;
 
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const resize = () => {
+      el.style.height = "0px";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    resize();
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        resize();
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [inputValue]);
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey &&
+      !e.nativeEvent.isComposing &&
+      e.keyCode !== 229
+    ) {
+      e.preventDefault();
+      if (canSubmit && !isCurrentlySubmitting) {
+        formRef.current?.requestSubmit();
+      }
+    }
+  };
+
+  const insertEmoji = (emoji: string) => {
+    if (externalHandleChange) return;
+    setCommentText((prev) => `${prev}${emoji}`);
+    setShowEmoji(false);
+    inputRef.current?.focus();
+  };
+
   return (
-    <div className="flex-shrink-0">
-      {/* Reply indicator */}
+    <div className={styles.composerWrap}>
       {replyTo && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "8px 12px",
-            backgroundColor: "rgba(255,255,255,0.08)",
-            borderRadius: "8px",
-            margin: "8px 14px 0",
-            fontSize: "13px",
-            color: "rgba(255,255,255,0.85)",
-          }}
-        >
+        <div className={styles.replyBanner}>
           <span>
             Đang trả lời <strong>@{replyTo.username}</strong>
           </span>
           <button
             type="button"
             onClick={onReplyCancel}
-            style={{
-              background: "none",
-              border: "none",
-              color: "rgba(255,255,255,0.6)",
-              cursor: "pointer",
-              padding: "4px",
-              borderRadius: "4px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            aria-label="Hủy trả lời"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
       )}
 
+      {showEmoji && (
+        <div
+          className={styles.emojiPopover}
+          role="listbox"
+          aria-label="Biểu tượng cảm xúc"
+        >
+          {QUICK_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => insertEmoji(emoji)}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
+
       <form
+        ref={formRef}
         onSubmit={submitHandler}
         className={detail ? styles.commentFormDetail : styles.commentForm}
       >
-        <div className={styles.commentInputAvatar}>
-          {user?.profilePicture ? (
-            <Image
-              src={user.profilePicture}
-              alt="Avatar"
-              width={32}
-              height={32}
-              className="w-8 h-8 rounded-full object-cover"
-            />
-          ) : (
-            <div className="w-8 h-8 rounded-full bg-zinc-700" />
-          )}
-        </div>
+        {variant !== "reels" && (
+          <button
+            type="button"
+            className={styles.emojiBtn}
+            aria-label="Chọn biểu tượng cảm xúc"
+            onClick={() => setShowEmoji((prev) => !prev)}
+          >
+            <Smile size={22} strokeWidth={1.75} />
+          </button>
+        )}
 
         <div className={styles.commentInputPill}>
-          <input
-            type="text"
+          <textarea
+            ref={inputRef}
+            rows={1}
             placeholder={
               replyTo ? `Trả lời @${replyTo.username}...` : "Bình luận..."
             }
             value={inputValue}
             onChange={inputChangeHandler}
+            onKeyDown={handleKeyDown}
             className={styles.commentInput}
             disabled={isCurrentlySubmitting}
-            autoFocus={!!replyTo}
+            autoFocus={Boolean(replyTo)}
             style={inputStyle}
           />
         </div>
-        <button
-          type="submit"
-          className={`${styles.postButton} ${canSubmit ? styles.active : ""}`}
-          disabled={!canSubmit || isCurrentlySubmitting}
-          aria-label="Gửi bình luận"
-        >
-          {isCurrentlySubmitting ? (
-            <div
-              style={{
-                width: "20px",
-                height: "20px",
-                border: "2px solid rgba(255,255,255,0.3)",
-                borderTop: "2px solid currentColor",
-                borderRadius: "50%",
-                animation: "spin 1s linear infinite",
-              }}
-            ></div>
-          ) : (
-            <VscSend size={20} />
-          )}
-        </button>
-        {error && <div className={styles.errorMessage}>{error}</div>}
+
+        {(variant !== "reels" || canSubmit) && (
+          <button
+            type="submit"
+            className={`${styles.postButton} ${canSubmit ? styles.active : ""}`}
+            disabled={!canSubmit || isCurrentlySubmitting}
+            aria-label="Đăng bình luận"
+          >
+            {isCurrentlySubmitting ? "Đang đăng..." : "Đăng"}
+          </button>
+        )}
+
+        {variant === "reels" && (
+          <button
+            type="button"
+            className={styles.emojiBtn}
+            aria-label="Chọn biểu tượng cảm xúc"
+            onClick={() => setShowEmoji((prev) => !prev)}
+          >
+            <Smile size={20} strokeWidth={1.75} />
+          </button>
+        )}
       </form>
+      {error && <div className={styles.errorMessage}>{error}</div>}
     </div>
   );
 }

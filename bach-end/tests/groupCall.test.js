@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { createGroupCall, inviteToGroupCall, joinGroupCall, leaveGroupCall, declineGroupCall, signalGroupCall, updateGroupCall, expireGroupCalls, getActiveGroupCall, handleGroupCalls, beginPromotion } from '../server/groupCall.service.js';
 import Group from '../models/groupConversation.model.js';
 import User from '../models/user.model.js';
+import Message from '../models/messenger.model.js';
+import GroupMessage from '../models/groupMessage.model.js';
+// Call history is exercised without opening a MongoDB connection.
+Message.create = GroupMessage.create = async data => ({ ...data, _id: 'synthetic-history', createdAt: new Date() });
+Group.updateOne = async () => ({});
 import { requireDirectSession, handleCall } from '../server/call.service.js';
 import { setGroupIO } from '../server/groupAuth.js';
 const id=n=>n.toString(16).padStart(24,'0');
@@ -24,7 +29,7 @@ test('six unique joined/reserved slots, atomic invitations and one user call',()
  declineGroupCall(call.callId,socket(2));
  inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[6]._id]});
  assert.throws(()=>inviteToGroupCall({callId:call.callId,group:g,user:users[0],memberIds:[users[7]._id,users[8]._id]}),{status:409});
- expireGroupCalls(Date.now()+46000);assert.equal(getActiveGroupCall(g._id).participants.length,1);
+ expireGroupCalls(Date.now()+61000);assert.equal(getActiveGroupCall(g._id).participants.length,1);
  leaveGroupCall(call.callId,socket(1));assert.equal(getActiveGroupCall(g._id),null);
 });
 
@@ -46,10 +51,10 @@ test('initial expiry, expired reservation and promotion timeout preserve direct 
  const g=group();const call=createGroupCall({group:g,user:users[0],type:'audio',inviteeIds:[users[1]._id],pending:true});
  beginPromotion(call.callId,{callId:'verified-direct',users:[users[0]._id,users[1]._id],type:'audio'},users[0]);
  joinGroupCall(call.callId,socket(1));
- expireGroupCalls(Date.now()+46000);
+ expireGroupCalls(Date.now()+61000);
  assert.equal(getActiveGroupCall(g._id),null);
  assert.throws(()=>joinGroupCall(call.callId,socket(2)),{status:404});
- const idle=group();createGroupCall({group:idle,user:users[0],type:'audio',inviteeIds:[]});expireGroupCalls(Date.now()+46000);assert.equal(getActiveGroupCall(idle._id),null);
+ const idle=group();createGroupCall({group:idle,user:users[0],type:'audio',inviteeIds:[]});expireGroupCalls(Date.now()+61000);assert.equal(getActiveGroupCall(idle._id),null);
 });
 
 test('actual socket handlers reauthorize membership and release disconnect owner',async()=>{
@@ -106,5 +111,6 @@ test('direct session identity cannot be forged and only verified pair can promot
  const second=emissions.filter(e=>e.event==='direct:created').at(-1).payload.directCallId;
  await remote.acceptCall({callerId:users[0]._id,directCallId:second});
  await remote['direct:session']({peerId:users[0]._id},()=>{});
- remote.disconnect();assert.throws(()=>requireDirectSession(second,users[0]._id),{status:404});
+ await remote['direct:join']({directCallId:second,peerId:users[0]._id},()=>{});
+ await remote.disconnect();assert.throws(()=>requireDirectSession(second,users[0]._id),{status:404});
 });

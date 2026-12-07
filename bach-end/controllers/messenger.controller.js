@@ -1,16 +1,79 @@
+import mongoose from 'mongoose';
+import { validId } from '../server/groupAuth.js';
 import Message from '../models/messenger.model.js';
+import Group from '../models/groupConversation.model.js';
 import User from '../models/user.model.js';
+import ChatPreference from '../models/chatPreference.model.js';
+import ChatReport from '../models/chatReport.model.js';
+import { groupView } from './group.controller.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
 import { v2 as cloudinary } from 'cloudinary';
+import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
+import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
+import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
 
-// Gửi tin nhắn (hỗ trợ gửi media)
+async function resolveMessageReceiverId(rawReceiverId) {
+  if (!rawReceiverId) return null;
+  const raw = String(rawReceiverId).trim();
+  if (/^[0-9a-fA-F]{24}$/.test(raw)) return raw;
+
+  const vUser = getVirtualUserByIdentifier(raw);
+  if (!vUser) return null;
+
+  let existing = await User.findOne({ username: vUser.username }).select('_id profilePicture').lean();
+  if (existing) {
+    // Keep shadow virtual user's avatar synced with latest pretty Vietnamese avatar
+    if (vUser.profilePicture && existing.profilePicture !== vUser.profilePicture) {
+      await User.updateOne({ _id: existing._id }, { $set: { profilePicture: vUser.profilePicture } }).catch(() => {});
+    }
+    return existing._id;
+  }
+
+  try {
+    const created = await User.create({
+      username: vUser.username,
+      fullName: vUser.fullName || vUser.username,
+      email: `${vUser.username.toLowerCase().replace(/[^a-z0-9._-]/g, '_')}@virtual.ig.local`,
+      password: `Virtual_${vUser._id}_Pass2026!`,
+      profilePicture: vUser.profilePicture,
+      bio: vUser.bio || '',
+      checkMark: Boolean(vUser.checkMark),
+      gender: vUser.gender === 'women' ? 'female' : 'male',
+    });
+    return created._id;
+  } catch {
+    const fallback = await User.findOne({ username: vUser.username }).select('_id').lean();
+    return fallback?._id || null;
+  }
+}
+
+const isUserVisiblyOnline = (user, ioInstance) => {
+  if (!user || user.showActivityStatus === false) return false;
+  const uid = String(user._id);
+  if (ioInstance?.isUserVisiblyOnline) return ioInstance.isUserVisiblyOnline(uid);
+  return Boolean(ioInstance?.onlineUsers?.has(uid));
+};
+
+// Gửi tin nhắn (hỗ trợ gửi file upload hoặc đính kèm mediaUrl/mediaType từ Story)
 export const sendMessage = async (req, res) => {
   try {
-    const { receiverId, message, replyTo } = req.body;
+    const {
+      receiverId: rawReceiverId,
+      message,
+      replyTo,
+      mediaUrl: bodyMediaUrl,
+      mediaType: bodyMediaType,
+    } = req.body;
     const senderId = req.user._id;
-    let mediaUrl = null;
-    let mediaType = null;
+    let mediaUrl =
+      typeof bodyMediaUrl === 'string' && bodyMediaUrl.trim()
+        ? bodyMediaUrl.trim()
+        : null;
+    let mediaType =
+      bodyMediaType === 'video' || bodyMediaType === 'image'
+        ? bodyMediaType
+        : null;
 
     // Xử lý file upload nếu có
     if (req.file) {
@@ -24,6 +87,8 @@ export const sendMessage = async (req, res) => {
         mediaType = 'video';
       }
     }
+
+    const receiverId = await resolveMessageReceiverId(rawReceiverId);
 
     if (!receiverId || (!message && !mediaUrl)) {
       return res.status(400).json({ message: 'receiverId và message hoặc media là bắt buộc' });
@@ -52,6 +117,23 @@ export const sendMessage = async (req, res) => {
     }
 
     const isSelfChat = senderId.toString() === receiverId.toString();
+
+    if (!isSelfChat && mongoose.connection.readyState === 1) {
+      const blockRecord = await ChatPreference.findOne({
+        blocked: true,
+        $or: [
+          { ownerId: senderId, targetUserId: receiverId },
+          { ownerId: receiverId, targetUserId: senderId },
+        ],
+      }).lean();
+      if (blockRecord) {
+        const msg =
+          String(blockRecord.ownerId) === String(senderId)
+            ? 'Bạn đã chặn người dùng này. Hãy bỏ chặn để tiếp tục nhắn tin.'
+            : 'Bạn không thể gửi tin nhắn cho người dùng này.';
+        return res.status(403).json({ message: msg });
+      }
+    }
 
     const newMessage = new Message({
       senderId,
@@ -123,6 +205,7 @@ export const getMessages = async (req, res) => {
           { senderId: userId1, receiverId: userId2 },
           { senderId: userId2, receiverId: userId1 },
         ],
+        deletedFor: { $ne: req.user._id },
       })
         .populate(populateOptions)
         .sort({ createdAt: 1 })
@@ -137,6 +220,7 @@ export const getMessages = async (req, res) => {
           { senderId: userId1, receiverId: userId2 },
           { senderId: userId2, receiverId: userId1 },
         ],
+        deletedFor: { $ne: req.user._id },
       });
 
       messages = await Message.find({
@@ -144,6 +228,7 @@ export const getMessages = async (req, res) => {
           { senderId: userId1, receiverId: userId2 },
           { senderId: userId2, receiverId: userId1 },
         ],
+        deletedFor: { $ne: req.user._id },
       })
         .populate(populateOptions)
         .sort({ createdAt: -1 })
@@ -201,9 +286,12 @@ export const getMessages = async (req, res) => {
         _id: msg._id,
         senderId: msg.senderId,
         receiverId: msg.receiverId,
-        message: msg.message,
-        mediaUrl: msg.mediaUrl,
-        mediaType: msg.mediaType,
+        message: msg.isRecalled ? '' : msg.message,
+        mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
+        mediaType: msg.isRecalled ? null : msg.mediaType,
+        isRecalled: Boolean(msg.isRecalled),
+        recalledAt: msg.recalledAt || null,
+        ...(msg.call ? { call: msg.call } : {}),
         replyTo: replyToWithType,
         isRead: unreadMessageIds.includes(msg._id.toString()) ? true : msg.isRead,
         createdAt: msg.createdAt,
@@ -233,76 +321,44 @@ export const getMessages = async (req, res) => {
 // cuộn để lấy tin nhắn với phân trang
 export const getMessagesWithPagination = async (req, res) => {
   try {
-    const userId1 = req.user._id.toString();
-    const userId2 = req.params.userId;
-    const before = req.query.before; // timestamp để load tin nhắn trước đó
-    const limit = parseInt(req.query.limit) || 20;
-
-    if (!userId2) {
-      return res.status(400).json({ message: 'userId là bắt buộc' });
-    }
-
-    let query = {
-      $or: [
-        { senderId: userId1, receiverId: userId2 },
-        { senderId: userId2, receiverId: userId1 },
-      ],
+    const userId1 = validId(req.user._id.toString());
+    const userId2 = validId(req.params.userId);
+    const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50) return res.status(400).json({ message: 'Giới hạn trang cần từ 1 đến 50' });
+    const pair = {
+      $or: [{ senderId: userId1, receiverId: userId2 }, { senderId: userId2, receiverId: userId1 }],
+      deletedFor: { $ne: userId1 },
     };
-
-    // Nếu có before timestamp, chỉ lấy tin nhắn trước thời điểm đó
-    if (before) {
-      query.createdAt = { $lt: new Date(before) };
+    let query = pair;
+    if (req.query.before !== undefined) {
+      const cursor = await Message.findOne({ ...pair, _id: validId(req.query.before) }).lean();
+      if (!cursor) return res.status(400).json({ message: 'Mốc trang không thuộc hội thoại' });
+      query = { $and: [pair, { $or: [{ createdAt: { $lt: cursor.createdAt } }, { createdAt: cursor.createdAt, _id: { $lt: cursor._id } }] }] };
     }
-
-    const messages = await Message.find(query)
+    const rows = await Message.find(query)
       .populate('senderId', '_id username fullName profilePicture checkMark')
       .populate('receiverId', '_id username fullName profilePicture checkMark')
-      .populate({
-        path: 'replyTo',
-        populate: {
-          path: 'senderId',
-          select: 'username fullName'
-        }
-      })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-
-    // Đảo ngược để hiển thị từ cũ đến mới
-    messages.reverse();
-
-    // Đánh dấu đã đọc bất đồng bộ để không làm chậm response
-    if (!before && messages.length > 0) {
-      const unreadIds = messages
-        .filter(
-          (msg) =>
-            msg.senderId?._id?.toString() === userId2 &&
-            msg.receiverId?._id?.toString() === userId1 &&
-            !msg.isRead
-        )
-        .map((msg) => msg._id);
-      if (unreadIds.length > 0) {
-        Message.updateMany({ _id: { $in: unreadIds } }, { isRead: true }).catch(() => {});
-      }
-    }
-
-    // Kiểm tra còn tin nhắn cũ hơn không
-    const oldestMessage = messages.length > 0 ? messages[0] : null;
-    const hasMore = oldestMessage ? Boolean(await Message.exists({
-      ...query,
-      createdAt: { $lt: oldestMessage.createdAt }
-    })) : false;
-
+      .populate({ path: 'replyTo', populate: { path: 'senderId', select: 'username fullName' } })
+      .sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean();
+    const hasMore = rows.length > limit;
+    const messages = rows.slice(0, limit).reverse();
+    // Fetching is read-only: background warmup must not consume unread messages.
     return res.status(200).json({
       messages: messages.map(msg => ({
         ...msg,
-        isOwnMessage: msg.senderId._id.toString() === userId1
+        message: msg.isRecalled ? '' : msg.message,
+        mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
+        mediaType: msg.isRecalled ? null : msg.mediaType,
+        isRecalled: Boolean(msg.isRecalled),
+        recalledAt: msg.recalledAt || null,
+        isOwnMessage: msg.senderId._id.toString() === userId1,
       })),
-      hasMore,
-      oldestTimestamp: oldestMessage?.createdAt || null
+      hasMore, nextCursor: hasMore ? String(messages[0]._id) : null,
+      oldestTimestamp: messages[0]?.createdAt || null,
     });
 
   } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
     console.error('Lỗi lấy tin nhắn phân trang:', error);
     return res.status(500).json({ message: 'Lỗi server khi lấy tin nhắn' });
   }
@@ -355,10 +411,10 @@ export const checkUserStatus = async (req, res) => {
     let user;
     if (identifier.match(/^[0-9a-fA-F]{24}$/)) {
       user = await User.findById(identifier)
-        .select('username lastActive lastOnline isOnline');
+        .select('username lastActive lastOnline isOnline showActivityStatus');
     } else {
       user = await User.findOne({ username: identifier })
-        .select('username lastActive lastOnline isOnline');
+        .select('username lastActive lastOnline isOnline showActivityStatus');
     }
 
     if (!user) {
@@ -368,7 +424,7 @@ export const checkUserStatus = async (req, res) => {
       });
     }
 
-    const isOnline = onlineUsers.has(user._id.toString());
+    const isOnline = isUserVisiblyOnline(user, io);
 
     // Nếu user offline và lastOnline là null, cập nhật lastOnline bằng lastActive
     if (!isOnline && !user.lastOnline && user.lastActive) {
@@ -398,13 +454,15 @@ export const checkUserStatus = async (req, res) => {
 // lấy danh sách người dùng để nhắn tin
 export const getUserMessages = async (req, res) => {
   try {
+    await ensureVirtualMessengerSeeded().catch(() => {});
     const userId = req.user._id.toString();
     const io = getIO();
     const onlineUsers = io.onlineUsers || new Map();
     const Story = (await import('../models/story.model.js')).default;
+    const virtualStoryMap = getVirtualStoryStatusMap(userId);
 
     const users = await User.find({})
-      .select('_id username fullName profilePicture checkMark lastActive lastOnline')
+      .select('_id username fullName profilePicture checkMark lastActive lastOnline showActivityStatus')
       .lean();
 
     const vanlocDoc = users.find((u) => u.username === 'vanloc19_6');
@@ -433,14 +491,18 @@ export const getUserMessages = async (req, res) => {
     const usersWithStatus = users.map((u) => {
       const uid = u._id.toString();
       const authorStories = storiesByAuthor.get(uid) || [];
-      const hasStory = authorStories.length > 0;
-      const hasViewedStories =
-        hasStory &&
+      const virtualStatus = virtualStoryMap.get(u.username);
+      const hasStory = authorStories.length > 0 || Boolean(virtualStatus?.hasStory);
+      const realAllViewed =
+        authorStories.length > 0 &&
         authorStories.every(
           (s) =>
             Array.isArray(s.viewers) &&
             s.viewers.some((v) => (v.user || v._id)?.toString() === userId)
         );
+      const hasViewedStories =
+        hasStory &&
+        (authorStories.length > 0 ? realAllViewed : Boolean(virtualStatus?.hasViewedStories));
 
       return {
         _id: u._id,
@@ -449,7 +511,7 @@ export const getUserMessages = async (req, res) => {
         profilePicture: u.profilePicture,
         checkMark: !!u.checkMark,
         isSelf: uid === userId,
-        isOnline: onlineUsers.has(uid),
+        isOnline: isUserVisiblyOnline(u, io),
         lastActive: u.lastActive,
         lastOnline: u.lastOnline,
         hasStory,
@@ -478,7 +540,8 @@ export const getRecentChats = async (req, res) => {
           $or: [
             { senderId: userId },
             { receiverId: userId }
-          ]
+          ],
+          deletedFor: { $ne: userId }
         }
       },
       {
@@ -495,6 +558,8 @@ export const getRecentChats = async (req, res) => {
           },
           messageId: { $first: "$_id" },
           lastMessage: { $first: "$message" },
+          isRecalled: { $first: "$isRecalled" },
+          call: { $first: "$call" },
           senderId: { $first: "$senderId" },
           createdAt: { $first: "$createdAt" },
           isRead: { $first: "$isRead" }
@@ -506,7 +571,7 @@ export const getRecentChats = async (req, res) => {
     const partnerIds = recentMessages.map((chat) => chat._id).filter(Boolean);
     const partnerUsers = partnerIds.length > 0
       ? await User.find({ _id: { $in: partnerIds } })
-          .select('username fullName profilePicture checkMark lastActive lastOnline')
+          .select('username fullName profilePicture checkMark lastActive lastOnline showActivityStatus')
           .lean()
       : [];
     const userMap = new Map(partnerUsers.map((u) => [u._id.toString(), u]));
@@ -523,13 +588,15 @@ export const getRecentChats = async (req, res) => {
             fullName: otherUser.fullName,
             profilePicture: otherUser.profilePicture,
             checkMark: !!otherUser.checkMark,
-            isOnline: onlineUsers.has(otherUser._id.toString()),
+            isOnline: isUserVisiblyOnline(otherUser, io),
             lastActive: otherUser.lastActive,
             lastOnline: otherUser.lastOnline
           },
           lastMessage: {
             _id: chat.messageId,
-            message: chat.lastMessage,
+            message: chat.isRecalled ? 'Tin nhắn đã được thu hồi' : chat.lastMessage,
+            isRecalled: Boolean(chat.isRecalled),
+            ...(chat.call ? { call: chat.call } : {}),
             isOwnMessage: chat.senderId.equals(userId),
             createdAt: chat.createdAt,
             isRead: chat.isRead
@@ -660,5 +727,272 @@ export const deleteMessagesBetweenUsers = async (req, res) => {
   } catch (error) {
     console.error('Lỗi khi xóa tin nhắn giữa 2 user:', error);
     return res.status(500).json({ message: 'Lỗi server khi xóa tin nhắn' });
+  }
+};
+
+// Tìm kiếm hội thoại nhóm và tài khoản người dùng (chuẩn Direct Search)
+export const searchMessenger = async (req, res) => {
+  try {
+    const raw = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = escaped ? new RegExp(escaped, 'i') : null;
+
+    let ioInstance = null;
+    try {
+      ioInstance = getIO();
+    } catch {
+      // Presence optional
+    }
+
+    const userFilter = regex
+      ? { $or: [{ username: regex }, { fullName: regex }] }
+      : { _id: { $ne: req.user._id } };
+
+    const groupFilter = regex
+      ? { members: req.user._id, name: regex }
+      : { members: req.user._id };
+
+    const [userDocs, groupDocs] = await Promise.all([
+      User.find(userFilter)
+        .select('username fullName profilePicture checkMark bio isOnline lastActive lastOnline showActivityStatus')
+        .limit(25)
+        .lean(),
+      Group.find(groupFilter)
+        .sort({ updatedAt: -1 })
+        .limit(15)
+        .populate('members', 'username fullName profilePicture'),
+    ]);
+
+    const currentId = String(req.user._id);
+    const users = userDocs.map((u) => ({
+      _id: String(u._id),
+      username: u.username,
+      fullName: u.fullName || '',
+      profilePicture: u.profilePicture || '',
+      checkMark: Boolean(u.checkMark),
+      bio: u.bio || '',
+      isSelf: String(u._id) === currentId,
+      isOnline: isUserVisiblyOnline(u, ioInstance),
+      lastActive: u.lastActive || '',
+      lastOnline: u.lastOnline || '',
+    }));
+
+    const groups = await Promise.all(groupDocs.map((g) => groupView(g, req.user._id)));
+
+    return res.json({ users, groups });
+  } catch (error) {
+    console.error('Lỗi khi tìm kiếm messenger:', error);
+    return res.status(500).json({ message: 'Không thể tìm kiếm hội thoại' });
+  }
+};
+
+// Lấy tùy chọn cuộc trò chuyện 1-1 (tắt thông báo, biệt danh, trạng thái chặn)
+export const getChatPreferences = async (req, res) => {
+  try {
+    const ownerId = validId(String(req.user._id));
+    const targetUserId = validId(req.params.targetUserId);
+    const isSelf = ownerId === targetUserId;
+
+    const [ownPref, reversePref] = await Promise.all([
+      ChatPreference.findOne({ ownerId, targetUserId }).lean(),
+      isSelf ? null : ChatPreference.findOne({ ownerId: targetUserId, targetUserId: ownerId }).lean(),
+    ]);
+
+    return res.json({
+      muted: Boolean(ownPref?.muted),
+      nickname: ownPref?.nickname || '',
+      isBlockedByMe: isSelf ? false : Boolean(ownPref?.blocked),
+      hasBlockedMe: isSelf ? false : Boolean(reversePref?.blocked),
+    });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi lấy tùy chọn trò chuyện:', error);
+    return res.status(500).json({ message: 'Không thể lấy tùy chọn trò chuyện' });
+  }
+};
+
+// Cập nhật tùy chọn cuộc trò chuyện 1-1 (tắt thông báo, biệt danh, chặn/bỏ chặn)
+export const updateChatPreferences = async (req, res) => {
+  try {
+    const ownerId = validId(String(req.user._id));
+    const targetUserId = validId(req.params.targetUserId);
+    const isSelf = ownerId === targetUserId;
+
+    const targetExists = await User.exists({ _id: targetUserId });
+    if (!targetExists) {
+      return res.status(404).json({ message: 'Không tìm thấy người dùng' });
+    }
+
+    const update = {};
+    if (typeof req.body?.muted === 'boolean') {
+      update.muted = req.body.muted;
+    }
+    if (typeof req.body?.nickname === 'string') {
+      const trimmed = req.body.nickname.trim();
+      if (trimmed.length > 50) {
+        return res.status(400).json({ message: 'Biệt danh tối đa 50 ký tự' });
+      }
+      update.nickname = trimmed;
+    }
+    if (typeof req.body?.blocked === 'boolean') {
+      if (isSelf) {
+        return res.status(400).json({ message: 'Không thể tự chặn chính mình' });
+      }
+      update.blocked = req.body.blocked;
+    }
+
+    const pref = await ChatPreference.findOneAndUpdate(
+      { ownerId, targetUserId },
+      { $set: update },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    ).lean();
+
+    const reversePref = isSelf
+      ? null
+      : await ChatPreference.findOne({ ownerId: targetUserId, targetUserId: ownerId }).lean();
+
+    return res.json({
+      muted: Boolean(pref?.muted),
+      nickname: pref?.nickname || '',
+      isBlockedByMe: isSelf ? false : Boolean(pref?.blocked),
+      hasBlockedMe: isSelf ? false : Boolean(reversePref?.blocked),
+    });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi cập nhật tùy chọn trò chuyện:', error);
+    return res.status(500).json({ message: 'Không thể cập nhật tùy chọn trò chuyện' });
+  }
+};
+
+// Báo cáo người dùng trong cuộc trò chuyện 1-1
+export const reportChatUser = async (req, res) => {
+  try {
+    const reporterId = validId(String(req.user._id));
+    const reportedUserId = validId(req.params.targetUserId);
+    if (reporterId === reportedUserId) {
+      return res.status(400).json({ message: 'Không thể báo cáo chính mình' });
+    }
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    const details = typeof req.body?.details === 'string' ? req.body.details.trim() : '';
+    if (!reason || reason.length > 200) {
+      return res.status(400).json({ message: 'Vui lòng chọn lý do báo cáo hợp lệ' });
+    }
+    const report = await ChatReport.create({
+      reporterId,
+      reportedUserId,
+      reason,
+      details: details.slice(0, 1000),
+    });
+    return res.status(201).json({
+      ok: true,
+      reportId: String(report._id),
+      message: 'Cảm ơn bạn đã báo cáo. Chúng tôi sẽ xem xét.',
+    });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi báo cáo người dùng:', error);
+    return res.status(500).json({ message: 'Không thể gửi báo cáo' });
+  }
+};
+
+// Xóa đoạn chat ở phía người dùng hiện tại (soft-delete qua deletedFor, không xóa phía người kia)
+export const clearDirectConversation = async (req, res) => {
+  try {
+    const ownerId = validId(String(req.user._id));
+    const targetUserId = validId(req.params.targetUserId);
+    const now = new Date();
+
+    await Promise.all([
+      Message.updateMany(
+        {
+          $or: [
+            { senderId: ownerId, receiverId: targetUserId },
+            { senderId: targetUserId, receiverId: ownerId },
+          ],
+          deletedFor: { $ne: req.user._id },
+        },
+        { $addToSet: { deletedFor: req.user._id } }
+      ),
+      ChatPreference.findOneAndUpdate(
+        { ownerId, targetUserId },
+        { $set: { clearedBefore: now } },
+        { upsert: true, new: true }
+      ),
+    ]);
+
+    return res.json({ ok: true, message: 'Đã xóa đoạn chat ở phía bạn' });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi xóa đoạn chat:', error);
+    return res.status(500).json({ message: 'Không thể xóa đoạn chat' });
+  }
+};
+
+// Thu hồi tin nhắn 1-1 ở phía mọi người (chỉ người gửi mới thu hồi được)
+export const recallDirectMessage = async (req, res) => {
+  try {
+    const userId = validId(String(req.user._id));
+    const messageId = validId(req.params.messageId);
+    const msg = await Message.findById(messageId);
+    if (!msg) return res.status(404).json({ message: 'Không tìm thấy tin nhắn' });
+    if (String(msg.senderId) !== userId) {
+      return res.status(403).json({ message: 'Bạn chỉ có thể thu hồi tin nhắn của chính mình' });
+    }
+    const recalledAt = new Date();
+    msg.isRecalled = true;
+    msg.recalledAt = recalledAt;
+    msg.message = '';
+    msg.mediaUrl = null;
+    msg.mediaType = null;
+    await msg.save();
+
+    try {
+      const io = getIO();
+      const payload = {
+        messageId: String(msg._id),
+        senderId: String(msg.senderId),
+        receiverId: String(msg.receiverId),
+        recalledAt: recalledAt.toISOString(),
+      };
+      io.to(String(msg.senderId)).emit('messageRecalled', payload);
+      if (String(msg.receiverId) !== String(msg.senderId)) {
+        io.to(String(msg.receiverId)).emit('messageRecalled', payload);
+      }
+    } catch {
+      // socket optional
+    }
+
+    return res.json({
+      ok: true,
+      messageId: String(msg._id),
+      recalledAt: recalledAt.toISOString(),
+    });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi thu hồi tin nhắn:', error);
+    return res.status(500).json({ message: 'Không thể thu hồi tin nhắn' });
+  }
+};
+
+// Xóa tin nhắn 1-1 chỉ ở phía bạn (deletedFor)
+export const deleteDirectMessageForMe = async (req, res) => {
+  try {
+    const userId = validId(String(req.user._id));
+    const messageId = validId(req.params.messageId);
+    const updated = await Message.updateOne(
+      {
+        _id: messageId,
+        $or: [{ senderId: userId }, { receiverId: userId }],
+      },
+      { $addToSet: { deletedFor: req.user._id } }
+    );
+    if (!updated.matchedCount) {
+      return res.status(404).json({ message: 'Không tìm thấy tin nhắn' });
+    }
+    return res.json({ ok: true, messageId });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ message: error.message });
+    console.error('Lỗi xóa tin nhắn ở phía bạn:', error);
+    return res.status(500).json({ message: 'Không thể xóa tin nhắn' });
   }
 };

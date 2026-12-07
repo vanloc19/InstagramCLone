@@ -1,34 +1,43 @@
 import { randomUUID } from 'node:crypto';
 import { retireDirectSession } from './call.service.js';
+import { recordCallHistory } from './callHistory.service.js';
 import { groupError, memberView, emitGroupUsers, authenticateGroupSocket, requireGroupMember, validId } from './groupAuth.js';
 
 const calls = new Map();
 const groups = new Map();
 const busy = new Map();
-const TTL = 45000;
+const TTL = 60000;
 const userId = user => String(user._id);
 const publicCall = call => ({ callId: call.callId, groupId: call.groupId, groupName: call.groupName, type: call.type, participants: [...call.joined.values()].map(peer => ({ user: peer.user, micMuted: peer.micMuted, videoOff: peer.videoOff })) });
 function updated(call) { emitGroupUsers([...call.members.keys()], 'group:call-updated', { call: publicCall(call) }); }
 function failPromotion(call) {
   if (call.promotion && !call.promotion.complete) emitGroupUsers(call.promotion.users, 'group:call-promotion-failed', { directCallId: call.promotion.callId, callId: call.callId });
 }
-function removeCall(call) {
+function removeCall(call, status) {
+  if (call.finishedAt != null) return call.history;
+  call.finishedAt = Date.now();
   failPromotion(call);
   for (const id of [...call.reserved.keys(), ...call.joined.keys()]) if (busy.get(id) === call.callId) busy.delete(id);
   calls.delete(call.callId); groups.delete(call.groupId);
   emitGroupUsers([...call.members.keys()], 'group:call-ended', { callId: call.callId });
+  if (call.promotion && !call.promotion.complete) return;
+  call.history = recordCallHistory({ ...call, members: [...call.members.keys()], status: call.connectedAt != null ? 'completed' : (status || (call.declined ? 'declined' : (call.missed ? 'missed' : 'cancelled'))) });
+  return call.history;
 }
 export function expireGroupCalls(now = Date.now()) {
+  const writes = [];
   for (const call of calls.values()) {
-    if ((call.promotion && !call.promotion.complete && now >= call.promotion.expiresAt) || (!call.everJoined && now >= call.expiresAt)) { removeCall(call); continue; }
+    if ((call.promotion && !call.promotion.complete && now >= call.promotion.expiresAt) || (!call.everJoined && now >= call.expiresAt) || now >= call.createdAt + 24 * 60 * 60 * 1000) { writes.push(removeCall(call, 'missed')); continue; }
     for (const [id, expiresAt] of call.reserved) {
       if (expiresAt > now) continue;
       call.reserved.delete(id);
+      if (id !== String(call.caller._id)) call.missed = true;
       if (busy.get(id) === call.callId) busy.delete(id);
       emitGroupUsers([id], 'group:call-ended', { callId: call.callId });
     }
-    if (!call.joined.size && (call.everJoined || !call.reserved.size)) removeCall(call);
+    if (!call.joined.size && (call.everJoined || !call.reserved.size)) writes.push(removeCall(call, 'missed'));
   }
+  return Promise.all(writes);
 }
 const expiryTimer = setInterval(expireGroupCalls, 1000);
 expiryTimer.unref();
@@ -63,7 +72,7 @@ export function createGroupCall({ group, user, type, inviteeIds, pending = false
   const members = new Map(group.members.map(member => [String(member._id), memberView(member)]));
   if (!members.has(userId(user))) throw groupError(403, 'Bạn không phải thành viên nhóm');
   if (groups.has(String(group._id))) throw groupError(409, 'Nhóm đã có cuộc gọi đang diễn ra');
-  const call = { callId: randomUUID(), groupId: String(group._id), groupName: group.name, type, members, joined: new Map(), reserved: new Map(), rejoin: new Map(), expiresAt: Date.now() + TTL, everJoined: false };
+  const call = { callId: randomUUID(), groupId: String(group._id), groupName: group.name, type, caller: memberView(user), members, joined: new Map(), reserved: new Map(), rejoin: new Map(), createdAt: Date.now(), expiresAt: Date.now() + TTL, everJoined: false };
   const ids = checkInvitees(call, [userId(user), ...inviteeIds]);
   assertCallAvailable(ids);
   reserve(call, ids);calls.set(call.callId, call);groups.set(call.groupId, call.callId);
@@ -113,6 +122,7 @@ export function joinGroupCall(callId, socket) {
   if (call.promotion && !call.promotion.complete && !call.promotion.users.includes(id)) throw groupError(409, 'Đang chờ chuyển cuộc gọi');
   call.reserved.delete(id);
   call.joined.set(id, { user: call.members.get(id), socketId: socket.id, micMuted: false, videoOff: call.type === 'audio' });call.everJoined = true;
+  if (call.joined.size >= 2 && call.connectedAt == null) call.connectedAt = Date.now();
   if (call.promotion && !call.promotion.complete && call.promotion.users.every(peer => call.joined.has(peer))) {
     call.promotion.complete = true;
     retireDirectSession(call.promotion.callId);
@@ -126,14 +136,15 @@ export function leaveGroupCall(callId, socket) {
   if (call.joined.has(id)) owner(call, socket);
   else if (!call.reserved.has(id)) throw groupError(403, 'Bạn không tham gia cuộc gọi');
   call.joined.delete(id);call.reserved.delete(id);call.rejoin.delete(id);if (busy.get(id) === call.callId) busy.delete(id);
-  if ((call.promotion && !call.promotion.complete && call.promotion.users.includes(id)) || (!call.joined.size && (call.everJoined || !call.reserved.size))) removeCall(call);
-  else updated(call);
+  if ((call.promotion && !call.promotion.complete && call.promotion.users.includes(id)) || (!call.joined.size && (call.everJoined || !call.reserved.size))) return removeCall(call);
+  updated(call);
 }
 export function declineGroupCall(callId, socket) {
   const call = session(callId), id = actor(socket);
   if (call.joined.has(id)) throw groupError(409, 'Hãy rời cuộc gọi đang tham gia');
   if (!call.reserved.has(id)) throw groupError(403, 'Không có lời mời');
-  leaveGroupCall(callId, socket);
+  call.declined = true;
+  return leaveGroupCall(callId, socket);
 }
 export function updateGroupCall(callId, socket, payload) {
   const call = session(callId), id = owner(call, socket);
@@ -163,7 +174,8 @@ export function handleGroupCalls(socket, io) {
       const call = session(payload.callId);
       await requireGroupMember(call.groupId, user._id);
       const result = operation(payload.callId, socket, payload);
-      if (typeof ack === 'function') ack({ ok: true, ...(result ? { call: result } : {}) });
+      // Cleanup is synchronous; persistence retries must not delay a leave/decline ACK.
+      if (typeof ack === 'function') ack({ ok: true, ...(result && typeof result.then !== 'function' ? { call: result } : {}) });
     } catch (error) { if (typeof ack === 'function') ack({ ok: false, message: error.status ? error.message : 'Không thể xử lý cuộc gọi' }); }
   });
   const release = () => {

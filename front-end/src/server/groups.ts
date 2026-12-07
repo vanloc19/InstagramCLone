@@ -1,13 +1,22 @@
-export type GroupMember = { _id: string; username: string; profilePicture?: string; isOnline?: boolean; lastActive?: string | number | null; lastOnline?: string | number | null };
+import type { CallRecord } from '@/types/user.type';
+
+export type GroupMember = { _id: string; username: string; fullName?: string; profilePicture?: string; isOnline?: boolean; lastActive?: string | number | null; lastOnline?: string | number | null };
 export type GroupMessage = {
   _id: string; conversationId: string; sender: GroupMember; text: string;
-  mediaUrl?: string; mediaType?: 'image' | 'video';
+  type?: 'user' | 'system';
+  isRecalled?: boolean;
+  recalledAt?: string | null;
+  mediaUrl?: string; mediaType?: 'image' | 'video' | 'audio'; call?: CallRecord;
+  clientKey?: string;
+  pendingUpload?: boolean;
+  mediaWidth?: number;
+  mediaHeight?: number;
   replyTo?: { _id: string; text: string; sender: GroupMember };
   readBy: string[]; createdAt: string;
 };
 export type GroupConversation = {
   _id: string; name: string; creator: string; members: GroupMember[];
-  updatedAt: string; unreadCount: number; lastMessage?: GroupMessage;
+  updatedAt: string; unreadCount: number; muted?: boolean; lastMessage?: GroupMessage;
 };
 export type CallParticipant = { user: GroupMember; micMuted: boolean; videoOff: boolean };
 export type GroupCall = {
@@ -31,8 +40,13 @@ export const getGroups = () => request<{ groups: GroupConversation[] }>('');
 export const createGroup = (name: string, memberIds: string[]) => request<{ group: GroupConversation }>('', post({ name, memberIds }));
 export const getGroup = (id: string, signal?: AbortSignal) => request<{ group: GroupConversation }>(`/${encodeURIComponent(id)}`, { signal });
 export const renameGroup = (id: string, name: string) => request<{ group: GroupConversation }>(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name }) });
+export const toggleGroupMute = (id: string, muted: boolean) => request<{ ok: true; muted: boolean }>(`/${encodeURIComponent(id)}/mute`, { method: 'PATCH', body: JSON.stringify({ muted }) });
 export const addGroupMembers = (id: string, memberIds: string[]) => request<{ group: GroupConversation }>(`/${encodeURIComponent(id)}/members`, post({ memberIds }));
-export const getGroupMessages = (id: string, before?: string, signal?: AbortSignal) => request<{ messages: GroupMessage[]; hasMore: boolean; nextCursor: string | null }>(`/${encodeURIComponent(id)}/messages?limit=30${before ? `&before=${encodeURIComponent(before)}` : ''}`, { signal });
+export const removeGroupMember = (id: string, memberId: string) => request<{ group: GroupConversation }>(`/${encodeURIComponent(id)}/members/${encodeURIComponent(memberId)}`, { method: 'DELETE' });
+export const leaveGroup = (id: string) => request<{ ok: true; groupId: string; deleted?: boolean }>(`/${encodeURIComponent(id)}/leave`, { method: 'POST' });
+export const recallGroupMessage = (groupId: string, messageId: string) => request<{ ok: true; messageId: string; recalledAt: string }>(`/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}/recall`, { method: 'POST' });
+export const deleteGroupMessageForMe = (groupId: string, messageId: string) => request<{ ok: true; messageId: string }>(`/${encodeURIComponent(groupId)}/messages/${encodeURIComponent(messageId)}/me`, { method: 'DELETE' });
+export const getGroupMessages = (id: string, before?: string, signal?: AbortSignal) => request<{ messages: GroupMessage[]; hasMore: boolean; nextCursor: string | null }>(`/${encodeURIComponent(id)}/messages?limit=50${before ? `&before=${encodeURIComponent(before)}` : ''}`, { signal });
 export const sendGroupMessage = (id: string, text: string, file?: File, replyTo?: string) => {
   if (!file) return request<{ message: GroupMessage }>(`/${encodeURIComponent(id)}/messages`, post({ text, replyTo }));
   const body = new FormData(); body.set('text', text); body.set('file', file);

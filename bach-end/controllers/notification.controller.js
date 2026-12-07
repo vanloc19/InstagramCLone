@@ -6,9 +6,9 @@ export const getNotifications = async (req, res) => {
     const userId = req.user._id;
     const notifications = await Notification.find({ user: userId })
       .sort({ createdAt: -1 })
-      .populate('fromUser', 'username profilePicture')
-      .populate('post', '_id')
-      .populate('comment', '_id')
+      .populate('fromUser', 'username fullName profilePicture checkMark')
+      .populate('post', '_id fileUrl type media caption')
+      .populate('comment', '_id text parentId')
       .limit(50);
     res.json({ success: true, notifications });
   } catch (error) {

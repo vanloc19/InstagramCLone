@@ -1,98 +1,316 @@
 "use client";
 
-import React, { useState } from "react";
-import SettingItem from "./SettingItem";
-import { useUser } from "@/app/hooks/useUser";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
-import { updateBio } from "@/server/user";
+import { useUser } from "@/app/hooks/useUser";
+import { updateProfile } from "@/server/user";
+import UploadAvatar from "@/components/Modal/AvatarPicture/upLoadAvatar";
+import styles from "./Setting.module.scss";
+
+type GenderValue = "male" | "female" | "custom" | "prefer_not_to_say";
 
 export default function AccountContent() {
-  const { user, loading } = useUser();
-  const [bio, setBio] = useState(user?.bio || "");
-  const [isSaving, setIsSaving] = useState(false);
-  const [message, setMessage] = useState("");
+  const { user, loading, updateCurrentUser } = useUser();
+  const [username, setUsername] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [website, setWebsite] = useState("");
+  const [bio, setBio] = useState("");
+  const [gender, setGender] = useState<GenderValue>("prefer_not_to_say");
+  const [showThreadsBadge, setShowThreadsBadge] = useState(true);
+  const [showAvatarModal, setShowAvatarModal] = useState(false);
 
-  if (loading || !user) {
-    return null;
+  const [isSaving, setIsSaving] = useState(false);
+  const [status, setStatus] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    setUsername(user.username || "");
+    setFullName(user.fullName || "");
+    setWebsite(user.website || "");
+    setBio(user.bio || "");
+    setGender((user.gender as GenderValue) || "prefer_not_to_say");
+    setShowThreadsBadge(
+      typeof user.showThreadsBadge === "boolean" ? user.showThreadsBadge : true
+    );
+  }, [user]);
+
+  if (loading && !user) {
+    return (
+      <div className={styles.formStack}>
+        <div className="h-[88px] rounded-[20px] bg-[#25292e] animate-pulse" />
+        <div className="h-[72px] rounded-[12px] bg-[#1a1e24] animate-pulse" />
+        <div className="h-[112px] rounded-[12px] bg-[#1a1e24] animate-pulse" />
+      </div>
+    );
   }
 
-  const handleSaveBio = async () => {
+  if (!user) return null;
+
+  const normalizedUsername = username.trim().toLowerCase();
+  const isDirty =
+    normalizedUsername !== (user.username || "").trim().toLowerCase() ||
+    fullName.trim() !== (user.fullName || "").trim() ||
+    website.trim() !== (user.website || "").trim() ||
+    bio !== (user.bio || "") ||
+    gender !== ((user.gender as GenderValue) || "prefer_not_to_say") ||
+    showThreadsBadge !==
+      (typeof user.showThreadsBadge === "boolean"
+        ? user.showThreadsBadge
+        : true);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      !/^[a-z0-9._]{3,30}$/.test(normalizedUsername) ||
+      normalizedUsername.startsWith(".") ||
+      normalizedUsername.endsWith(".") ||
+      normalizedUsername.includes("..")
+    ) {
+      setStatus({
+        type: "error",
+        text: "Tên người dùng chỉ gồm chữ thường, số, dấu chấm và gạch dưới (3–30 ký tự), không bắt đầu/kết thúc bằng dấu chấm.",
+      });
+      return;
+    }
+
+    if (!fullName.trim()) {
+      setStatus({ type: "error", text: "Họ tên không được để trống." });
+      return;
+    }
+
     try {
       setIsSaving(true);
-      await updateBio(bio);
-      setMessage("✅ Đã lưu thành công!");
-      setBio("");
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        setMessage(`❌ Lưu thất bại: ${error.message}`);
-      } else {
-        setMessage("❌ Lưu thất bại. Vui lòng thử lại.");
+      setStatus(null);
+      const response = await updateProfile({
+        username: normalizedUsername,
+        fullName: fullName.trim(),
+        website: website.trim(),
+        bio,
+        gender,
+        showThreadsBadge,
+      });
+
+      if (response.success && response.user) {
+        updateCurrentUser(response.user);
+        setStatus({
+          type: "success",
+          text: "Đã lưu trang cá nhân thành công.",
+        });
       }
+    } catch (error) {
+      setStatus({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Lưu thay đổi thất bại. Vui lòng thử lại.",
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-[#222] rounded-lg">
-        <div className="flex items-center space-x-3 mb-4 sm:mb-0">
-          <div className="w-12 h-12 rounded-full border border-gray-300 flex items-center justify-center">
-            <Image
-              src={user.profilePicture}
-              alt="avatar"
-              width={40}
-              height={40}
-              className="rounded-full"
-            />
-          </div>
-          <div>
-            <p className="text-white font-medium">{user.fullName}</p>
-            <p className="text-gray-400 text-sm">{user.username}</p>
+    <>
+      <div className={styles.profileBanner}>
+        <div className={styles.profileBannerLeft}>
+          <button
+            type="button"
+            className={styles.profileBannerAvatarBtn}
+            onClick={() => setShowAvatarModal(true)}
+            aria-label="Thay đổi ảnh đại diện"
+          >
+            {user.profilePicture ? (
+              <Image
+                key={user.profilePicture}
+                src={user.profilePicture}
+                alt={user.username}
+                width={56}
+                height={56}
+                unoptimized={
+                  user.profilePicture.startsWith("data:") ||
+                  user.profilePicture.startsWith("blob:")
+                }
+                className={styles.profileBannerAvatarImg}
+              />
+            ) : null}
+          </button>
+          <div className={styles.profileBannerMeta}>
+            <p className={styles.profileBannerUsername}>{user.username}</p>
+            <p className={styles.profileBannerFullname}>{user.fullName}</p>
           </div>
         </div>
-        <button className="px-3 py-1 text-sm bg-gray-700 rounded-md text-white">
-          Sửa
+
+        <button
+          type="button"
+          className={styles.primarySmallBtn}
+          onClick={() => setShowAvatarModal(true)}
+        >
+          Đổi ảnh
         </button>
       </div>
 
-      <div className="space-y-1">
-        <SettingItem label="Thông tin cá nhân" />
-        <SettingItem label="Đổi mật khẩu" />
-        <SettingItem label="Email" />
-        <SettingItem label="Số điện thoại" />
+      <form className={styles.formStack} onSubmit={handleSubmit}>
+        <div className={styles.fieldBlock}>
+          <label htmlFor="setting-username" className={styles.fieldLabel}>
+            Tên người dùng
+          </label>
+          <input
+            id="setting-username"
+            type="text"
+            maxLength={30}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={username}
+            onChange={(e) => setUsername(e.target.value.replace(/\s+/g, ""))}
+            placeholder="ten_nguoi_dung"
+            className={styles.textInput}
+          />
+          <p className={styles.helperText}>
+            Tên người dùng gồm 3–30 ký tự (chữ thường, số, dấu chấm hoặc gạch
+            dưới). Đường dẫn trang cá nhân sẽ tự động cập nhật.
+          </p>
+        </div>
 
-        <SettingItem
-          noHover
-          label={
-            <div className="w-full">
-              <label htmlFor="bio" className="text-white text-sm mb-1 block">
-                Thêm tiểu sử
-              </label>
-              <textarea
-                id="bio"
-                rows={3}
-                value={bio}
-                onChange={(e) => setBio(e.target.value)}
-                placeholder="Viết gì đó về bạn..."
-                className="w-full bg-[#222] text-white text-sm p-2 rounded-md border border-[#333] focus:outline-none focus:ring-[#555] resize-none mt-2"
-              />
-              <div className="flex justify-between items-center mt-2">
-                {message && (
-                  <span className="text-xs text-gray-400">{message}</span>
-                )}
-                <button
-                  onClick={handleSaveBio}
-                  disabled={isSaving}
-                  className="px-4 py-1.5 text-sm bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white rounded-md font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isSaving ? "Đang lưu..." : "Lưu"}
-                </button>
-              </div>
+        <div className={styles.fieldBlock}>
+          <label htmlFor="setting-fullname" className={styles.fieldLabel}>
+            Họ tên
+          </label>
+          <input
+            id="setting-fullname"
+            type="text"
+            maxLength={60}
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Nhập họ tên của bạn"
+            className={styles.textInput}
+          />
+        </div>
+
+        <div className={styles.fieldBlock}>
+          <label htmlFor="setting-website" className={styles.fieldLabel}>
+            Trang web
+          </label>
+          <input
+            id="setting-website"
+            type="text"
+            maxLength={200}
+            value={website}
+            onChange={(e) => setWebsite(e.target.value)}
+            placeholder="https://example.com"
+            className={styles.textInput}
+          />
+          <p className={styles.helperText}>
+            Liên kết trang web sẽ hiển thị trực tiếp trong phần tiểu sử trang cá
+            nhân của bạn.
+          </p>
+        </div>
+
+        <div className={styles.fieldBlock}>
+          <label htmlFor="setting-bio" className={styles.fieldLabel}>
+            Tiểu sử
+          </label>
+          <div className={styles.textareaWrap}>
+            <textarea
+              id="setting-bio"
+              rows={3}
+              maxLength={150}
+              value={bio}
+              onChange={(e) => setBio(e.target.value.slice(0, 150))}
+              placeholder="Tiểu sử"
+              className={styles.textarea}
+            />
+            <span className={styles.charCounter}>{bio.length} / 150</span>
+          </div>
+        </div>
+
+        <div className={styles.card}>
+          <div className={styles.toggleRow}>
+            <div className={styles.toggleTextWrap}>
+              <p className={styles.toggleTitle}>Hiển thị huy hiệu Threads</p>
+              <p className={styles.toggleDesc}>
+                Hiển thị liên kết hồ sơ Threads ngay dưới phần giới thiệu trên
+                trang cá nhân của bạn.
+              </p>
             </div>
-          }
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showThreadsBadge}
+              aria-label="Hiển thị huy hiệu Threads"
+              onClick={() => setShowThreadsBadge((prev) => !prev)}
+              className={`${styles.switchBtn} ${
+                showThreadsBadge ? styles.switchBtnOn : ""
+              }`}
+            >
+              <span className={styles.switchKnob} />
+            </button>
+          </div>
+        </div>
+
+        <div className={styles.fieldBlock}>
+          <label htmlFor="setting-gender" className={styles.fieldLabel}>
+            Giới tính
+          </label>
+          <select
+            id="setting-gender"
+            value={gender}
+            onChange={(e) => setGender(e.target.value as GenderValue)}
+            className={styles.selectInput}
+          >
+            <option value="male">Nam</option>
+            <option value="female">Nữ</option>
+            <option value="custom">Tùy chỉnh</option>
+            <option value="prefer_not_to_say">Không muốn tiết lộ</option>
+          </select>
+          <p className={styles.helperText}>
+            Thông tin này sẽ không hiển thị trên trang cá nhân công khai của
+            bạn.
+          </p>
+        </div>
+
+        {status && (
+          <div
+            role="status"
+            className={`${styles.statusBanner} ${
+              status.type === "success"
+                ? styles.statusSuccess
+                : styles.statusError
+            }`}
+          >
+            {status.text}
+          </div>
+        )}
+
+        <div className={styles.submitRow}>
+          <button
+            type="submit"
+            disabled={isSaving || !isDirty}
+            className={styles.primarySubmitBtn}
+          >
+            {isSaving ? "Đang lưu..." : "Gửi"}
+          </button>
+        </div>
+      </form>
+
+      {showAvatarModal && (
+        <UploadAvatar
+          currentAvatar={user.profilePicture}
+          onClose={() => setShowAvatarModal(false)}
+          onAvatarChange={(newUrl) => {
+            if (newUrl) {
+              setStatus({
+                type: "success",
+                text: "Đã cập nhật ảnh đại diện.",
+              });
+            }
+          }}
         />
-      </div>
-    </div>
+      )}
+    </>
   );
 }

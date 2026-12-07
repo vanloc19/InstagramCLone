@@ -1,24 +1,315 @@
-.form {
-  border: 1px solid #303030;
+.page {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: var(--ig-primary-background);
+  color: var(--ig-primary-text);
+  padding: 24px 20px 44px;
+  border-bottom: 1px solid var(--ig-separator);
+
   @media (max-width: 480px) {
-    border: none;
+    padding: 20px 14px 28px;
   }
 }
-.form2 {
-  border: 1px solid #303030;
-  @media (max-width: 480px) {
-    margin: 0;
-    padding: 0 30px 30px 30px;
-    border: none;
+
+.wrapper {
+  width: 100%;
+  min-width: 0;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+}
+
+.topBar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  border-radius: 50%;
+  color: var(--ig-primary-text);
+  transition: background-color 0.16s ease;
+
+  &:hover {
+    background-color: var(--ig-hover-overlay);
   }
 }
-.container {
-  min-height: 90vh;
-  margin-bottom: 20px;
-  @media (max-width: 480px) {
-    min-height: 85vh;
+
+.metaEyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+
+.heading {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ig-primary-text);
+
+  @media (max-width: 400px) {
+    font-size: 21px;
   }
-  input {
-    border: 1px solid #303030;
+}
+
+.subtitle {
+  margin: 0 0 24px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ig-secondary-text);
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.labelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ig-primary-text);
+}
+
+.helpIcon {
+  color: var(--ig-secondary-icon);
+}
+
+.inputWrap {
+  position: relative;
+  width: 100%;
+}
+
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 54px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background-color: var(--ig-secondary-background);
+  border: 1px solid var(--ig-tablist-border);
+  color: var(--ig-input-text-primary);
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &::placeholder {
+    color: var(--ig-input-text-secondary);
+  }
+
+  &:focus {
+    border-color: var(--ig-input-border-secondary);
+    background-color: var(--ig-menu-background);
+  }
+
+  @media (max-width: 360px) {
+    height: 48px;
+    font-size: 14px;
+    padding: 0 14px;
+  }
+}
+
+.passwordInput {
+  padding-right: 48px;
+}
+
+.togglePassBtn {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--ig-input-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+
+  &:hover {
+    color: var(--ig-primary-text);
+  }
+}
+
+.helperText {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ig-secondary-text);
+}
+
+.inlineLink {
+  color: var(--ig-link-text);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--ig-borderless-button-text-hover);
+    text-decoration: underline;
+  }
+}
+
+.dobGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+
+  @media (max-width: 360px) {
+    gap: 6px;
+  }
+}
+
+.selectWrap {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.select {
+  width: 100%;
+  box-sizing: border-box;
+  height: 52px;
+  padding: 0 34px 0 14px;
+  border-radius: 14px;
+  background-color: var(--ig-secondary-background);
+  border: 1px solid var(--ig-tablist-border);
+  color: var(--ig-input-text-primary);
+  font-size: 14px;
+  appearance: none;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.16s ease;
+
+  &:focus {
+    border-color: var(--ig-input-border-secondary);
+  }
+
+  option {
+    background-color: var(--ig-elevated-background);
+    color: var(--ig-primary-text);
+  }
+
+  @media (max-width: 360px) {
+    height: 46px;
+    padding: 0 26px 0 10px;
+    font-size: 13px;
+  }
+}
+
+.selectChevron {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ig-input-text-secondary);
+  pointer-events: none;
+}
+
+.termsBlock {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ig-secondary-text);
+}
+
+.errorBox {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(237, 73, 86, 0.12);
+  border: 1px solid rgba(237, 73, 86, 0.35);
+  color: var(--ig-error-or-destructive);
+  font-size: 13px;
+  text-align: center;
+}
+
+.actionsStack {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.primaryBtn {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 9999px;
+  background-color: var(--ig-primary-button);
+  color: var(--ig-text-on-color);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(74, 93, 249, 0.32);
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+
+  &:hover {
+    background-color: var(--ig-primary-button-hover);
+    box-shadow: 0 6px 20px rgba(74, 93, 249, 0.44);
+  }
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ig-secondary-text);
+  font-size: 12px;
+  margin: 2px 0;
+
+  &::before,
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background-color: var(--ig-separator);
+  }
+}
+
+.secondaryBtn {
+  width: 100%;
+  height: 44px;
+  border-radius: 9999px;
+  border: 1px solid #30363d;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ig-primary-text);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    border-color: #4b535e;
   }
 }

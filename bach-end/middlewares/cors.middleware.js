@@ -2,19 +2,37 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 
-const corsMiddleware = () => {
-  const corsOptions = {
-    origin: function (origin, callback) {
-      const allowedOrigins = [
+const normalizeOrigin = (url) => (typeof url === 'string' ? url.trim().replace(/\/+$/, '') : '');
+
+export const getAllowedOrigins = () => {
+  const envOrigins = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  return Array.from(
+    new Set(
+      [
         'http://localhost:3000',
         'http://localhost:3001',
         'https://instagramclone-app.vercel.app',
         'https://randomuser.me/api/portraits',
         'https://randomuser.me',
         'https://randomuser.me/api',
-        process.env.FRONTEND_URL,
-      ];
-      if (!origin || allowedOrigins.includes(origin)) {
+        normalizeOrigin(process.env.FRONTEND_URL),
+        normalizeOrigin(process.env.SITE_DOMAIN),
+        ...envOrigins,
+      ].filter(Boolean)
+    )
+  );
+};
+
+const corsMiddleware = () => {
+  const corsOptions = {
+    origin: function (origin, callback) {
+      const allowedOrigins = getAllowedOrigins();
+      const normalizedOrigin = normalizeOrigin(origin);
+      if (!origin || allowedOrigins.includes(normalizedOrigin)) {
         callback(null, true);
       } else {
         console.error('Blocked CORS origin:', origin);
@@ -23,7 +41,7 @@ const corsMiddleware = () => {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'CF-Connecting-IP'],
     exposedHeaders: ['Set-Cookie', 'Authorization'],
   };
 

@@ -1,6 +1,40 @@
 import { getAuthToken } from "./auth";
+import type { StoryMusicTrack } from "@/types/story.type";
 
 const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/story`;
+
+export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
+  try {
+    const response = await fetch(`${BASE_URL}/music`, {
+      method: "GET",
+      credentials: "include",
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data.music) ? data.music : [];
+  } catch {
+    return [];
+  }
+};
+
+export const createStoryApi = async (formData: FormData) => {
+  const token = getAuthToken();
+  const headers: HeadersInit = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const response = await fetch(`${BASE_URL}/createStory`, {
+    method: "POST",
+    headers,
+    body: formData,
+    credentials: "include",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || "Không thể đăng tin, vui lòng thử lại");
+  }
+  return data;
+};
 
 export const getStoriesByUser = async (userIdOrUsername: string) => {
   try {
@@ -23,7 +57,6 @@ export const getStoriesByUser = async (userIdOrUsername: string) => {
     const data = await response.json();
     return data.stories;
   } catch (error) {
-    console.error("Lỗi khi lấy stories theo user:", error);
     throw error;
   }
 };

@@ -21,7 +21,7 @@ export const OnlineIndicator: React.FC<OnlineIndicatorProps> = ({
 
   return (
     <div
-      className={`absolute bottom-0 right-0 bg-green-500 border-2 border-[#222] rounded-full ${sizeClasses[size]} ${className}`}
+      className={`absolute bottom-0 right-0 bg-[#1cd14f] border-2 border-[#0c1014] rounded-full ${sizeClasses[size]} ${className}`}
     />
   );
 };

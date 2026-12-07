@@ -1,0 +1,11 @@
+.main {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (min-width: 769px) {
+  .collapsed {
+    margin-left: 72px !important;
+  }
+}

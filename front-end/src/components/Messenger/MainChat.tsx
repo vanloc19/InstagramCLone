@@ -1,8 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { ArrowLeft } from "lucide-react";
+import { Send } from "lucide-react";
+import ConversationHeader from './ConversationHeader';
+import Link from 'next/link';
 import styles from "./Messenger.module.scss";
+import ChatDetailsPanel from "./ChatDetailsPanel";
 import type { User, Message } from "@/types/user.type";
 import {
   useEffect,
@@ -20,9 +23,30 @@ import { useHandleUserClick } from "@/utils/useHandleUserClick";
 import MessageInput from "./MessageInput";
 import MessageList from "./MessageList";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { clearReplyTo, setReplyTo } from "@/store/messengerSlice";
-import { MessengerChatSkeleton } from "@/Skeleton/messenger";
-import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import {
+  markMessagesAsRead,
+  getChatPreferences,
+  updateChatPreferences,
+  recallDirectMessage,
+  deleteDirectMessageForMe,
+  type ChatPreferences,
+} from '@/server/messenger';
+import {
+  clearReplyTo,
+  setReplyTo,
+  clearConversationMessages,
+  markDirectMessageRecalled,
+  removeDirectMessageLocal,
+  setInCall,
+} from "@/store/messengerSlice";
+import { useRecentChatsStore } from "@/store/recentChatsStore";
+import { socketService } from "@/server/socket";
+import { announceCallWindow, callAck } from "@/components/GroupCall/lifecycle";
+import {
+  MessengerChatSkeleton,
+  MessengerConversationSkeleton,
+  MessengerEmptyStateSkeleton,
+} from "@/Skeleton/messenger";
 function getId(id: unknown): string {
   if (!id) return "";
   if (typeof id === "string") return id;
@@ -58,8 +82,15 @@ export type MainChatProps = {
   filePreview?: string | null;
   setFilePreview?: (url: string | null) => void;
   fileInputRef?: React.RefObject<HTMLInputElement | null>;
+  attachmentDraft?: import('./MessageInput').AttachmentDraft;
+  onSubmit?: (text: string, file?: File, includeReply?: boolean) => Promise<void>;
   preview?: boolean;
   replace?: boolean;
+  onOpenNewMessage?: () => void;
+  onCreateGroup?: () => void;
+  conversationLoaded?: boolean;
+  resolvingConversation?: boolean;
+  inboxReady?: boolean;
 };
 
 export default function MainChat({
@@ -83,7 +114,14 @@ export default function MainChat({
   filePreview,
   setFilePreview,
   fileInputRef,
+  attachmentDraft,
+  onSubmit,
   preview = false,
+  onOpenNewMessage,
+  onCreateGroup,
+  conversationLoaded = false,
+  resolvingConversation = false,
+  inboxReady = true,
 }: MainChatProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -91,31 +129,162 @@ export default function MainChat({
     useState(false);
   const [previousScrollHeight, setPreviousScrollHeight] = useState(0);
   const [previousMessageCount, setPreviousMessageCount] = useState(0);
-  // Chỉ hiển thị skeleton khi thực sự đang tải lâu (>= 180ms) và chưa có tin nhắn
-  const showChatSkeleton = useDelayedLoading(
-    loading && messages.length === 0,
-    180
-  );
 
   const handleUserClick = useHandleUserClick();
-  const { isUserOnline } = useCheckOnline(availableUsers);
+  const { isUserOnline, getUserLastSeen } = useCheckOnline(availableUsers);
+  const liveSeen = selectedUser ? getUserLastSeen(selectedUser._id) : undefined;
+  const effectiveLastActive =
+    liveSeen?.lastActive ??
+    (selectedUser?.lastActive !== null && selectedUser?.lastActive !== undefined
+      ? String(selectedUser.lastActive)
+      : null);
+  const effectiveLastOnline =
+    liveSeen?.lastOnline ??
+    (selectedUser?.lastOnline !== null && selectedUser?.lastOnline !== undefined
+      ? String(selectedUser.lastOnline)
+      : null);
   const { timeOffline } = useTimeOffline(
-    selectedUser?.lastActive !== null && selectedUser?.lastActive !== undefined
-      ? String(selectedUser.lastActive)
-      : null,
-    selectedUser?.lastOnline !== null && selectedUser?.lastOnline !== undefined
-      ? String(selectedUser.lastOnline)
-      : null,
-    selectedUser?.lastActive !== null && selectedUser?.lastActive !== undefined
-      ? String(selectedUser.lastActive)
-      : null,
-    selectedUser?.lastOnline !== null && selectedUser?.lastOnline !== undefined
-      ? String(selectedUser.lastOnline)
-      : null,
+    effectiveLastActive,
+    effectiveLastOnline,
+    effectiveLastActive,
+    effectiveLastOnline,
     isUserOnline(selectedUser?._id || "") ? "online" : "offline"
   );
   const dispatch = useAppDispatch();
   const replyTo = useAppSelector((state) => state.messenger.replyTo);
+  const inCall = useAppSelector((state) => state.messenger.inCall);
+  const [showDetails, setShowDetails] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [preferences, setPreferences] = useState<ChatPreferences>({
+    muted: false,
+    nickname: "",
+    isBlockedByMe: false,
+    hasBlockedMe: false,
+  });
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    const syncViewport = () => setIsMobile(window.innerWidth <= 768);
+    syncViewport();
+    window.addEventListener("resize", syncViewport);
+    return () => window.removeEventListener("resize", syncViewport);
+  }, []);
+
+  useEffect(() => {
+    setShowDetails(false);
+    setActionError("");
+    if (!selectedUser?._id || !userId) {
+      setPreferences({ muted: false, nickname: "", isBlockedByMe: false, hasBlockedMe: false });
+      return;
+    }
+    let active = true;
+    void getChatPreferences(selectedUser._id)
+      .then((data) => {
+        if (!active) return;
+        setPreferences(data);
+        useRecentChatsStore.getState().updateChatUserMeta(selectedUser._id, {
+          nickname: data.nickname || undefined,
+          muted: data.muted,
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setPreferences({ muted: false, nickname: "", isBlockedByMe: false, hasBlockedMe: false });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedUser?._id, userId]);
+
+  const handleCallBack = useCallback(
+    async (callType: "audio" | "video") => {
+      if (!selectedUser || !userId || selectedUser._id === userId || inCall) return;
+      const socket = socketService.getSocket();
+      if (!socket.connected) {
+        setActionError("Mất kết nối. Vui lòng thử lại.");
+        return;
+      }
+      const child = window.open("about:blank", "CallWindow", "width=1100,height=760,resizable=yes");
+      if (!child) {
+        setActionError("Hãy cho phép cửa sổ bật lên để gọi lại.");
+        return;
+      }
+      dispatch(setInCall(true));
+      try {
+        const result = await callAck<{ ok: boolean; directCallId: string }>(socket, "callUser", {
+          calleeId: selectedUser._id,
+          callType,
+        });
+        if (!result.directCallId) throw new Error("Máy chủ chưa tạo được cuộc gọi.");
+        if (child.closed) {
+          socket.emit("endCall", { directCallId: result.directCallId, to: selectedUser._id });
+          dispatch(setInCall(false));
+          return;
+        }
+        announceCallWindow(child, { directCallId: result.directCallId, peerId: selectedUser._id });
+        child.location.replace(
+          `/call-modal?${new URLSearchParams({
+            userId,
+            calleeId: selectedUser._id,
+            callType,
+            role: "caller",
+            directCallId: result.directCallId,
+          })}`
+        );
+      } catch (err) {
+        child.close();
+        dispatch(setInCall(false));
+        setActionError(err instanceof Error ? err.message : "Không thể gọi lại.");
+      }
+    },
+    [selectedUser, userId, inCall, dispatch]
+  );
+
+  const handleRecallMessage = useCallback(
+    async (messageId: string) => {
+      if (!selectedUser) return;
+      setActionError("");
+      try {
+        const res = await recallDirectMessage(messageId);
+        dispatch(
+          markDirectMessageRecalled({
+            messageId,
+            partnerId: selectedUser._id,
+            recalledAt: res.recalledAt,
+          })
+        );
+        useRecentChatsStore.getState().markLastMessageRecalled(messageId);
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Không thể thu hồi tin nhắn");
+      }
+    },
+    [selectedUser, dispatch]
+  );
+
+  const handleDeleteForMe = useCallback(
+    async (messageId: string) => {
+      if (!selectedUser) return;
+      setActionError("");
+      try {
+        await deleteDirectMessageForMe(messageId);
+        dispatch(removeDirectMessageLocal({ messageId, partnerId: selectedUser._id }));
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Không thể xóa tin nhắn");
+      }
+    },
+    [selectedUser, dispatch]
+  );
+
+  const readRequests = useRef(new Set<string>());
+  useEffect(() => {
+    if (!showMainChat || !selectedUser || !userId || loading) return;
+    const ids = messages.filter(item => getId(item.senderId) === selectedUser._id && getId(item.receiverId) === userId && !item.read)
+      .map(item => item._id || item.id).filter((id): id is string => !!id && !readRequests.current.has(id));
+    if (!ids.length) return;
+    ids.forEach(id => readRequests.current.add(id));
+    void markMessagesAsRead(ids, selectedUser._id).catch(() => { ids.forEach(id => readRequests.current.delete(id)); });
+  }, [messages, selectedUser, userId, loading, showMainChat]);
 
   const handleScroll = useCallback(() => {
     if (!messagesContainerRef.current || loadingMore) return;
@@ -194,9 +363,26 @@ export default function MainChat({
       })
     : [];
 
+  const isConversationLoading =
+    Boolean(selectedUser) &&
+    conversationMessages.length === 0 &&
+    (loading || !conversationLoaded);
+
+  if (resolvingConversation && !preview) {
+    return (
+      <div
+        className={`flex-1 flex flex-col bg-[#0c1014] ${styles.mainChat} ${
+          showMainChat ? styles.showMainChat : ""
+        }`}
+      >
+        <MessengerConversationSkeleton />
+      </div>
+    );
+  }
+
   return (
     <div
-      className={`flex-1 flex flex-col bg-[#111] ${styles.mainChat} ${
+      className={`flex-1 flex min-w-0 bg-[#0c1014] ${styles.mainChat} ${
         showMainChat ? styles.showMainChat : ""
       } ${preview ? "w-full h-full" : ""}`}
       style={
@@ -210,26 +396,28 @@ export default function MainChat({
           : {}
       }
     >
-      <div
-        className={`flex justify-between items-center p-4 border-b border-[#222] position-relative bg-[#0f0f0f] ${styles.chatHeader}`}
-      >
-        {selectedUser ? (
-          <>
-            <div className="flex items-center">
-              <button
-                type="button"
-                className={styles.backBtn}
-                onClick={() => {
-                  setShowMainChat(false);
-                }}
-                style={{
-                  marginRight: 8,
-                  display: preview ? "block" : "none",
-                }}
-              >
-                <ArrowLeft className="h-6 w-6" />
-              </button>
-              <div className="w-10 h-10 rounded-full mr-4 relative">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+      {selectedUser && <ConversationHeader
+        preview={preview}
+        showMobileChevron={isMobile && !preview}
+        onBack={() => setShowMainChat(false)}
+        onAvatarClick={() => handleUserClick(selectedUser.username)}
+        onTitleClick={() => {
+          if (isMobile && !preview) {
+            setShowDetails(true);
+          } else {
+            handleUserClick(selectedUser.username);
+          }
+        }}
+        onMetaClick={() => {
+          if (isMobile && !preview) {
+            setShowDetails(true);
+          } else {
+            handleUserClick(selectedUser.username);
+          }
+        }}
+        title={preferences.nickname?.trim() || selectedUser.fullName?.trim() || selectedPartnerFromList?.fullName?.trim() || selectedUser.username}
+        avatar={<>
                 <StoryAvatar
                   author={selectedUser}
                   hasStories={!!selectedUser.hasStory}
@@ -241,28 +429,17 @@ export default function MainChat({
                   size="large"
                   showUsername={false}
                   initialIndex={0}
+                  onClick={() => handleUserClick(selectedUser.username)}
                 />
                 {!isSelfChat && (
                   <OnlineIndicator
                     isOnline={isUserOnline(selectedUser._id)}
-                    className={`${styles.onlineIndicator} absolute bottom-[-5] right-[-8px]`}
+                    size="sm"
+                    className={styles.headerOnlineIndicator}
                   />
                 )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <p
-                    className={`font-medium ${styles.text2} ${styles.username}`}
-                    onClick={() => handleUserClick(selectedUser.username)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    {selectedUser.username}
-                    {isSelfChat && (
-                      <span className="ml-1.5 text-xs font-normal text-blue-400">
-                        (Bạn)
-                      </span>
-                    )}
-                  </p>
+        </>}
+        badge={<>
                   {selectedUser.checkMark && (
                     <svg
                       aria-label="Đã xác minh"
@@ -279,12 +456,17 @@ export default function MainChat({
                       />
                     </svg>
                   )}
-                </div>
-                <p className={`text-xs text-gray-400 ${styles.text2}`}>
-                  {isSelfChat ? "Không gian cá nhân" : timeOffline}
-                </p>
-              </div>
-            </div>
+                  {isSelfChat && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
+        </>}
+        metadata={<>
+                  <span className={styles.headerHandle}>{selectedUser.username}</span>
+                  {!isSelfChat && timeOffline && <>
+                    <span aria-hidden="true">·</span>
+                    <span className={styles.headerActivity}>{timeOffline}</span>
+                  </>}
+        </>}
+        actions={
+          <div className={styles.callControls}>
             {!isSelfChat && (
               <Call
                 userId={userId}
@@ -293,16 +475,21 @@ export default function MainChat({
                 availableUsers={availableUsers}
               />
             )}
-          </>
-        ) : (
-          <div className="w-full text-center text-gray-500 min-h-[28px]" />
-        )}
-      </div>
+          </div>
+        }
+      />}
+
+      {actionError && (
+        <div role="alert" className="px-4 py-2 text-xs text-[#ff9aa3] bg-[#2a1518] border-b border-[#3d1e22] flex items-center justify-between">
+          <span>{actionError}</span>
+          <button type="button" className="underline ml-2" onClick={() => setActionError("")}>Đóng</button>
+        </div>
+      )}
 
       {/* Messages */}
       {selectedUser ? (
         <div
-          className={`flex-1 overflow-y-auto overflow-x-hidden p-4 bg-[#111] ${styles.messages}`}
+          className={`flex-1 overflow-y-auto overflow-x-hidden p-4 bg-[#0c1014] ${styles.messages}`}
           ref={messagesContainerRef}
           onScroll={handleScroll}
           style={{
@@ -312,18 +499,26 @@ export default function MainChat({
         >
           {loadingMore && (
             <div className="flex justify-center py-2 mb-4">
-              <div className="w-4 h-4 border-2 border-gray-600 border-t-blue-400 rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-[#363636] border-t-[#708dff] rounded-full animate-spin" />
             </div>
           )}
 
-          {showChatSkeleton ? (
+          {isConversationLoading ? (
             <MessengerChatSkeleton />
-          ) : loading && conversationMessages.length === 0 ? null : conversationMessages.length >
-            0 ? (
-            <MessageList messages={conversationMessages} userId={userId} senders={selectedUser ? [selectedUser, ...availableUsers.filter(u => u._id !== selectedUser._id)] : availableUsers} preview={preview} onReply={id => dispatch(setReplyTo(id))}/>
+          ) : conversationMessages.length > 0 ? (
+            <MessageList
+              messages={conversationMessages}
+              userId={userId}
+              senders={selectedUser ? [selectedUser, ...availableUsers.filter(u => u._id !== selectedUser._id)] : availableUsers}
+              preview={preview}
+              onReply={id => dispatch(setReplyTo(id))}
+              onRecallMessage={handleRecallMessage}
+              onDeleteMessageForMe={handleDeleteForMe}
+              onCallBack={!isSelfChat ? handleCallBack : undefined}
+            />
           ) : (
-            <div className="flex flex-col justify-center items-center h-full text-center px-4">
-              <div className="w-16 h-16 rounded-full overflow-hidden mb-3 border border-zinc-700 relative">
+            <div className={styles.identityCard}>
+              <div className={styles.identityAvatar}>
                 {selectedUser.profilePicture ? (
                   <Image
                     src={selectedUser.profilePicture}
@@ -332,28 +527,63 @@ export default function MainChat({
                     className="object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full bg-zinc-800 flex items-center justify-center text-white text-xl font-semibold">
+                  <div className="w-full h-full bg-[#25292e] flex items-center justify-center text-[#f5f5f5] text-xl font-semibold">
                     {selectedUser.username.charAt(0).toUpperCase()}
                   </div>
                 )}
               </div>
-              <p className="text-white font-semibold text-base">
-                {selectedUser.username}
+              <p className="text-[#f5f5f5] font-semibold text-base">
+                {preferences.nickname?.trim() || selectedUser.fullName?.trim() || selectedPartnerFromList?.fullName?.trim() || selectedUser.username}
               </p>
-              <p className="text-gray-400 text-sm mt-1">
-                Chưa có tin nhắn nào. Hãy bắt đầu cuộc trò chuyện!
-              </p>
+              {!isSelfChat && (
+                <>
+                  <p className="text-[#a8a8a8] text-sm mt-1">{selectedUser.username}</p>
+                  <Link className={styles.profileLink} href={`/${encodeURIComponent(selectedUser.username)}`}>Xem trang cá nhân</Link>
+                </>
+              )}
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
+      ) : !preview && !inboxReady ? (
+        <MessengerEmptyStateSkeleton />
       ) : (
-        <div className="flex-1 flex items-center justify-center bg-[#111] text-gray-500">
-          Chọn một cuộc trò chuyện hoặc bắt đầu một cuộc trò chuyện mới
+        <div className={styles.emptyState}>
+          <span className={styles.emptyIcon}><Send size={48} strokeWidth={1.4} aria-hidden="true" /></span>
+          <h2>Tin nhắn của bạn</h2>
+          <p>Gửi ảnh và tin nhắn riêng tư cho bạn bè hoặc nhóm</p>
+          <button type="button" onClick={() => onOpenNewMessage ? onOpenNewMessage() : document.querySelector<HTMLInputElement>('input[placeholder="Tìm kiếm"]')?.focus()}>Gửi tin nhắn</button>
         </div>
       )}
 
-      <MessageInput
+      {selectedUser && (preferences.isBlockedByMe || preferences.hasBlockedMe ? (
+        <div className="px-4 py-4 border-t border-[#262626] bg-[#0c1014] text-center flex flex-col items-center gap-2">
+          <p className="text-sm text-[#a8a8a8]">
+            {preferences.isBlockedByMe
+              ? `Bạn đã chặn ${selectedUser.fullName?.trim() || selectedUser.username}. Bạn không thể gửi hoặc nhận tin nhắn từ tài khoản này.`
+              : "Bạn không thể nhắn tin cho tài khoản này."}
+          </p>
+          {preferences.isBlockedByMe && (
+            <button
+              type="button"
+              className="px-4 py-1.5 rounded-lg bg-[#25292e] hover:bg-[#363c44] text-sm font-semibold text-[#f5f5f5]"
+              onClick={async () => {
+                try {
+                  const saved = await updateChatPreferences(selectedUser._id, { blocked: false });
+                  setPreferences(saved);
+                } catch (err) {
+                  setActionError(err instanceof Error ? err.message : "Không thể bỏ chặn");
+                }
+              }}
+            >
+              Bỏ chặn
+            </button>
+          )}
+        </div>
+      ) : (
+        <MessageInput
+        attachmentDraft={attachmentDraft}
+        onSubmit={onSubmit}
         message={message}
         setMessage={setMessage}
         handleSendMessage={handleSendMessage}
@@ -387,8 +617,30 @@ export default function MainChat({
           return undefined;
         })()}
       />
+      ))}
+      </div>
 
-
+      {!preview && showDetails && selectedUser && (
+        <ChatDetailsPanel
+          targetUser={selectedUser}
+          isSelfChat={isSelfChat}
+          messages={conversationMessages}
+          preferences={preferences}
+          onCreateGroup={onCreateGroup}
+          onPreferencesChange={(next) => {
+            setPreferences(next);
+            useRecentChatsStore.getState().updateChatUserMeta(selectedUser._id, {
+              nickname: next.nickname || undefined,
+              muted: next.muted,
+            });
+          }}
+          onConversationCleared={() => {
+            dispatch(clearConversationMessages(selectedUser._id));
+            useRecentChatsStore.getState().removeRecentChat(selectedUser._id);
+          }}
+          onClose={() => setShowDetails(false)}
+        />
+      )}
     </div>
   );
 }

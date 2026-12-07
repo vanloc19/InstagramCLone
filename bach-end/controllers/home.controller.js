@@ -4,8 +4,10 @@ import User from "../models/user.model.js";
 import Story from "../models/story.model.js";
 import VirtualInteraction from "../models/virtualInteraction.model.js";
 import { archiveExpiredStories } from "../helper/ScanStory.js";
+import { getVirtualHomeStories } from "../helper/virtualStories.js";
+import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
 import {
-  VIRTUAL_POSTS,
+  VIRTUAL_HOME_FEED,
   getPostBaseLikes,
   getSeedCommentSummaryForPost,
 } from "../helper/realisticEngagement.js";
@@ -58,33 +60,75 @@ export const getPostHome = async (req, res) => {
       usersViewedAllStoriesMap.set(aid, allViewed);
     }
 
-    // 3. Batch-fetch số lượng comment thật cho cả bài thật lẫn bài ảo (1 query duy nhất)
-    const realPostObjectIds = posts.map((p) => p._id);
-    const realPostIdStrings = posts.map((p) => p._id.toString());
-    const virtualPostIdStrings = VIRTUAL_POSTS.map((p) => p._id);
+    // 3. Pin bài viết nổi bật của camtu.tran (53k tim, 10k cmt) vào đúng vị trí thứ 2 (index 1) trên Trang chủ
+    const validRealPosts = posts.filter((post) => post.author);
+    const PINNED_ID = "vpost_u_vuser_55_0";
+    const pinnedCamtu = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_ID);
+    const virtualWithoutPinned = pinnedCamtu
+      ? VIRTUAL_HOME_FEED.filter((p) => p._id !== PINNED_ID)
+      : VIRTUAL_HOME_FEED;
 
-    const commentAgg = await Comment.aggregate([
-      {
-        $match: {
-          post: {
-            $in: [
-              ...realPostObjectIds,
-              ...realPostIdStrings,
-              ...virtualPostIdStrings,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            postId: { $toString: "$post" },
-            isReply: { $ne: ["$parentId", null] },
-          },
-          count: { $sum: 1 },
-        },
-      },
-    ]);
+    const totalPosts =
+      validRealPosts.length +
+      virtualWithoutPinned.length +
+      (pinnedCamtu ? 1 : 0);
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+    const hasMore = endIndex < totalPosts;
+
+    // Build combined index-accurate slice: [real[0], pinnedCamtu, ...real[1..], ...virtual]
+    const pageItems = [];
+    for (let idx = startIndex; idx < Math.min(endIndex, totalPosts); idx++) {
+      if (idx === 0 && validRealPosts.length > 0) {
+        pageItems.push({ kind: "real", post: validRealPosts[0] });
+      } else if (pinnedCamtu && idx === (validRealPosts.length > 0 ? 1 : 0)) {
+        pageItems.push({ kind: "virtual", post: pinnedCamtu });
+      } else {
+        const shiftedIdx = pinnedCamtu && idx > (validRealPosts.length > 0 ? 1 : 0) ? idx - 1 : idx;
+        if (shiftedIdx < validRealPosts.length) {
+          pageItems.push({ kind: "real", post: validRealPosts[shiftedIdx] });
+        } else {
+          const vIdx = shiftedIdx - validRealPosts.length;
+          if (virtualWithoutPinned[vIdx]) {
+            pageItems.push({ kind: "virtual", post: virtualWithoutPinned[vIdx] });
+          }
+        }
+      }
+    }
+
+    const pageRealPosts = pageItems
+      .filter((item) => item.kind === "real")
+      .map((item) => item.post);
+    const pageVirtualPosts = pageItems
+      .filter((item) => item.kind === "virtual")
+      .map((item) => item.post);
+
+    // 4. Batch-fetch số lượng comment thật CHỈ cho các bài viết trên trang hiện tại
+    const realPostObjectIds = pageRealPosts.map((p) => p._id);
+    const realPostIdStrings = pageRealPosts.map((p) => p._id.toString());
+    const virtualPostIdStrings = pageVirtualPosts.map((p) => p._id);
+
+    const matchIds = [
+      ...realPostObjectIds,
+      ...realPostIdStrings,
+      ...virtualPostIdStrings,
+    ];
+
+    const commentAgg =
+      matchIds.length > 0
+        ? await Comment.aggregate([
+            { $match: { post: { $in: matchIds } } },
+            {
+              $group: {
+                _id: {
+                  postId: { $toString: "$post" },
+                  isReply: { $ne: ["$parentId", null] },
+                },
+                count: { $sum: 1 },
+              },
+            },
+          ])
+        : [];
 
     const realCommentCounts = new Map();
     for (const row of commentAgg) {
@@ -98,19 +142,20 @@ export const getPostHome = async (req, res) => {
       realCommentCounts.set(pid, entry);
     }
 
-    // 4. Batch-fetch likes thật trên các bài viết ảo
-    const virtualLikesDocs = await VirtualInteraction.find({
-      targetType: "post",
-      targetId: { $in: virtualPostIdStrings },
-    }).lean();
+    // 5. Batch-fetch likes thật trên các bài viết ảo của trang hiện tại
+    const virtualLikesDocs =
+      virtualPostIdStrings.length > 0
+        ? await VirtualInteraction.find({
+            targetType: "post",
+            targetId: { $in: virtualPostIdStrings },
+          }).lean()
+        : [];
     const virtualLikesMap = new Map(
       virtualLikesDocs.map((d) => [d.targetId, d.likes || []])
     );
 
-    // 5. Xử lý bài viết thật (không còn buff admin 200k-500k)
-    const processedRealPosts = posts
-      .filter((post) => post.author)
-      .map((post) => {
+    // 6. Xử lý bài viết thật trên trang hiện tại
+    const processedRealPosts = pageRealPosts.map((post) => {
         const pid = post._id.toString();
         const likesArr = Array.isArray(post.likes)
           ? post.likes.map((id) => id?.toString()).filter(Boolean)
@@ -152,8 +197,8 @@ export const getPostHome = async (req, res) => {
         };
       });
 
-    // 6. Xử lý bài viết ảo (cho phép tim thật + comment thật + comment cộng đồng)
-    const processedVirtualPosts = VIRTUAL_POSTS.map((vpost) => {
+    // 7. Xử lý bài viết ảo trên trang hiện tại
+    const processedVirtualPosts = pageVirtualPosts.map((vpost) => {
       const extraLikes = virtualLikesMap.get(vpost._id) || [];
       const isLike = loggedInUserId
         ? extraLikes.some((id) => id.toString() === loggedInUserId)
@@ -190,14 +235,17 @@ export const getPostHome = async (req, res) => {
       };
     });
 
-    // 7. Sắp xếp: bài viết thật mới nhất trước -> bài viết cộng đồng mới nhất sau
-    const allPosts = [...processedRealPosts, ...processedVirtualPosts];
-
-    const totalPosts = allPosts.length;
-    const startIndex = (page - 1) * limit;
-    const endIndex = startIndex + limit;
-    const paginatedPosts = allPosts.slice(startIndex, endIndex);
-    const hasMore = endIndex < totalPosts;
+    const realById = new Map(processedRealPosts.map((p) => [p._id.toString(), p]));
+    const virtualById = new Map(
+      processedVirtualPosts.map((p) => [p._id.toString(), p])
+    );
+    const paginatedPosts = pageItems
+      .map((item) =>
+        item.kind === "real"
+          ? realById.get(item.post._id.toString())
+          : virtualById.get(item.post._id.toString())
+      )
+      .filter(Boolean);
 
     res.status(200).json({
       success: true,
@@ -216,8 +264,9 @@ export const getPostHome = async (req, res) => {
 
 export const suggestUsers = async (req, res) => {
   try {
+    await ensureVirtualMessengerSeeded().catch(() => {});
     const myId = req.user.id;
-    const limit = parseInt(req.query.limit) || 10;
+    const limit = Math.min(30, Math.max(1, parseInt(req.query.limit) || 15));
 
     const currentUser = await User.findById(myId).select("following").lean();
     const followingIds = currentUser
@@ -227,21 +276,39 @@ export const suggestUsers = async (req, res) => {
     let users = await User.find({
       _id: { $ne: myId, $nin: followingIds },
     })
-      .select("-password -email -phoneNumber -followers -following -posts")
-      .limit(limit)
+      .select("username fullName profilePicture checkMark bio")
+      .limit(limit * 2)
       .lean();
 
-    users = users.map((u) => ({
-      ...u,
-      checkMark: !!u.checkMark,
-      isBuffed: false,
-    }));
+    const NEARBY_ZONES = [
+      "Quận 1",
+      "Quận 3",
+      "Bình Thạnh",
+      "Phú Nhuận",
+      "Thủ Đức",
+      "Cầu Giấy",
+      "Hoàn Kiếm",
+      "Hải Châu",
+    ];
 
-    users.sort((a, b) => {
-      if (b.checkMark && !a.checkMark) return 1;
-      if (!b.checkMark && a.checkMark) return -1;
-      return a.username.localeCompare(b.username);
+    users = users.map((u, idx) => {
+      const seed = [...String(u.username || u._id)].reduce(
+        (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 10000,
+        7
+      );
+      const kmRaw = (0.3 + ((seed % 42) / 10)).toFixed(1);
+      const zone = NEARBY_ZONES[(seed + idx) % NEARBY_ZONES.length];
+      return {
+        ...u,
+        checkMark: !!u.checkMark,
+        isBuffed: false,
+        distanceKm: Number(kmRaw),
+        locationLabel: `Gần bạn · ${kmRaw} km (${zone})`,
+      };
     });
+
+    users.sort((a, b) => a.distanceKm - b.distanceKm);
+    users = users.slice(0, limit);
 
     res.status(200).json({
       success: true,
@@ -261,11 +328,9 @@ export const getStoryHome = async (req, res) => {
     const myId = req.user.id;
     const { userId } = req.query;
 
-    await archiveExpiredStories();
-
+    // Tất cả story giữ vĩnh viễn (không tự động hết hạn / archive sau 24h)
     let storyCondition = {
       isArchived: false,
-      expiresAt: { $gt: new Date() },
     };
 
     const isStoryViewedByMe = (story) =>
@@ -301,13 +366,17 @@ export const getStoryHome = async (req, res) => {
           (story) => story.author._id.toString() !== myId.toString()
         );
         const sortedStories = [...myStories, ...otherStories];
+        const virtualStories = await getVirtualHomeStories(myId);
         return res.status(200).json({
           success: true,
-          stories: sortedStories.map((story) => ({
-            _id: story._id,
-            author: story.author,
-            hasViewed: isStoryViewedByMe(story),
-          })),
+          stories: [
+            ...sortedStories.map((story) => ({
+              _id: story._id,
+              author: story.author,
+              hasViewed: isStoryViewedByMe(story),
+            })),
+            ...virtualStories,
+          ],
           isSpecificUser: !!userId,
         });
       } else if (userId && userId.toString() === vanlocUser._id.toString()) {
@@ -344,14 +413,18 @@ export const getStoryHome = async (req, res) => {
       (story) => story.author._id.toString() !== myId.toString()
     );
     const sortedStories = [...myStories, ...otherStories];
+    const virtualStories = !userId ? await getVirtualHomeStories(myId) : [];
 
     res.status(200).json({
       success: true,
-      stories: sortedStories.map((story) => ({
-        _id: story._id,
-        author: story.author,
-        hasViewed: isStoryViewedByMe(story),
-      })),
+      stories: [
+        ...sortedStories.map((story) => ({
+          _id: story._id,
+          author: story.author,
+          hasViewed: isStoryViewedByMe(story),
+        })),
+        ...virtualStories,
+      ],
       isSpecificUser: !!userId,
     });
   } catch (error) {

@@ -8,6 +8,10 @@ import {
   getCommentsForItem,
   likePost,
   toggleCommentLike,
+  getPublicPostSeo,
+  getPublicSitemapPosts,
+  getReels,
+  getExplore,
 } from "../controllers/post.controller.js";
 import {
   verifyToken,
@@ -17,7 +21,15 @@ import upload from "../helper/cloudinary.js";
 
 const router = express.Router();
 
-router.post("/create", verifyToken, upload.single("file"), createPost);
+router.post(
+  "/create",
+  verifyToken,
+  upload.fields([
+    { name: "files", maxCount: 10 },
+    { name: "file", maxCount: 1 },
+  ]),
+  createPost
+);
 router.get("/getPostUser/:userId", verifyToken, getPostUser);
 router.get("/getPostUser", verifyToken, (req, res, next) => {
   req.params.userId = String(req.query.username || "");
@@ -25,12 +37,20 @@ router.get("/getPostUser", verifyToken, (req, res, next) => {
 });
 router.delete("/delete/:postId", verifyToken, deletePostById);
 
+// --- Reels & Explore feeds (must be registered before /:postId) ---
+router.get("/reels", optionalVerifyToken, getReels);
+router.get("/explore", optionalVerifyToken, getExplore);
+
+// --- Public read-only SEO routes (must be registered before /:postId) ---
+router.get("/public/sitemap", getPublicSitemapPosts);
+router.get("/public/seo/:postId", getPublicPostSeo);
+
 // --- Routes for Comments (phải đặt trước /:postId) ---
 router.post("/comments/like/:commentId", verifyToken, toggleCommentLike);
 router.post("/comments/:postId", verifyToken, addComment);
 router.get("/comments/:itemType/:itemId", optionalVerifyToken, getCommentsForItem);
 
-router.get("/:postId", verifyToken, getPostById);
+router.get("/:postId", optionalVerifyToken, getPostById);
 router.post("/like/:postId", verifyToken, likePost);
 
 export default router;

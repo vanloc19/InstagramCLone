@@ -1,6 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useMobileTabSwipe } from "@/app/hooks/useMobileTabSwipe";
+import styles from "./MainContent.module.scss";
 
 export default function MainContent({
   children,
@@ -8,14 +11,31 @@ export default function MainContent({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const mainRef = useRef<HTMLElement>(null);
+  useMobileTabSwipe(mainRef);
+
   const dataPage = pathname?.startsWith("/setting")
     ? "setting"
     : pathname?.startsWith("/messages")
     ? "messages"
+    : pathname?.startsWith("/post/")
+    ? "post"
+    : pathname?.startsWith("/reels")
+    ? "reels"
+    : pathname?.startsWith("/explore")
+    ? "explore"
+    : pathname && pathname !== "/"
+    ? "profile"
     : undefined;
 
   return (
-    <main style={{ flex: 1 }} data-page={dataPage}>
+    <main
+      ref={mainRef}
+      className={
+        dataPage ? `${styles.main} ${styles.collapsed}` : styles.main
+      }
+      data-page={dataPage}
+    >
       {children}
     </main>
   );

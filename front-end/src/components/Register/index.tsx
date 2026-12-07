@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { register } from "@/server/auth";
-import type { User } from "@/types/auth.type";
 import Register from "@/app/ui/Register";
 
 export default function RegisterComponent() {
@@ -39,21 +38,18 @@ export default function RegisterComponent() {
     }
 
     try {
-      const user: User = await register({
+      await register({
         username,
         fullName,
         email,
         password,
       });
-      console.log("✅ Đăng ký thành công:", user);
       router.push("/");
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
-        console.error("❌ Lỗi đăng ký:", err.message);
       } else {
         setError("Đã xảy ra lỗi khi đăng ký. Vui lòng thử lại.");
-        console.error("❌ Lỗi không xác định:", err);
       }
     }
   };

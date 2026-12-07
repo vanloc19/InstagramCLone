@@ -2,7 +2,7 @@
 
 import { Post } from "@/types/home.type";
 import Image from "next/image";
-import { useState, useRef, useEffect, memo } from "react";
+import { useState, useRef, useEffect, useMemo, memo } from "react";
 import styles from "./Home.module.scss";
 import InteractionButton from "../InteractionButton";
 import CommentInput from "../CommentInput";
@@ -13,9 +13,14 @@ import { useCount } from "@/app/hooks/useCount";
 import { BiDotsHorizontalRounded } from "react-icons/bi";
 import { useStory } from "@/contexts/StoryContext";
 import StoryAvatar from "@/components/Story/StoryAvatar";
+import MediaCarousel, { getPostMediaItems } from "@/components/MediaCarousel";
+import AmbientGlow from "@/components/AmbientGlow";
+import type { PostMediaItem } from "@/types/home.type";
 import { socketService } from "@/server/socket";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
-import VideoPlayer, { isVideoModalLocked } from "@/components/VideoPlayer";
+import VideoPlayer from "@/components/VideoPlayer";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { fetchStoryHome } from "@/store/story";
 
 type AuthorType = Post["author"];
 
@@ -98,6 +103,8 @@ SkeletonPost.displayName = "SkeletonPost";
 const PostItem = memo(
   ({
     post,
+    hasStories,
+    hasViewedStories,
     onOpenComments,
     onOpenPostSettings,
     onAvatarClick,
@@ -110,6 +117,8 @@ const PostItem = memo(
     handleLikeRealtime,
   }: {
     post: Post;
+    hasStories: boolean;
+    hasViewedStories: boolean;
     onOpenComments: (post: Post, e: React.MouseEvent) => void;
     onOpenPostSettings: (post: Post, e: React.MouseEvent) => void;
     onAvatarClick: (author: AuthorType) => void;
@@ -124,6 +133,40 @@ const PostItem = memo(
     handleLikeRealtime: (postId: string, isLike: boolean) => void;
   }) => {
     const isVisible = visiblePosts.includes(post._id);
+    const mediaItems = getPostMediaItems(post);
+    const [activeMedia, setActiveMedia] = useState<PostMediaItem | null>(
+      mediaItems[0] || null
+    );
+    const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
+      null
+    );
+    const [videoAspect, setVideoAspect] = useState<number | null>(null);
+
+    // Ensure natural aspect ratio is always captured even if metadata loaded before event binding
+    useEffect(() => {
+      if (!activeVideoEl) return;
+      const syncAspect = () => {
+        if (activeVideoEl.videoWidth > 0 && activeVideoEl.videoHeight > 0) {
+          setVideoAspect(activeVideoEl.videoWidth / activeVideoEl.videoHeight);
+        }
+      };
+      syncAspect();
+      activeVideoEl.addEventListener("loadedmetadata", syncAspect);
+      activeVideoEl.addEventListener("resize", syncAspect);
+      return () => {
+        activeVideoEl.removeEventListener("loadedmetadata", syncAspect);
+        activeVideoEl.removeEventListener("resize", syncAspect);
+      };
+    }, [activeVideoEl]);
+
+    const glowSrc = activeMedia?.url || post.fileUrl;
+    const glowType: "image" | "video" =
+      activeMedia?.type || (post.type === "video" ? "video" : "image");
+
+    // Natural height for Feed videos (NEVER changes card width!):
+    // Lets vertical (9:16, 4:5) and landscape (16:9) videos expand naturally to their full frame without cropping
+    const naturalVideoAspect =
+      videoAspect !== null ? Math.max(0.45, Math.min(2.4, videoAspect)) : null;
 
     return (
       <div
@@ -131,39 +174,40 @@ const PostItem = memo(
           postRefs.current[post._id] = el;
         }}
         data-post-id={post._id}
-        className={`${styles.postItemResponsiveBg} border border-[#262626] rounded-md`}
+        className={`${styles.postItemResponsiveBg} relative border-0 sm:border sm:border-[#262626] sm:rounded-md`}
       >
-        <div className="flex items-center gap-3 p-3 justify-between">
+        <div className="relative z-[1] flex items-center gap-2.5 sm:gap-3 px-3 py-2.5 sm:p-3 justify-between">
           {/* Avatar */}
           <div
             onClick={() =>
-              post.hasStories
+              hasStories
                 ? onAvatarClick(post.author)
                 : onUserClick(post.author.username)
             }
             className="cursor-pointer"
           >
-            {post.hasStories ? (
+            {hasStories ? (
               <StoryAvatar
                 author={post.author}
                 hasStories={true}
-                hasViewed={Boolean(post.hasViewedStories)}
+                hasViewed={hasViewedStories}
                 size="small"
+                onClick={() => onAvatarClick(post.author)}
               />
             ) : (
               <Image
                 src={post.author.profilePicture}
                 alt={post.author.username}
-                width={40}
-                height={40}
-                className="rounded-full object-cover w-10 h-10"
+                width={36}
+                height={36}
+                className="rounded-full object-cover w-9 h-9 sm:w-10 sm:h-10"
               />
             )}
           </div>
 
           {/* Username & time */}
-          <div className="flex flex-1 flex-col text-[#fafafa]">
-            <div className="flex items-center gap-2 font-semibold text-white">
+          <div className="flex flex-1 flex-col text-[#f5f5f5] min-w-0">
+            <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[#f5f5f5]">
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
                 onClick={(e) => {
@@ -192,7 +236,7 @@ const PostItem = memo(
               </span>
             </div>
 
-            <span className="text-sm text-[#8e8e8e] flex items-center">
+            <span className="text-[12px] leading-[15px] text-[#a8a8a8] flex items-center">
               {fromNow(post.createdAt)}
             </span>
           </div>
@@ -200,7 +244,7 @@ const PostItem = memo(
           <button
             type="button"
             onClick={(e) => onOpenPostSettings(post, e)}
-            className="p-1 hover:bg-[#262626] rounded-full transition-colors"
+            className="p-1 hover:bg-white/10 rounded-full transition-colors"
             aria-label="Tùy chọn bài viết"
           >
             <BiDotsHorizontalRounded size={24} />
@@ -208,32 +252,106 @@ const PostItem = memo(
         </div>
 
         <div
-          className={`${styles.mediaContainerResponsiveBg} relative w-full aspect-square`}
+          className={`${styles.mediaContainerResponsiveBg} relative w-full select-none`}
+          onContextMenu={(event) => event.preventDefault()}
+          onDragStart={(event) => event.preventDefault()}
         >
-          {post.type === "image" ? (
-            <Image
-              src={post.fileUrl}
-              alt={post.caption || post.author.username}
-              fill
-              className="object-cover"
-              style={{ borderRadius: "8px" }}
+          {/* YouTube Ambient Mode real-color glow — VIDEO only */}
+          {glowType === "video" && (
+            <AmbientGlow
+              src={glowSrc}
+              type="video"
+              videoElement={activeVideoEl}
+              variant="feed"
+              active={isVisible}
             />
-          ) : post.type === "video" ? (
-            <VideoPlayer
-              ref={(el) => {
-                videoRefs.current[post._id] = el;
-              }}
-              src={post.fileUrl}
-              autoPlay={isVisible}
-              loop
-              playsInline
-              objectFit="cover"
-            />
-          ) : null}
+          )}
+
+          {mediaItems.length > 1 ? (
+            <div className="relative z-[1] w-full">
+              <div className="relative w-full">
+                <div className="w-full [&>div>div:first-child]:aspect-square">
+                  <MediaCarousel
+                    items={mediaItems}
+                    alt={post.caption || post.author.username}
+                    objectFit="cover"
+                    rounded
+                    dotsPlacement="below"
+                    autoPlayVideo={isVisible}
+                    videoRef={(el) => {
+                      videoRefs.current[post._id] = el;
+                    }}
+                    onActiveIndexChange={(_idx, item) =>
+                      setActiveMedia((prev) =>
+                        prev?.url === item.url && prev?.type === item.type
+                          ? prev
+                          : item
+                      )
+                    }
+                    onActiveVideoElement={setActiveVideoEl}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="relative z-[1] w-full flex items-center justify-center bg-transparent">
+              <div
+                className={`relative rounded-[6px] overflow-hidden ${
+                  post.type === "video"
+                    ? `${styles.homeVideoFrame} ${
+                        naturalVideoAspect
+                          ? "bg-transparent"
+                          : "w-full aspect-square bg-transparent"
+                      }`
+                    : "w-full aspect-square bg-black sm:rounded-[6px] rounded-none"
+                }`}
+                style={
+                  post.type === "video" && naturalVideoAspect
+                    ? {
+                        width: `min(100%, calc(min(76dvh, 720px) * ${naturalVideoAspect}))`,
+                        aspectRatio: String(naturalVideoAspect),
+                      }
+                    : undefined
+                }
+              >
+                {post.type === "image" ? (
+                  <Image
+                    src={post.fileUrl}
+                    alt={post.caption || post.author.username}
+                    fill
+                    unoptimized={
+                      post.fileUrl.startsWith("data:") ||
+                      post.fileUrl.startsWith("blob:")
+                    }
+                    className="object-cover"
+                    style={{ borderRadius: "6px" }}
+                  />
+                ) : post.type === "video" ? (
+                  <VideoPlayer
+                    ref={(el) => {
+                      videoRefs.current[post._id] = el;
+                    }}
+                    src={post.fileUrl}
+                    autoPlay={isVisible}
+                    loop
+                    playsInline
+                    objectFit="cover"
+                    onVideoElement={setActiveVideoEl}
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoAspect(v.videoWidth / v.videoHeight);
+                      }
+                    }}
+                  />
+                ) : null}
+              </div>
+            </div>
+          )}
         </div>
 
         <div
-          className={`flex items-center justify-between px-3 py-3 ${styles.InteractionButtonContainer}`}
+          className={`relative z-[1] flex items-center justify-between px-3 py-3 ${styles.InteractionButtonContainer}`}
         >
           <InteractionButton
             post={post}
@@ -252,26 +370,43 @@ const PostItem = memo(
         </div>
 
         <div
-          className={`px-3 pb-2 font-semibold text-[#fafafa] ${styles.commentInput}`}
+          className={`relative z-[1] px-3 pb-2 font-semibold text-[#f5f5f5] ${styles.commentInput}`}
         >
           {format(post.totalLikes)} lượt thích
         </div>
 
-        <div className="px-3 pb-2 text-[#dbdbdb]">
+        <div className="relative z-[1] px-3 pb-2 text-[#f5f5f5]">
           <span
             onClick={(e) => {
               e.stopPropagation();
               onUserClick(post.author.username);
             }}
-            className="font-semibold mr-2 text-[#fafafa] cursor-pointer hover:underline"
+            className="font-semibold mr-2 text-[#f5f5f5] cursor-pointer hover:underline inline-flex items-center gap-1 align-middle"
           >
             {post.author.username}
+            {post.author.checkMark && (
+              <svg
+                aria-label="Đã xác minh"
+                fill="rgb(0, 149, 246)"
+                height="12"
+                role="img"
+                viewBox="0 0 40 40"
+                width="12"
+                className="flex-shrink-0"
+              >
+                <title>Đã xác minh</title>
+                <path
+                  d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                  fillRule="evenodd"
+                />
+              </svg>
+            )}
           </span>
           <ShortenCaption text={post.caption} maxLines={2} className="w-full" />
         </div>
         <button
           type="button"
-          className={`px-3 pt-1 pb-2 text-sm text-[#8e8e8e] cursor-pointer hover:underline ${styles.commentInput}`}
+          className={`px-3 pt-1 pb-2 text-sm text-[#a8a8a8] cursor-pointer hover:underline ${styles.commentInput}`}
           onClick={(e) => onOpenComments(post, e)}
         >
           {post.totalComments > 0
@@ -314,6 +449,25 @@ export default function HomeUi({
   const handleUserClick = useHandleUserClick();
   const { openStory } = useStory();
   const isAnyModalOpen = useRef(false);
+  const dispatch = useAppDispatch();
+  const storyGroups = useAppSelector((state) => state.story.stories);
+
+  useEffect(() => {
+    if (storyGroups.length === 0) {
+      dispatch(fetchStoryHome());
+    }
+  }, [dispatch, storyGroups.length]);
+
+  const storyLookup = useMemo(() => {
+    const map = new Map<string, { allViewed: boolean }>();
+    for (const group of storyGroups) {
+      if (!group.stories || group.stories.length === 0) continue;
+      const entry = { allViewed: Boolean(group.allViewed) };
+      if (group.author?._id) map.set(`id:${group.author._id}`, entry);
+      if (group.author?.username) map.set(`u:${group.author.username}`, entry);
+    }
+    return map;
+  }, [storyGroups]);
 
   const handleAvatarClick = async (author: AuthorType) => {
     await openStory(author, 0);
@@ -341,30 +495,8 @@ export default function HomeUi({
           });
           return changed ? newVisible : prev;
         });
-
-        entries.forEach((entry) => {
-          const postId = entry.target.getAttribute("data-post-id");
-          if (!postId) return;
-          const videoElement = videoRefs.current[postId];
-          if (!videoElement) return;
-
-          if (entry.isIntersecting) {
-            if (
-              !isVideoModalLocked() &&
-              videoElement.paused &&
-              !videoElement.dataset.userPaused
-            ) {
-              videoElement.play().catch(() => {
-                videoElement.muted = true;
-                videoElement.play().catch(() => {});
-              });
-            }
-          } else if (!videoElement.paused) {
-            videoElement.pause();
-          }
-        });
       },
-      { threshold: 0.5 }
+      { threshold: 0.35 }
     );
 
     Object.keys(postRefs.current).forEach((postId) => {
@@ -461,7 +593,7 @@ export default function HomeUi({
     return (
       <div
         className={`${styles.homeContainerResponsiveBg} max-w-xl mx-auto space-y-8 font-sans`}
-        style={{ color: "#fff" }}
+        style={{ color: "var(--ig-primary-text)" }}
       >
         {[...Array(3)].map((_, index) => (
           <SkeletonPost key={`skeleton-${index}`} />
@@ -475,25 +607,37 @@ export default function HomeUi({
       className={`${styles.homeContainerResponsiveBg} max-w-xl mx-auto font-sans`}
       style={{ color: "#fff" }}
     >
-      {posts.map((post) => (
-        <div key={post._id} className="mb-0 sm:mb-8">
-          <PostItem
-            post={post}
-            onOpenComments={handleOpenComments}
-            onOpenPostSettings={
-              onOpenPostSettings ? (p, e) => onOpenPostSettings(p, e) : () => {}
-            }
-            onAvatarClick={handleAvatarClick}
-            onUserClick={handleUserClick}
-            visiblePosts={visiblePosts}
-            videoRefs={videoRefs}
-            postRefs={postRefs}
-            fromNow={fromNow}
-            format={format}
-            handleLikeRealtime={onLikeRealtime}
-          />
-        </div>
-      ))}
+      {posts.map((post) => {
+        const matchedStory =
+          (post.author?._id ? storyLookup.get(`id:${post.author._id}`) : undefined) ||
+          (post.author?.username ? storyLookup.get(`u:${post.author.username}`) : undefined);
+        const authorHasStories = Boolean(post.hasStories || matchedStory);
+        const authorHasViewed = matchedStory
+          ? matchedStory.allViewed
+          : Boolean(post.hasViewedStories);
+
+        return (
+          <div key={post._id} className="mb-0 md:mb-8">
+            <PostItem
+              post={post}
+              hasStories={authorHasStories}
+              hasViewedStories={authorHasViewed}
+              onOpenComments={handleOpenComments}
+              onOpenPostSettings={
+                onOpenPostSettings ? (p, e) => onOpenPostSettings(p, e) : () => {}
+              }
+              onAvatarClick={handleAvatarClick}
+              onUserClick={handleUserClick}
+              visiblePosts={visiblePosts}
+              videoRefs={videoRefs}
+              postRefs={postRefs}
+              fromNow={fromNow}
+              format={format}
+              handleLikeRealtime={onLikeRealtime}
+            />
+          </div>
+        );
+      })}
 
       {!isMobileView && showComments && selectedPost && (
         <>

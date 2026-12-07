@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, PhoneOff, UserPlus, Video, VideoOff } from 'lucide-react';
+import { PhoneIcon, VideoIcon } from '@/components/ReferenceIcons';
+import { MicrophoneIcon } from '@/components/Messenger/ComposerIcons';
+import { notifyCallComplete } from './lifecycle';
 import { useUser } from '@/app/hooks/useUser';
 import { socketService } from '@/server/socket';
+import { createPeerConnection } from '@/server/messenger';
+import { hasGrantedMediaPermission } from '@/utils/tabAlert';
 import { addGroupMembers, getActiveGroupCall, getGroup, inviteGroupCall, type CallParticipant, type GroupCall as Call } from '@/server/groups';
 import { Mesh, type Signal } from './call';
 import InvitePeople from './InvitePeople';
@@ -24,7 +28,7 @@ function Tile({ participant, stream, local }: { participant: CallParticipant; st
     {(participant.videoOff || !stream) && <div className={styles.avatar}>
       {participant.user.profilePicture ? <img src={participant.user.profilePicture} alt="" /> : participant.user.username.slice(0, 1).toUpperCase()}
     </div>}
-    <span>{participant.user.username}{local ? ' (Bạn)' : ''} {participant.micMuted && <MicOff size={16} aria-label="Đã tắt mic" />}</span>
+    <span>{participant.user.username}{local ? ' (Bạn)' : ''} {participant.micMuted && <span aria-label="Đã tắt mic">· Mic tắt</span>}</span>
     {blocked && <button onClick={() => { void ref.current?.play().then(() => setBlocked(false)); }}>Phát âm thanh</button>}
   </div>;
 }
@@ -35,7 +39,7 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
   const [call, setCall] = useState<Call | null>(null);
   const [streams, setStreams] = useState<Record<string, MediaStream>>({});
   const [error, setError] = useState('');
-  const [status, setStatus] = useState('Đang xin quyền thiết bị…');
+  const [status, setStatus] = useState('Đang kết nối cuộc gọi…');
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(true);
   const [invite, setInvite] = useState(false);
@@ -45,6 +49,8 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
   const mesh = useRef<Mesh | null>(null);
   const stop = useRef<() => void>(() => {});
   const toggling = useRef(false);
+  const onEndRef = useRef(onEnd);
+  onEndRef.current = onEnd;
 
   useEffect(() => {
     if (!self) return;
@@ -55,12 +61,14 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
     const earlySignals: (Signal & { callId: string; from: string })[] = [];
     const socket = socketService.getSocket();
     const release = () => {
+      cancelled = true;
       if (attempted && socket.connected) socket.emit('group:call-leave', { callId });
       attempted = false; joined = false;
       mesh.current?.close(); mesh.current = null;
       stream.current?.getTracks().forEach(track => track.stop()); stream.current = null;
     };
-    stop.current = release;
+    const finish = () => { release(); notifyCallComplete(callId); onEndRef.current(); };
+    stop.current = finish;
     const report = (e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : 'Không thể kết nối cuộc gọi.'); };
     const update = (value: Call) => {
       if (value.callId !== callId || value.groupId !== groupId || cancelled) return;
@@ -72,15 +80,16 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
       if (!joined) { if (earlySignals.length < 256) earlySignals.push(value); return; }
       work = work.then(async () => { if (!cancelled) await mesh.current?.signal(value.from, value); }).catch(report);
     };
-    const ended = (value: { callId: string }) => { if (value.callId === callId) { cancelled = true; release(); setStatus('Cuộc gọi đã kết thúc.'); setDisconnected(true); } };
+    const ended = (value: { callId: string }) => { if (value.callId === callId) finish(); };
     const lost = () => { cancelled = true; release(); setDisconnected(true); setStatus('Mất kết nối. Nhấn Kết nối lại để tham gia lại.'); };
-    const unload = () => release();
+    const unload = () => { release(); notifyCallComplete(callId); };
     const updated = ({ call: value }: { call: Call }) => update(value);
     socket.on('group:call-updated', updated);
     socket.on('group:call-signal', signal);
     socket.on('group:call-ended', ended);
     socket.on('disconnect', lost);
     window.addEventListener('beforeunload', unload);
+    window.addEventListener('pagehide', unload);
     setError(''); setDisconnected(false); setStreams({});
     void (async () => {
       try {
@@ -88,15 +97,31 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
         if (!active || active.callId !== callId) throw new Error('Cuộc gọi không còn hoạt động.');
         if (cancelled) return;
         setCall(active);
-        const local = await navigator.mediaDevices.getUserMedia({ audio: true, video: active.type === 'video' });
-        if (cancelled) { local.getTracks().forEach(track => track.stop()); return; }
-        stream.current = local; setVideoOff(active.type !== 'video'); setMuted(false);
-        setStreams({ [self]: local });
-        const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/ice-token`);
-        if (!response.ok) throw new Error('Không thể lấy cấu hình kết nối.');
-        const config = await response.json();
+        const [micGranted, camGranted] = await Promise.all([
+          hasGrantedMediaPermission('microphone'),
+          active.type === 'video' ? hasGrantedMediaPermission('camera') : Promise.resolve(false),
+        ]);
         if (cancelled) return;
-        mesh.current = new Mesh(self, local, () => new RTCPeerConnection({ iceServers: config.iceServers }), (to, payload) => {
+        let local = new MediaStream();
+        if (micGranted || camGranted) {
+          try {
+            local = await navigator.mediaDevices.getUserMedia({ audio: micGranted, video: camGranted });
+          } catch {
+            local = new MediaStream();
+          }
+        }
+        if (cancelled) { local.getTracks().forEach(track => track.stop()); return; }
+        const hasAudio = local.getAudioTracks().length > 0;
+        const hasVideo = local.getVideoTracks().length > 0;
+        stream.current = local; setVideoOff(!hasVideo); setMuted(!hasAudio);
+        setStreams({ [self]: local });
+        const config = await createPeerConnection();
+        const iceServers = 'iceData' in config && Array.isArray(config.iceData?.iceServers)
+          ? config.iceData.iceServers
+          : [{ urls: 'stun:stun.l.google.com:19302' }];
+        if ('peer' in config) config.peer.close();
+        if (cancelled) return;
+        mesh.current = new Mesh(self, local, () => new RTCPeerConnection({ iceServers }), (to, payload) => {
           socket.emit('group:call-signal', { callId, to, ...payload });
         }, (id, remote) => { if (!cancelled) setStreams(old => { const next = { ...old }; if (remote) next[id] = remote; else delete next[id]; return next; }); }, report);
         if (!socket.connected) throw new Error('Mất kết nối máy chủ. Hãy kết nối lại.');
@@ -112,8 +137,10 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
         earlySignals.splice(0).forEach(signal);
         setStatus('Đã tham gia cuộc gọi');
       } catch (e) {
-        report(e); release(); setDisconnected(true);
-        if (!cancelled && socket.connected) socket.emit('group:call-decline', { callId });
+        if (cancelled) return;
+        report(e);
+        if (socket.connected) socket.emit('group:call-decline', { callId });
+        release(); setDisconnected(true);
       }
     })();
     return () => {
@@ -121,6 +148,7 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
       socket.off('group:call-updated', updated); socket.off('group:call-signal', signal);
       socket.off('group:call-ended', ended); socket.off('disconnect', lost);
       window.removeEventListener('beforeunload', unload);
+      window.removeEventListener('pagehide', unload);
     };
   }, [callId, groupId, self, reconnect]);
 
@@ -134,7 +162,7 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
         const camera = await navigator.mediaDevices.getUserMedia({ video: true });
         if (stream.current !== local) { camera.getTracks().forEach(t => t.stop()); return; }
         const track = camera.getVideoTracks()[0];
-        try { await mesh.current?.video(track); local.addTrack(track); } catch (e) { camera.getTracks().forEach(t => t.stop()); throw e; }
+        try { await mesh.current?.video(track); if (stream.current !== local) { camera.getTracks().forEach(t => t.stop()); return; } local.addTrack(track); } catch (e) { camera.getTracks().forEach(t => t.stop()); throw e; }
         setVideoOff(false); publish(muted, false);
         setStreams(old => ({ ...old, [self!]: new MediaStream(local.getTracks()) }));
       } else {
@@ -151,11 +179,25 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
     <div className={styles.grid}>{participants.map(p => <Tile key={p.user._id} participant={p.user._id === self ? { ...p, micMuted: muted, videoOff } : p} stream={streams[p.user._id]} local={p.user._id === self} />)}</div>
     <div className={styles.controls}>
       {disconnected ? <button onClick={() => setReconnect(n => n + 1)}>Kết nối lại</button> : <>
-        <button aria-label={muted ? 'Bật mic' : 'Tắt mic'} aria-pressed={muted} onClick={() => { if (!stream.current) return; stream.current.getAudioTracks().forEach(t => { t.enabled = muted; }); setMuted(!muted); publish(!muted, videoOff); }}>{muted ? <MicOff /> : <Mic />}</button>
-        <button aria-label={videoOff ? 'Bật camera' : 'Tắt camera'} aria-pressed={!videoOff} onClick={toggleVideo}>{videoOff ? <VideoOff /> : <Video />}</button>
-        <button aria-label="Thêm người" disabled={participants.length >= 6} onClick={() => setInvite(true)}><UserPlus /></button>
+        <button aria-label={muted ? 'Bật mic' : 'Tắt mic'} aria-pressed={muted} onClick={async () => {
+          if (!stream.current) return;
+          if (muted && !stream.current.getAudioTracks().length) {
+            try {
+              const audio = await navigator.mediaDevices.getUserMedia({ audio: true });
+              const track = audio.getAudioTracks()[0];
+              if (track) stream.current.addTrack(track);
+              setMuted(false); publish(false, videoOff);
+            } catch {
+              setError('Không thể bật micro.');
+            }
+            return;
+          }
+          stream.current.getAudioTracks().forEach(t => { t.enabled = muted; }); setMuted(!muted); publish(!muted, videoOff);
+        }}><span style={{ display: 'block', width: 24, height: 24, opacity: muted ? 0.55 : 1 }}><MicrophoneIcon /></span></button>
+        <button aria-label={videoOff ? 'Bật camera' : 'Tắt camera'} aria-pressed={!videoOff} onClick={toggleVideo}><VideoIcon style={{ opacity: videoOff ? 0.55 : 1 }} /></button>
+        <button aria-label="Thêm người" disabled={participants.length >= 6} onClick={() => setInvite(true)}>Thêm người</button>
       </>}
-      <button className={styles.hangup} aria-label="Rời cuộc gọi" onClick={() => { stop.current(); onEnd(); }}><PhoneOff /></button>
+      <button className={styles.hangup} aria-label="Rời cuộc gọi" onClick={() => stop.current()}><PhoneIcon style={{ transform: 'rotate(135deg)' }} /></button>
     </div>
     {invite && <InvitePeople excluded={participants.map(p => p.user._id)} max={6 - participants.length} onClose={() => setInvite(false)} onInvite={async ids => {
       const { group } = await getGroup(groupId);

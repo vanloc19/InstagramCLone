@@ -33,7 +33,7 @@ test('message rejects empty/oversized text, foreign reply and invalid media with
  for(const body of [{text:''},{text:'x'.repeat(10001)},{text:'ok',replyTo:id(99)}]) assert.equal((await invoke(sendGroupMessage,req(body))).code,400);
  const fs=await import('node:fs/promises');
  const path=new URL('../temp/group-test-upload',import.meta.url); await fs.mkdir(new URL('../temp/',import.meta.url),{recursive:true});await fs.writeFile(path,'synthetic');
- const request=req({text:'ok'});request.file={path,mimetype:'audio/mpeg',size:4};
+ const request=req({text:'ok'});request.file={path,mimetype:'audio/mpeg',size:10*1024*1024+1};
  assert.equal((await invoke(sendGroupMessage,request)).code,400);await assert.rejects(fs.stat(path),{code:'ENOENT'});
 });
 
@@ -64,12 +64,30 @@ test('member-only rename validates name and publishes updated group', async () =
  const events=[];setGroupIO({to:()=>({emit:(event,payload)=>events.push({event,payload})})});
  try {
   assert.equal((await invoke(groupController.renameGroup,{...req({name:'Other'}),user:{_id:id(3)}})).code,403);
+  assert.equal((await invoke(groupController.renameGroup,{...req({name:'Other'}),user:{_id:id(2)}})).code,403);
   for(const name of [undefined,'   ','x'.repeat(101),7]) assert.equal((await invoke(groupController.renameGroup,req({name}))).code,400);
   assert.equal(writes,0);
   const result=await invoke(groupController.renameGroup,req({name:'  Renamed  '}));
   assert.equal(result.code,200);assert.equal(result.body.group.name,'Renamed');
   assert.equal(filter._id,id(10));assert.equal(filter.members,id(1));assert.deepEqual(update,{$set:{name:'Renamed'}});
   assert.equal(events.length,2);assert.ok(events.every(({event,payload})=>event==='group:updated'&&payload.group.name==='Renamed'));
+ } finally {setGroupIO(null);}
+});
+
+test('only group creator can remove members and leaving updates group cleanly', async () => {
+ Group.findById=()=>query(group);
+ Message.findOne=()=>query(null);Message.countDocuments=async()=>0;
+ const events=[];setGroupIO({to:()=>({emit:(event,payload)=>events.push({event,payload})})});
+ try {
+  assert.equal((await invoke(groupController.removeGroupMember,{...req({},{groupId:id(10),memberId:id(1)}),user:{_id:id(2)}})).code,403);
+  assert.equal((await invoke(groupController.removeGroupMember,{...req({},{groupId:id(10),memberId:id(1)}),user:me})).code,400);
+  Group.findOneAndUpdate=()=>query({...group,members:[me]});
+  const removed=await invoke(groupController.removeGroupMember,{...req({},{groupId:id(10),memberId:id(2)}),user:me});
+  assert.equal(removed.code,200);
+  assert.ok(events.some(e=>e.event==='group:removed'));
+  const left=await invoke(groupController.leaveGroup,{...req({},{groupId:id(10)}),user:{_id:id(2)}});
+  assert.equal(left.code,200);
+  assert.ok(events.some(e=>e.event==='group:left'));
  } finally {setGroupIO(null);}
 });
 

@@ -29,6 +29,27 @@ const StorySchema = new mongoose.Schema({
     type: Number, // Thời lượng audio tính bằng giây
     default: null
   },
+  audioStart: {
+    type: Number, // Điểm bắt đầu đoạn nhạc (giây)
+    default: 0
+  },
+  videoDuration: {
+    type: Number, // Thời lượng video thực tế (giây)
+    default: null
+  },
+  musicInfo: {
+    nameMusic: { type: String, default: null },
+    author: { type: String, default: null },
+    image: { type: String, default: null }
+  },
+  showMusicCard: {
+    type: Boolean,
+    default: true
+  },
+  captionPos: {
+    x: { type: Number, default: 0.5 },
+    y: { type: Number, default: 0.8 }
+  },
   // Cờ để biết có tắt âm thanh gốc của video không
   muteOriginalAudio: {
     type: Boolean,
@@ -51,13 +72,12 @@ const StorySchema = new mongoose.Schema({
   },
   expiresAt: {
     type: Date,
-    default: () => new Date(Date.now() + 24 * 60 * 60 * 1000) // 24 hours from now
+    default: () => new Date(Date.now() + 24 * 60 * 60 * 1000) // Hết hạn sau 24 giờ cho tin đăng mới
   }
 }, {
   timestamps: true
 });
 
-// XÓA HOẶC COMMENT DÒNG NÀY ĐỂ KHÔNG TỰ ĐỘNG XÓA STORY HẾT HẠN
-// StorySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+StorySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export default mongoose.model('Story', StorySchema);

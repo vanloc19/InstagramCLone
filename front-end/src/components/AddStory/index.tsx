@@ -1,71 +1,204 @@
-import React from "react";
-import { Plus } from "lucide-react";
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import Image from "next/image";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import styles from "./AddStory.module.scss";
 import IsProfile from "../isProfile";
-import RenderStories from "./RenderStories";
 import { useUser } from "@/app/hooks/useUser";
-
-interface Story {
-  id: string | number;
-  username: string;
-  profilePicture?: string;
-}
+import {
+  deleteHighlight,
+  getUserHighlights,
+  type Highlight,
+} from "@/server/highlights";
+import HighlightViewerModal from "./HighlightViewerModal";
+import HighlightEditorModal from "./HighlightEditorModal";
 
 interface AddStoryProps {
-  stories?: Story[];
-  onAddStory?: () => void;
   profileId: string;
+  username?: string;
 }
 
-export default function AddStory({
-  stories = [],
-  onAddStory,
-  profileId,
-}: AddStoryProps) {
+export default function AddStory({ profileId, username }: AddStoryProps) {
   const { user } = useUser();
+  const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [showEditor, setShowEditor] = useState(false);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  const stripRef = useRef<HTMLElement | null>(null);
+
+  const updateScrollArrows = useCallback(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    setCanScrollPrev(el.scrollLeft > 4);
+    setCanScrollNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateScrollArrows();
+    window.addEventListener("resize", updateScrollArrows);
+    return () => window.removeEventListener("resize", updateScrollArrows);
+  }, [highlights.length, updateScrollArrows]);
+
   const storedId =
     typeof window !== "undefined" ? localStorage.getItem("id") : null;
   const storedUsername =
     typeof window !== "undefined" ? localStorage.getItem("username") : null;
-  const isMyProfile =
-    profileId === (user?.id || user?._id || storedId) ||
-    profileId === (user?.username || storedUsername);
+  const isMyProfile = Boolean(
+    (profileId && profileId === (user?.id || user?._id || storedId)) ||
+      (username && username === (user?.username || storedUsername)) ||
+      profileId === (user?.username || storedUsername)
+  );
 
-  if (!isMyProfile && stories.length === 0) {
+  useEffect(() => {
+    let cancelled = false;
+    const key = username || profileId;
+    if (!key) {
+      setHighlights([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    void getUserHighlights(key)
+      .then((list) => {
+        if (!cancelled) setHighlights(list);
+      })
+      .catch(() => {
+        if (!cancelled) setHighlights([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId, username]);
+
+  if (!isMyProfile && !loading && highlights.length === 0) {
     return null;
   }
 
   return (
-    <div className={`flex flex-row gap-4 p-4 ${styles.container}`}>
-      {/* Add Story Button */}
-      <IsProfile
-        profileId={profileId}
-        fallback={<RenderStories stories={stories} />}
-      >
-        <div
-          className="flex flex-col items-center group cursor-pointer"
-          onClick={onAddStory}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") onAddStory?.();
-          }}
-        >
-          <div
-            className={`relative w-16 h-16 mb-1 group-hover:scale-105 transition-transform duration-300 ${styles.storyRing}`}
+    <>
+      <div className={styles.stripWrapper}>
+        {canScrollPrev && (
+          <button
+            type="button"
+            className={`${styles.scrollArrow} ${styles.scrollPrev}`}
+            aria-label="Cuộn tin nổi bật sang trái"
+            onClick={() => {
+              stripRef.current?.scrollBy({ left: -340, behavior: "smooth" });
+            }}
           >
-            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-yellow-500 via-red-500 to-purple-500 p-0.5 group-hover:animate-pulse">
-              <div className="w-full h-full rounded-full bg-black flex items-center justify-center">
-                <Plus className="w-7 h-7 text-white group-hover:scale-110 transition-transform duration-300" />
+            <ChevronLeft size={18} strokeWidth={2.4} />
+          </button>
+        )}
+
+        <section
+          ref={stripRef}
+          className={styles.container}
+          aria-label="Tin nổi bật"
+          onScroll={updateScrollArrows}
+        >
+          <IsProfile profileId={profileId}>
+            <button
+              type="button"
+              className={styles.addBtn}
+              onClick={() => setShowEditor(true)}
+              aria-label="Thêm tin nổi bật mới"
+            >
+              <div className={styles.storyRing}>
+                <div className={styles.storyInner}>
+                  <Plus className={styles.plusIcon} />
+                </div>
               </div>
-            </div>
-          </div>
-          <span className="text-xs text-gray-400 group-hover:text-white transition-colors duration-300 font-semibold mt-1">
-            Thêm tin mới
-          </span>
-        </div>
-        <RenderStories stories={stories} />
-      </IsProfile>
-    </div>
+              <span className={styles.label}>Mới</span>
+            </button>
+          </IsProfile>
+
+          {highlights.map((hl, idx) => (
+            <button
+              key={hl._id}
+              type="button"
+              className={styles.addBtn}
+              onClick={() => setViewerIndex(idx)}
+              aria-label={`Xem tin nổi bật ${hl.title}`}
+            >
+              <div className={`${styles.storyRing} ${styles.highlightRingActive}`}>
+                <div className={styles.storyInner}>
+                  {hl.coverUrl ? (
+                    <Image
+                      src={hl.coverUrl}
+                      alt={hl.title}
+                      width={88}
+                      height={88}
+                      unoptimized={
+                        hl.coverUrl.startsWith("data:") ||
+                        hl.coverUrl.startsWith("blob:")
+                      }
+                      className={styles.highlightThumb}
+                    />
+                  ) : (
+                    <span className="text-sm font-semibold text-[#f5f5f5]">
+                      {hl.title.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <span className={styles.label}>{hl.title}</span>
+            </button>
+          ))}
+        </section>
+
+        {canScrollNext && (
+          <button
+            type="button"
+            className={`${styles.scrollArrow} ${styles.scrollNext}`}
+            aria-label="Cuộn tin nổi bật sang phải"
+            onClick={() => {
+              stripRef.current?.scrollBy({ left: 340, behavior: "smooth" });
+            }}
+          >
+            <ChevronRight size={18} strokeWidth={2.4} />
+          </button>
+        )}
+      </div>
+
+      {typeof window !== "undefined" &&
+        viewerIndex !== null &&
+        highlights[viewerIndex] &&
+        createPortal(
+          <HighlightViewerModal
+            highlights={highlights}
+            initialAlbumIndex={viewerIndex}
+            isOwner={isMyProfile}
+            ownerUsername={username || profileId}
+            ownerId={profileId}
+            onClose={() => setViewerIndex(null)}
+            onDeleteHighlight={async (id) => {
+              await deleteHighlight(id);
+              setHighlights((prev) => prev.filter((item) => item._id !== id));
+            }}
+          />,
+          document.body
+        )}
+
+      {typeof window !== "undefined" &&
+        showEditor &&
+        createPortal(
+          <HighlightEditorModal
+            profileId={profileId}
+            username={username || profileId}
+            onClose={() => setShowEditor(false)}
+            onCreated={(created) => {
+              setHighlights((prev) => [created, ...prev]);
+            }}
+          />,
+          document.body
+        )}
+    </>
   );
 }

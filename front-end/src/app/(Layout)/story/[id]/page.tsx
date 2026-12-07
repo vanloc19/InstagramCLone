@@ -48,47 +48,76 @@ export default function StoryPageDetail() {
   // Prepare stories for StoryModal (convert to StoryModal format)
   const modalStories = useMemo(() => {
     return (currentUserStories || []).map((story) => {
-      // Nếu story là kiểu API trả về (có author, media, mediaType...)
       if ("author" in story) {
-        const s = story as {
-          _id: string;
-          media: string;
-          mediaType: string;
-          audio?: string;
-          audioDuration?: number;
-          createdAt: string;
-        };
-        let type: "image" | "video" = "image";
-        if (s.mediaType && s.mediaType.includes("video")) type = "video";
-        else if (s.mediaType && s.mediaType.includes("image")) type = "image";
+        const type: "image" | "video" = story.mediaType?.includes("video")
+          ? "video"
+          : "image";
         return {
-          _id: s._id,
-          mediaUrl: s.media || "",
+          _id: story._id,
+          mediaUrl: story.media || "",
           mediaType: type,
-          audioUrl: s.audio || undefined,
-          createdAt: s.createdAt || new Date().toISOString(),
-          audioDuration: s.audioDuration || undefined,
+          audioUrl: story.audio || undefined,
+          audioStart: Number(story.audioStart) || 0,
+          createdAt: story.createdAt || new Date().toISOString(),
+          audioDuration: story.audioDuration || undefined,
+          videoDuration: story.videoDuration || undefined,
+          muteOriginalAudio: Boolean(story.muteOriginalAudio),
+          musicInfo: story.musicInfo || null,
+          showMusicCard: story.showMusicCard !== false,
+          captionPos: story.captionPos || null,
+          caption: story.caption || undefined,
         };
       }
-      // Nếu story đã đúng định dạng cho StoryModal
       return story as unknown as {
         _id: string;
         mediaUrl: string;
         mediaType: "image" | "video";
         audioUrl?: string;
+        audioStart?: number;
         createdAt: string;
         audioDuration?: number;
+        videoDuration?: number;
+        muteOriginalAudio?: boolean;
+        musicInfo?: {
+          _id?: string;
+          nameMusic?: string | null;
+          author?: string | null;
+          image?: string | null;
+        } | null;
+        caption?: string;
       };
     });
   }, [currentUserStories]);
 
+  const currentGroupIdx = useMemo(() => {
+    if (!group || !stories.length) return -1;
+    return stories.findIndex((g) => g.author._id === group.author._id);
+  }, [group, stories]);
+
+  const handleNextAuthor = () => {
+    if (currentGroupIdx !== -1 && currentGroupIdx < stories.length - 1) {
+      const nextFirst = stories[currentGroupIdx + 1]?.stories?.[0];
+      if (nextFirst?._id) {
+        router.push(`/story/${nextFirst._id}`);
+        return;
+      }
+    }
+    router.push("/");
+  };
+
+  const handlePrevAuthor = () => {
+    if (currentGroupIdx > 0) {
+      const prevGroup = stories[currentGroupIdx - 1];
+      const prevLast = prevGroup?.stories?.[prevGroup.stories.length - 1];
+      if (prevLast?._id) {
+        router.push(`/story/${prevLast._id}`);
+      }
+    }
+  };
+
   // Handle close logic for detail page
   const handleClose = () => {
-    if (window.history.length > 1) {
-      router.push("/");
-    } else {
-      router.push("/");
-    }
+    router.push("/");
   };
 
   if (!group || !modalStories.length) return <Loading />;
@@ -100,7 +129,13 @@ export default function StoryPageDetail() {
       stories={modalStories}
       author={group.author}
       initialIndex={storyIndex}
-      deltail={true}
+      deltail={false}
+      hasPrevAuthor={currentGroupIdx > 0}
+      hasNextAuthor={
+        currentGroupIdx !== -1 && currentGroupIdx < stories.length - 1
+      }
+      onPrevAuthor={handlePrevAuthor}
+      onNextAuthor={handleNextAuthor}
     />
   );
 }

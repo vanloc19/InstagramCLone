@@ -1,3 +1,4 @@
+import { getInbox } from '../controllers/inbox.controller.js';
 import express from 'express';
 import {
   sendMessage,
@@ -8,14 +9,36 @@ import {
   getRecentChats,
   markMessagesAsRead,
   getMessagesWithPagination,
-  deleteMessagesBetweenUsers
+  deleteMessagesBetweenUsers,
+  searchMessenger,
+  getChatPreferences,
+  updateChatPreferences,
+  reportChatUser,
+  clearDirectConversation,
+  recallDirectMessage,
+  deleteDirectMessageForMe,
 } from '../controllers/messenger.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import upload from '../helper/cloudinary.js';
 import groupRoutes from './group.routes.js';
+import noteRoutes from './note.routes.js';
 
 const router = express.Router();
 router.use('/groups', groupRoutes);
+router.use('/notes', noteRoutes);
+
+// Tìm kiếm hội thoại nhóm và tài khoản người dùng
+router.get('/search', verifyToken, searchMessenger);
+
+// Tùy chọn chi tiết cuộc trò chuyện 1-1 (tắt thông báo, biệt danh, chặn, báo cáo, xóa đoạn chat)
+router.get('/preferences/:targetUserId', verifyToken, getChatPreferences);
+router.patch('/preferences/:targetUserId', verifyToken, updateChatPreferences);
+router.post('/report/:targetUserId', verifyToken, reportChatUser);
+router.delete('/conversations/:targetUserId', verifyToken, clearDirectConversation);
+
+// Thu hồi & xóa tin nhắn 1-1
+router.post('/messages/:messageId/recall', verifyToken, recallDirectMessage);
+router.delete('/messages/:messageId/me', verifyToken, deleteDirectMessageForMe);
 
 // Gửi tin nhắn (hỗ trợ gửi media)
 router.post('/sendMessage', verifyToken, upload.single('file'), sendMessage);
@@ -33,6 +56,7 @@ router.get('/unread-count/:senderId', verifyToken, getUnreadCount);
 // trạng thái online/ offline
 router.get('/status/:identifier', checkUserStatus);
 
+router.get('/inbox', verifyToken, getInbox);
 router.get('/recent-chats', verifyToken, getRecentChats);
 
 router.post('/mark-as-read', verifyToken, markMessagesAsRead);

@@ -5,5 +5,6 @@ export interface UserSuggestion {
   profilePicture?: string;
   checkMark: boolean;
   isFollowing?: boolean;
+  distanceKm?: number;
+  locationLabel?: string;
 }
-

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Message } from "@/types/user.type";
 import styles from "./Messenger.module.scss";
 import { socketService } from "@/server/socket";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -11,24 +10,39 @@ import {
   setSelectedUser,
   setMessage,
   addMessage,
+  removeDirectMessageLocal,
   setShowMainChat,
   clearActiveConversation,
 } from "@/store/messengerSlice";
-import { useNotification } from "@/utils/useNotification";
+import {
+  compressImageIfNeeded,
+  fileToDataUrl,
+  getMediaDimensions,
+  preloadImageUrl,
+} from "@/utils/compressMedia";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
+import { useInboxStore } from "@/store/inbox";
+import type { User } from "@/types/user.type";
 
 import SiderBar from "./SiderBar";
 import MainChat from "./MainChat";
 import GroupConversation, { type GroupDraft } from "./GroupConversation";
 import GroupPicker from "./GroupPicker";
-import { createGroup, type GroupConversation as Group } from "@/server/groups";
-import { useGroupStore, loadGroups, updateGroup, receiveGroupMessage, receiveGroupRead } from '@/store/groups';
+import NoteComposer from "./NoteComposer";
+import NoteViewerModal from "./NoteViewerModal";
+import { createGroup } from "@/server/groups";
+import { getNotes, type NoteItem } from "@/server/notes";
+import { useGroupStore, updateGroup } from '@/store/groups';
+import { useUser } from "@/app/hooks/useUser";
 
 interface MessengerComponentProps {
   ringtoneRef: React.RefObject<HTMLAudioElement | null>;
   isModal?: boolean;
   preview?: boolean;
   onClose?: () => void;
+  onSelectionChange?: (query: string) => void;
+  initialUserId?: string | null;
+  initialGroupId?: string | null;
 }
 
 function getId(val: unknown): string {
@@ -50,8 +64,12 @@ export default function MessengerComponent({
   isModal = false,
   preview = false,
   onClose,
+  onSelectionChange,
+  initialUserId = null,
+  initialGroupId = null,
 }: MessengerComponentProps) {
   const dispatch = useAppDispatch();
+  const { user: currentUser } = useUser();
   const {
     availableUsers,
     selectedUser,
@@ -63,202 +81,296 @@ export default function MessengerComponent({
     showMainChat,
     conversations,
   } = useAppSelector((state) => state.messenger);
-  const { notify } = useNotification();
   const updateRecentChat = useRecentChatsStore((s) => s.updateRecentChat);
+  const recentChats = useRecentChatsStore((s) => s.recentChats);
+  const inboxReady = useInboxStore((s) => s.ready);
 
   const [userId, setUserId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [filePreview, setFilePreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [lastFetchReplace, setLastFetchReplace] = useState(false);
-  const [isClosed, setIsClosed] = useState(false);
   const groups = useGroupStore(state => state.groups);
   const groupError = useGroupStore(state => state.error);
   const groupDrafts = useRef<Record<string, GroupDraft>>({});
   const [groupPicker, setGroupPicker] = useState(false);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'new' | 'group'>('new');
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(() =>
+    !isModal && !preview ? initialGroupId || null : null
+  );
+  const [pendingUrlUserId, setPendingUrlUserId] = useState<string | null>(() =>
+    !isModal && !preview && !initialGroupId ? initialUserId || null : null
+  );
+  const [availableUsersReady, setAvailableUsersReady] = useState<boolean>(
+    () => availableUsers.length > 0
+  );
+  const [ownNote, setOwnNote] = useState<NoteItem | null>(null);
+  const [peerNotes, setPeerNotes] = useState<NoteItem[]>([]);
+  const [isComposingNote, setIsComposingNote] = useState(false);
+  const [viewingNote, setViewingNote] = useState<{ note: NoteItem; isOwn: boolean } | null>(null);
+
+  // Load active 24h Notes and subscribe to realtime note updates
   useEffect(() => {
-    const readUrl = () => setSelectedGroupId(new URLSearchParams(window.location.search).get('groupId'));
+    if (isModal || preview) return;
+    let active = true;
+    void getNotes()
+      .then((res) => {
+        if (!active) return;
+        setOwnNote(res.ownNote || null);
+        setPeerNotes(Array.isArray(res.notes) ? res.notes : []);
+      })
+      .catch(() => {});
+
+    let socket: ReturnType<typeof socketService.getSocket> | null = null;
+    try {
+      socket = socketService.getSocket();
+    } catch {
+      socket = null;
+    }
+
+    const handleNoteUpdated = (payload: { note?: NoteItem }) => {
+      const updated = payload?.note;
+      if (!updated?.author?._id) return;
+      const myId = localStorage.getItem("id") || "";
+      if (updated.author._id === myId) {
+        setOwnNote(updated);
+      } else {
+        setPeerNotes((prev) => [
+          updated,
+          ...prev.filter((n) => n.author._id !== updated.author._id),
+        ]);
+      }
+    };
+
+    const handleNoteDeleted = (payload: { authorId?: string }) => {
+      const authorId = payload?.authorId;
+      if (!authorId) return;
+      const myId = localStorage.getItem("id") || "";
+      if (authorId === myId) {
+        setOwnNote(null);
+      } else {
+        setPeerNotes((prev) => prev.filter((n) => n.author._id !== authorId));
+      }
+    };
+
+    socket?.on("note:updated", handleNoteUpdated);
+    socket?.on("note:deleted", handleNoteDeleted);
+
+    return () => {
+      active = false;
+      socket?.off("note:updated", handleNoteUpdated);
+      socket?.off("note:deleted", handleNoteDeleted);
+    };
+  }, [isModal, preview]);
+
+  const handleClickOwnNote = () => {
+    if (ownNote) {
+      setViewingNote({ note: ownNote, isOwn: true });
+    } else {
+      setIsComposingNote(true);
+    }
+  };
+
+  const handleClickPeerNote = (note: NoteItem) => {
+    setViewingNote({ note, isOwn: false });
+  };
+  useEffect(() => {
+    if (isModal || preview) return;
+    const readUrl = () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlGroupId = params.get("groupId");
+      const urlUserId = params.get("id");
+      if (urlGroupId) {
+        setSelectedGroupId(urlGroupId);
+        setPendingUrlUserId(null);
+      } else if (urlUserId) {
+        setSelectedGroupId(null);
+        setPendingUrlUserId(urlUserId);
+      } else {
+        setSelectedGroupId(null);
+        setPendingUrlUserId(null);
+      }
+    };
     readUrl();
-    window.addEventListener('popstate', readUrl);
-    if (!useGroupStore.getState().loaded) void loadGroups();
-    const socket = socketService.initSocket();
-    const updated = ({ group }: { group: Group }) => updateGroup(group);
-    socket?.on('group:updated', updated); socket?.on('group:message', receiveGroupMessage); socket?.on('group:read', receiveGroupRead);
-    socket?.on('connect', loadGroups);
-    return () => { window.removeEventListener('popstate', readUrl); socket?.off('group:updated', updated); socket?.off('group:message', receiveGroupMessage); socket?.off('group:read', receiveGroupRead); socket?.off('connect', loadGroups); };
-  }, []);
+    window.addEventListener("popstate", readUrl);
+    return () => {
+      window.removeEventListener("popstate", readUrl);
+    };
+  }, [isModal, preview]);
   const selectGroup = (id: string | null) => {
     setSelectedGroupId(id);
+    if (id) setPendingUrlUserId(null);
+    if (isModal || preview) return;
     const url = new URL(window.location.href);
     if (id) { url.searchParams.set('groupId', id); url.searchParams.delete('id'); }
     else url.searchParams.delete('groupId');
     window.history.replaceState(null, '', url.pathname + url.search);
   };
-  const groupProps = { groups, selectedGroupId, onSelectGroup: (id: string) => selectGroup(id), onCreateGroup: () => setGroupPicker(true), groupError };
-  const picker = groupPicker ? <GroupPicker preview={isModal || preview} create title="Tạo hội thoại nhóm" users={availableUsers} excluded={[userId]} onClose={() => setGroupPicker(false)} onSubmit={async (ids, name) => { const { group } = await createGroup(name, ids); updateGroup(group); selectGroup(group._id); }}/> : null;
 
-
-  // Refs for stable single-subscription socket listener
-  const selectedUserRef = useRef(selectedUser);
-  const userIdRef = useRef(userId);
-  const availableUsersRef = useRef(availableUsers);
-  const isClosedRef = useRef(isClosed);
-
-  useEffect(() => {
-    selectedUserRef.current = selectedUser;
-  }, [selectedUser]);
-
-  useEffect(() => {
-    userIdRef.current = userId;
-  }, [userId]);
-
-  useEffect(() => {
-    availableUsersRef.current = availableUsers;
-  }, [availableUsers]);
-
-  useEffect(() => {
-    isClosedRef.current = isClosed;
-  }, [isClosed]);
-
-  const handleClose = () => {
-    setIsClosed(true);
-    if (onClose) onClose();
+  const groupProps = {
+    groups,
+    selectedGroupId,
+    onSelectGroup: (id: string) => {
+      setIsComposingNote(false);
+      selectGroup(id);
+    },
+    onCreateGroup: () => {
+      setPickerMode('group');
+      setGroupPicker(true);
+    },
+    onNewMessage: () => {
+      setPickerMode('new');
+      setGroupPicker(true);
+    },
+    groupError,
+    ownNote,
+    peerNotes,
+    onClickOwnNote: handleClickOwnNote,
+    onClickPeerNote: handleClickPeerNote,
   };
-
-  // Subscribe to incoming socket messages ONCE per mount
-  useEffect(() => {
-    const handleReceiveMessage = (rawMsg: unknown) => {
-      const msg = rawMsg as {
-        _id?: string;
-        tempId?: string;
-        senderId: unknown;
-        receiverId?: unknown;
-        message: string;
-        createdAt?: string;
-        updatedAt?: string;
-        isRead?: boolean;
-        timestamp?: string;
-        replyTo?:
-          | string
-          | null
-          | {
-              _id: string;
-              senderId?: { _id: string } | string;
-              receiverId?: { _id: string } | string;
-              message?: string;
-              createdAt?: string;
-              updatedAt?: string;
-              isRead?: boolean;
-              replyTo?: string | null;
-            };
-        mediaUrl?: string;
-        mediaType?: "image" | "video" | "file";
-        isOwnMessage?: boolean;
-      };
-
-      const currentUserId = userIdRef.current;
-      if (!currentUserId) return;
-
-      const senderIdStr = getId(msg.senderId);
-      const receiverIdStr = getId(msg.receiverId);
-      if (!senderIdStr || !receiverIdStr) return;
-
-      // Determine who the chat partner is for this message
-      const isOwn = senderIdStr === currentUserId;
-      const partnerId = isOwn ? receiverIdStr : senderIdStr;
-      if (!partnerId) return;
-
-      let replyToValue: string | null = null;
-      if (msg.replyTo) {
-        if (typeof msg.replyTo === "string") {
-          replyToValue = msg.replyTo;
-        } else if (typeof msg.replyTo === "object" && msg.replyTo._id) {
-          replyToValue = msg.replyTo._id;
-        }
-      }
-
-      const id = msg._id || msg.timestamp || "";
-      const createdAt = msg.createdAt || msg.timestamp || new Date().toISOString();
-      const updatedAt = msg.updatedAt || msg.timestamp || createdAt;
-
-      const convertedMsg: Message & { partnerId?: string } = {
-        id,
-        _id: id,
-        senderId: senderIdStr,
-        receiverId: receiverIdStr,
-        content: msg.message,
-        createdAt,
-        updatedAt,
-        read: msg.isRead ?? false,
-        message: msg.message,
-        replyTo: replyToValue,
-        mediaUrl: msg.mediaUrl,
-        mediaType: msg.mediaType,
-        isOwnMessage: isOwn,
-        tempId: msg.tempId,
-        partnerId,
-      };
-
-      dispatch(addMessage(convertedMsg));
-
-      // Notify on incoming messages from other users
-      if (!isOwn && !isClosedRef.current) {
-        const activeUser = selectedUserRef.current;
-        const foundUser = availableUsersRef.current.find(
-          (u) => u._id === senderIdStr
+  const picker = groupPicker ? (
+    <GroupPicker
+      preview={isModal || preview}
+      create
+      mode={pickerMode}
+      title={pickerMode === 'group' ? 'Tạo nhóm' : 'Tin nhắn mới'}
+      users={availableUsers}
+      excluded={[userId]}
+      onClose={() => setGroupPicker(false)}
+      onSelectSingleUser={(targetUser) => {
+        setIsComposingNote(false);
+        setPendingUrlUserId(null);
+        selectGroup(null);
+        dispatch(
+          setSelectedUser({
+            ...targetUser,
+            id: targetUser._id,
+            fullName: targetUser.fullName || targetUser.username,
+            profilePicture: targetUser.profilePicture || '',
+            checkMark: false,
+            email: '',
+            phoneNumber: 0,
+            bio: '',
+            followers: [],
+            following: [],
+            isPrivate: false,
+            authType: 'local',
+            createdAt: '',
+            updatedAt: '',
+          })
         );
-        const senderName =
-          foundUser?.username ||
-          (activeUser?._id === senderIdStr ? activeUser.username : "Người dùng");
+        if (!isModal && !preview && typeof window !== "undefined") {
+          window.history.replaceState(null, "", `/messages?id=${encodeURIComponent(targetUser._id)}`);
+        }
+        if (isModal || preview) setShowMainChatModal(true);
+        else dispatch(setShowMainChat(true));
+      }}
+      onSubmit={async (ids, name) => {
+        const owner = localStorage.getItem('id');
+        const { group } = await createGroup(name, ids);
+        if (localStorage.getItem('id') !== owner) return;
+        updateGroup(group);
+        setIsComposingNote(false);
+        selectGroup(group._id);
+      }}
+    />
+  ) : null;
 
-        notify("Tin nhắn mới", {
-          body: `Bạn có tin nhắn mới từ ${senderName}`,
-          icon: "/Images/instagram.png",
-        });
-      }
-    };
 
-    socketService.initSocket();
-    socketService.onReceiveMessage(handleReceiveMessage);
-    return () => {
-      socketService.offReceiveMessage(handleReceiveMessage);
-    };
-  }, [dispatch, notify]);
+  const selectedUserRef = useRef(selectedUser);
+  useEffect(() => { selectedUserRef.current = selectedUser; }, [selectedUser]);
+  const handleClose = () => { onClose?.(); };
 
-  // Initial mount: read userId and load available users ONCE (no re-fetch on URL changes!)
+  // Keep userId in sync with authenticated user (never stale from URL query)
   useEffect(() => {
-    if (typeof window !== "undefined") {
+    if (currentUser?._id) {
+      setUserId(currentUser._id);
+    } else if (typeof window !== "undefined") {
+      const storedId = localStorage.getItem("id");
+      if (storedId) setUserId(storedId);
+    }
+  }, [currentUser?._id]);
+
+  // Initial mount: load available users ONCE (no re-fetch on URL changes!)
+  useEffect(() => {
+    if (typeof window !== "undefined" && !currentUser?._id) {
       const storedId = localStorage.getItem("id");
       if (storedId) {
         setUserId(storedId);
       }
     }
 
-    const applyInitialUrlSelection = (users: typeof availableUsers) => {
-      if (typeof window === "undefined") return;
-      const params = new URLSearchParams(window.location.search);
-      const selectedId = params.get("id");
-      if (selectedId && selectedUserRef.current?._id !== selectedId) {
-        const foundUser = users.find((u) => u._id === selectedId);
-        if (foundUser) {
-          dispatch(setSelectedUser(foundUser));
-        }
-      }
-    };
-
     if (availableUsers.length > 0) {
-      applyInitialUrlSelection(availableUsers);
+      setAvailableUsersReady(true);
     } else {
       dispatch(fetchAvailableUsers())
         .unwrap()
-        .then((users) => {
-          applyInitialUrlSelection(users);
-        })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          setAvailableUsersReady(true);
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dispatch]);
+
+  // Resolve active URL ?id=<userId> from availableUsers or recentChats without flashing empty state
+  useEffect(() => {
+    if (!pendingUrlUserId || isModal || preview) return;
+    if (selectedUserRef.current?._id === pendingUrlUserId) {
+      setPendingUrlUserId(null);
+      dispatch(setShowMainChat(true));
+      return;
+    }
+
+    const fromAvailable = availableUsers.find((u) => u._id === pendingUrlUserId);
+    if (fromAvailable) {
+      dispatch(setSelectedUser(fromAvailable));
+      dispatch(setShowMainChat(true));
+      setPendingUrlUserId(null);
+      return;
+    }
+
+    const fromRecent = recentChats.find((c) => c.user?._id === pendingUrlUserId);
+    if (fromRecent?.user) {
+      const u = fromRecent.user;
+      const resolvedUser: User = {
+        _id: u._id,
+        id: u._id,
+        username: u.username,
+        fullName: u.fullName || u.username,
+        profilePicture: u.profilePicture || "",
+        checkMark: Boolean(u.checkMark),
+        lastActive: u.lastActive || "",
+        lastOnline: u.lastOnline || "",
+        email: "",
+        phoneNumber: 0,
+        bio: "",
+        followers: [],
+        following: [],
+        isPrivate: false,
+        authType: "local",
+        createdAt: "",
+        updatedAt: "",
+      };
+      dispatch(setSelectedUser(resolvedUser));
+      dispatch(setShowMainChat(true));
+      setPendingUrlUserId(null);
+      return;
+    }
+
+    if (availableUsersReady && inboxReady) {
+      setPendingUrlUserId(null);
+    }
+  }, [
+    pendingUrlUserId,
+    availableUsers,
+    recentChats,
+    availableUsersReady,
+    inboxReady,
+    isModal,
+    preview,
+    dispatch,
+  ]);
 
   // Fetch initial messages ONLY when selectedUser is not yet cached/loaded
   useEffect(() => {
@@ -396,6 +508,110 @@ export default function MessengerComponent({
     }
   };
 
+  const directAttachments = useRef<Record<string, import('./MessageInput').AttachmentDraft>>({});
+  const submitDirect = async (text: string, attachment?: File, includeReply = true) => {
+    const target = selectedUser;
+    if (!target || !userId) throw new Error('Chưa chọn người nhận.');
+    const currentSocket = socketService.getSocket();
+    if (!currentSocket.connected) throw new Error('Mất kết nối. Nội dung chưa gửi được giữ lại.');
+
+    const tempId = `composer_${crypto.randomUUID()}`;
+    const resolvedReplyId = includeReply && typeof replyTo === 'string' ? replyTo : null;
+    const nowIso = new Date().toISOString();
+    const rawKind = attachment?.type.split('/')[0];
+    const mediaType: 'image' | 'video' | 'audio' | undefined =
+      rawKind === 'image' || rawKind === 'video' || rawKind === 'audio' ? rawKind : undefined;
+    const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
+    const dims =
+      attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
+
+    // Show instant local preview bubble with vertical skeleton shimmer; recipient receives only after upload succeeds
+    dispatch(
+      addMessage({
+        id: tempId,
+        _id: tempId,
+        tempId,
+        clientKey: tempId,
+        senderId: userId,
+        receiverId: target._id,
+        content: text,
+        message: text,
+        replyTo: resolvedReplyId,
+        mediaUrl: localUrl,
+        mediaType,
+        mediaWidth: dims?.width,
+        mediaHeight: dims?.height,
+        pendingUpload: Boolean(attachment),
+        read: target._id === userId,
+        isOwnMessage: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        partnerId: target._id,
+      })
+    );
+
+    if (includeReply && typeof replyTo === 'string') {
+      dispatch({ type: 'messenger/clearReplyTo', payload: { partnerId: target._id, replyTo } });
+    }
+
+    let result: { ok: boolean; error?: string; message: { _id: string; createdAt: string; message: string; senderId: unknown; receiverId: unknown; mediaUrl?: string; mediaType?: 'image' | 'video' | 'audio'; replyTo?: unknown } };
+    try {
+      let media: string | undefined;
+      if (attachment) {
+        const prepared = await compressImageIfNeeded(attachment);
+        media = await fileToDataUrl(prepared);
+      }
+      result = await currentSocket.timeout(60000).emitWithAck('composer:send', {
+        receiverId: target._id,
+        message: text,
+        tempId,
+        ...(resolvedReplyId ? { replyTo: resolvedReplyId } : {}),
+        ...(media && mediaType ? { media, mediaType } : {}),
+      });
+      if (!result.ok) throw new Error(result.error || 'Gửi thất bại. Nội dung được giữ lại.');
+    } catch (err) {
+      if (localUrl) URL.revokeObjectURL(localUrl);
+      dispatch(removeDirectMessageLocal({ messageId: tempId, partnerId: target._id }));
+      throw err instanceof Error ? err : new Error('Chưa nhận được xác nhận gửi. Kiểm tra hội thoại trước khi thử lại để tránh gửi trùng.');
+    }
+
+    const saved = result.message;
+    if (saved.mediaType === 'image' && saved.mediaUrl) {
+      await preloadImageUrl(saved.mediaUrl);
+    }
+    if (localUrl) URL.revokeObjectURL(localUrl);
+    const pending = directAttachments.current[target._id];
+    if (pending && pending.text === text) pending.text = '';
+    dispatch(addMessage({
+      ...saved,
+      tempId,
+      clientKey: tempId,
+      id: saved._id,
+      senderId: getId(saved.senderId),
+      receiverId: target._id,
+      content: saved.message,
+      mediaWidth: dims?.width,
+      mediaHeight: dims?.height,
+      read: target._id === userId,
+      updatedAt: saved.createdAt,
+      replyTo: includeReply ? replyTo : null,
+      isOwnMessage: true,
+      pendingUpload: false,
+      partnerId: target._id,
+    }));
+    updateRecentChat({
+      user: { ...target, isOnline: false, lastActive: String(target.lastActive || saved.createdAt), lastOnline: String(target.lastOnline || saved.createdAt) },
+      lastMessage: {
+        _id: saved._id,
+        message: saved.message || (attachment?.type.startsWith('audio/') ? 'Tin nhắn thoại' : 'Tệp đính kèm'),
+        senderId: userId,
+        isOwnMessage: true,
+        createdAt: saved.createdAt,
+        isRead: true,
+      },
+    });
+  };
+
   const before = useAppSelector((state) => state.messenger.before);
 
   const handleLoadMore = () => {
@@ -429,21 +645,19 @@ export default function MessengerComponent({
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const [showMainChatModal, setShowMainChatModal] = useState(false);
-
+  const [showMainChatModal, setShowMainChatModal] = useState(Boolean(selectedUser));
   useEffect(() => {
-    if (showMainChatModal) {
-      setIsClosed(false);
-    }
-  }, [showMainChatModal]);
+    onSelectionChange?.(selectedGroupId ? `?groupId=${encodeURIComponent(selectedGroupId)}` : selectedUser && showMainChatModal ? `?id=${encodeURIComponent(selectedUser._id)}` : '');
+  }, [selectedGroupId, selectedUser, showMainChatModal, onSelectionChange]);
 
-  if (selectedGroupId && (isModal || preview)) return <div className={`flex h-full text-gray-200 ${styles.container} ${styles.modalContainer}`}><GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} preview onBack={() => selectGroup(null)}/>{picker}</div>;
+
+  if (selectedGroupId && (isModal || preview)) return <div className={`flex h-full text-[#f5f5f5] ${styles.container} ${styles.modalContainer}`}><GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} preview onBack={() => selectGroup(null)}/>{picker}</div>;
 
   if (isLargeScreen && (isModal || preview)) {
     if (selectedUser && showMainChatModal) {
       return (
         <div
-          className={`flex h-full bg-[#0a0a0a] text-gray-200 ${styles.container} ${styles.modalContainer}`}
+          className={`flex h-full bg-[#212328] text-[#f5f5f5] ${styles.container} ${styles.modalContainer}`}
           style={{
             width: "100%",
             height: "100%",
@@ -456,10 +670,13 @@ export default function MessengerComponent({
           }}
         >
           <MainChat
+            key={selectedUser._id}
+            attachmentDraft={directAttachments.current[selectedUser._id] ||= { files: [] }}
+            onSubmit={submitDirect}
             selectedUser={selectedUser}
             messages={messages}
-            message={message}
-            setMessage={(msg) => dispatch(setMessage(msg))}
+            message={directAttachments.current[selectedUser._id]?.text || ''}
+            setMessage={(msg) => { (directAttachments.current[selectedUser._id] ||= { files: [] }).text = msg; dispatch(setMessage(msg)); }}
             handleSendMessage={handleSendMessage}
             handleKeyPress={handleKeyPress}
             loading={loading}
@@ -516,31 +733,54 @@ export default function MessengerComponent({
 
   return (
     <div
-      className={`flex h-screen bg-[#0a0a0a] text-gray-200 ${styles.container}`}
+      className={`flex h-screen bg-[#0c1014] text-[#f5f5f5] ${styles.container}`}
+      data-messenger-chat-open={
+        showMainChat || Boolean(selectedGroupId) || Boolean(pendingUrlUserId)
+          ? "true"
+          : "false"
+      }
     >
       <SiderBar
         {...groupProps}
         availableUsers={availableUsers}
         selectedUser={selectedGroupId ? null : selectedUser}
-        setSelectedUser={(user) => { selectGroup(null); dispatch(setSelectedUser(user)); }}
+        setSelectedUser={(user) => {
+          setIsComposingNote(false);
+          setPendingUrlUserId(null);
+          selectGroup(null);
+          dispatch(setSelectedUser(user));
+        }}
         userId={userId}
         setShowMainChat={(show) => dispatch(setShowMainChat(show))}
       />
-      {selectedGroupId ? <GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} onBack={() => selectGroup(null)}/> : <MainChat
+      {isComposingNote ? (
+        <NoteComposer
+          currentUser={currentUser}
+          initialNote={ownNote}
+          onClose={() => setIsComposingNote(false)}
+          onSaved={(saved) => setOwnNote(saved)}
+        />
+      ) : selectedGroupId ? <GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} onBack={() => selectGroup(null)}/> : <MainChat
+        key={selectedUser?._id || (pendingUrlUserId ? `resolving-${pendingUrlUserId}` : 'empty')}
+        attachmentDraft={selectedUser ? (directAttachments.current[selectedUser._id] ||= { files: [] }) : undefined}
+        onSubmit={submitDirect}
         selectedUser={selectedUser}
         messages={messages}
-        message={message}
-        setMessage={(msg) => dispatch(setMessage(msg))}
+        message={selectedUser ? directAttachments.current[selectedUser._id]?.text || '' : ''}
+        setMessage={(msg) => { if (selectedUser) (directAttachments.current[selectedUser._id] ||= { files: [] }).text = msg; dispatch(setMessage(msg)); }}
         handleSendMessage={handleSendMessage}
         handleKeyPress={handleKeyPress}
         loading={loading}
+        conversationLoaded={Boolean(selectedUser && conversations[selectedUser._id]?.loaded)}
+        resolvingConversation={Boolean(pendingUrlUserId && selectedUser?._id !== pendingUrlUserId)}
+        inboxReady={inboxReady}
         userId={userId}
         onLoadMore={handleLoadMore}
         hasMore={hasMore}
         loadingMore={loadingMore}
         ringtoneRef={ringtoneRef}
         availableUsers={availableUsers}
-        showMainChat={showMainChat}
+        showMainChat={showMainChat || Boolean(pendingUrlUserId)}
         setShowMainChat={(show) => dispatch(setShowMainChat(show))}
         file={file}
         setFile={setFile}
@@ -548,8 +788,23 @@ export default function MessengerComponent({
         setFilePreview={setFilePreview}
         fileInputRef={fileInputRef}
         replace={lastFetchReplace}
+        onOpenNewMessage={() => {
+          setPickerMode('new');
+          setGroupPicker(true);
+        }}
+        onCreateGroup={groupProps.onCreateGroup}
       />}
       {picker}
+      {viewingNote && (
+        <NoteViewerModal
+          note={viewingNote.note}
+          isOwn={viewingNote.isOwn}
+          currentUserId={userId}
+          onClose={() => setViewingNote(null)}
+          onReplaceOwn={() => setIsComposingNote(true)}
+          onDeletedOwn={() => setOwnNote(null)}
+        />
+      )}
     </div>
   );
 }

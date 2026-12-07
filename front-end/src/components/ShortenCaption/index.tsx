@@ -1,4 +1,5 @@
 import { useState, useRef, useLayoutEffect, useEffect } from "react";
+import { MentionText } from "@/components/MentionText";
 
 interface ShortenCaptionProps {
   text: string;
@@ -112,14 +113,14 @@ export default function ShortenCaption({
           <>
             <span
               style={{
-                color: "#fafafa",
+                color: "#f5f5f5",
                 fontSize: 16,
                 lineHeight: 1.6,
                 wordBreak: "break-word",
                 width: "100%",
               }}
             >
-              {text}
+              <MentionText text={text} />
             </span>
           </>,
           isExpanded
@@ -142,11 +143,11 @@ export default function ShortenCaption({
               flex: 1,
             }}
           >
-            {text}
+            <MentionText text={text} />
           </span>
           <button
             onClick={toggleExpanded}
-            className="text-[#8e8e8e] hover:text-[#fafafa] transition-colors  inline"
+            className="text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors  inline"
             style={{
               fontWeight: "normal",
               alignItems: "flex-end",
@@ -160,13 +161,13 @@ export default function ShortenCaption({
         </span>
       ) : (
         <span>
-          {text}
+          <MentionText text={text} />
           {shouldShowButton && isExpanded && !renderOverlay && (
             <>
               <br />
               <button
                 onClick={toggleExpanded}
-                className="text-[#8e8e8e] hover:text-[#fafafa] transition-colors"
+                className="text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors"
                 style={{
                   fontWeight: "normal",
                   padding: "0",

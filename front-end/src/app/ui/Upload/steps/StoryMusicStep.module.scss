@@ -1,0 +1,588 @@
+@use "../UploadPost.module.scss" as *;
+
+@keyframes musicPanelIn {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.storyContent {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background-color: var(--ig-elevated-background);
+  overflow: hidden;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+}
+
+.previewStage {
+  flex: 0 0 var(--upload-expanded-stage, 510px);
+  width: var(--upload-expanded-stage, 510px);
+  min-width: 0;
+  min-height: 0;
+  background-color: #0c1014;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  transition:
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    flex-basis 320ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (max-width: 768px) {
+    flex: 0 0 50vh;
+    width: 100%;
+    min-height: 260px;
+    max-height: 55vh;
+  }
+}
+
+.storyCardFrame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #0c1014;
+  user-select: none;
+  transition:
+    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.storyMedia {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.captionOverlay {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 86%;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: grab;
+  touch-action: none;
+  z-index: 6;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.musicSticker {
+  position: absolute;
+  left: 12px;
+  bottom: 14px;
+  max-width: calc(100% - 24px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 999px;
+  background: rgba(18, 22, 26, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.musicStickerThumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.musicStickerMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.musicStickerTitle {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.musicStickerArtist {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slideNavBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(26, 26, 26, 0.8);
+  color: #ffffff;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 10;
+  transition: background-color 140ms ease, transform 140ms ease;
+
+  &:hover {
+    background: rgba(26, 26, 26, 0.96);
+    transform: translateY(-50%) scale(1.06);
+  }
+}
+
+.slideNavPrev {
+  left: 10px;
+}
+
+.slideNavNext {
+  right: 10px;
+}
+
+.slideDots {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 10;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.slideDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+
+  &.slideDotActive {
+    background: #ffffff;
+    transform: scale(1.2);
+  }
+}
+
+.storyPanel {
+  width: var(--upload-panel-w, 340px);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--ig-elevated-separator);
+  background-color: var(--ig-elevated-background);
+  font-family: var(--font-family-system);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
+  min-height: 0;
+  animation: musicPanelIn 240ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (max-width: 768px) {
+    width: 100%;
+    max-width: 100%;
+    flex: 1;
+    border-left: none;
+    border-top: 1px solid var(--ig-elevated-separator);
+    overflow-y: auto;
+  }
+}
+
+.userRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 6px;
+  flex-shrink: 0;
+}
+
+.userInfo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatarWrap {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  background-color: var(--ig-secondary-background);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.avatarImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.avatarFallback {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ig-primary-text);
+}
+
+.username {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ig-primary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.slideBadge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ig-secondary-text);
+  background: rgba(255, 255, 255, 0.08);
+  padding: 2px 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.captionBox {
+  padding: 0 14px 8px;
+  border-bottom: 1px solid var(--ig-elevated-separator);
+  flex-shrink: 0;
+}
+
+.captionTextarea {
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ig-primary-text);
+  font-size: 13px;
+  line-height: 1.38;
+  min-height: 24px;
+
+  &::placeholder {
+    color: var(--ig-secondary-text);
+  }
+}
+
+.captionHint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--ig-secondary-text);
+  margin-top: 2px;
+}
+
+.musicSection {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.musicHeader {
+  padding: 8px 14px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ig-primary-text);
+  flex-shrink: 0;
+}
+
+.searchWrap {
+  padding: 0 14px 8px;
+  flex-shrink: 0;
+}
+
+.searchInputShell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+
+  input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--ig-primary-text);
+    font-size: 12.5px;
+
+    &::placeholder {
+      color: var(--ig-secondary-text);
+    }
+  }
+}
+
+.selectedCard {
+  margin: 0 14px 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.selectedTopRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selectedThumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.selectedMeta {
+  flex: 1;
+  min-width: 0;
+}
+
+.selectedTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ig-primary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.selectedSub {
+  font-size: 11px;
+  color: var(--ig-secondary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iconActionBtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ig-primary-text);
+  flex-shrink: 0;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.18);
+  }
+}
+
+.waveformTrack {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 3px 6px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: ew-resize;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.waveBar {
+  flex: 1;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background-color 100ms ease;
+
+  &.waveBarActive {
+    background: #f5f5f5;
+  }
+}
+
+.waveWindow {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 5px;
+  border: 1.5px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.wavePlayhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.controlsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.pillBtn {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ig-secondary-text);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.11);
+    color: var(--ig-primary-text);
+  }
+
+  &.pillBtnActive {
+    background: #f5f5f5;
+    border-color: #f5f5f5;
+    color: #121212;
+  }
+}
+
+.trackList {
+  flex: 1;
+  min-height: 145px;
+  overflow-y: auto;
+  padding: 0 10px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
+}
+
+.trackItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &.trackItemSelected {
+    background: rgba(255, 255, 255, 0.09);
+  }
+}
+
+.trackThumbWrap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trackThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.trackMeta {
+  flex: 1;
+  min-width: 0;
+}
+
+.trackName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ig-primary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trackArtist {
+  font-size: 11.5px;
+  color: var(--ig-secondary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -23,6 +23,13 @@ const postSchema = new mongoose.Schema({
     enum: ['image', 'video'],
     required: true,
   },
+  media: [
+    {
+      url: { type: String, required: true },
+      publicId: { type: String, required: true },
+      type: { type: String, enum: ['image', 'video'], default: 'image' },
+    },
+  ],
   author: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

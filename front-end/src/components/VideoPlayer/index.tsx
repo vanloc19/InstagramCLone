@@ -16,11 +16,13 @@ import { Volume2, VolumeX } from "lucide-react";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import styles from "./VideoPlayer.module.scss";
 
-// Global mute state across feed videos (Instagram-style: starts muted for universal autoplay)
-let globalMuted = true;
+// Global mute & volume preference: default UNMUTED so videos play with sound whenever browser policy allows
+let globalMuted = false;
+let globalVolume = 1;
 const muteListeners = new Set<(muted: boolean) => void>();
+const volumeListeners = new Set<(vol: number) => void>();
 
-// Exclusive video playback & modal audio coordinator (guarantees only 1 video plays audio/video at a time)
+// Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
 let activePlayingVideo: HTMLVideoElement | null = null;
 let modalLockCount = 0;
 let activeModalPlayback: { src: string; currentTime: number } | null = null;
@@ -69,6 +71,11 @@ function setGlobalMutedState(nextMuted: boolean) {
   muteListeners.forEach((cb) => cb(nextMuted));
 }
 
+function setGlobalVolumeState(nextVol: number) {
+  globalVolume = Math.max(0, Math.min(1, nextVol));
+  volumeListeners.forEach((cb) => cb(globalVolume));
+}
+
 interface VideoPlayerProps {
   src: string;
   caption?: string;
@@ -79,12 +86,19 @@ interface VideoPlayerProps {
   onLoadedMetadata?: (e: React.SyntheticEvent<HTMLVideoElement, Event>) => void;
   onPlay?: () => void;
   onPause?: () => void;
+  onMuteChange?: (muted: boolean) => void;
+  onVideoElement?: (el: HTMLVideoElement | null) => void;
   autoPlay?: boolean;
   loop?: boolean;
   muted?: boolean;
   playsInline?: boolean;
   showFullscreen?: boolean;
   isModalPlayer?: boolean;
+  compact?: boolean;
+  showProgressBar?: boolean;
+  showVolumeSlider?: boolean;
+  onExpand?: (currentTime: number) => void;
+  containerStyle?: React.CSSProperties;
   style?: React.CSSProperties;
 }
 
@@ -100,18 +114,27 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       onLoadedMetadata,
       onPlay,
       onPause,
+      onMuteChange,
+      onVideoElement,
       autoPlay = false,
       loop = true,
       muted: mutedProp,
       playsInline = true,
       showFullscreen = false,
       isModalPlayer = false,
+      compact = false,
+      showProgressBar = true,
+      showVolumeSlider: allowVolumeSlider = true,
+      onExpand,
+      containerStyle,
       style,
     },
     ref
   ) => {
     const localRef = useRef<HTMLVideoElement>(null);
     const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Track whether this video was temporarily muted solely by browser autoplay policy (not by user)
+    const policyMutedRef = useRef(false);
 
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -119,15 +142,54 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [isMutedState, setIsMutedState] = useState<boolean>(
       mutedProp !== undefined ? mutedProp : globalMuted
     );
+    const [volumeState, setVolumeState] = useState<number>(globalVolume);
+    const [showVolumeSlider, setShowVolumeSlider] = useState(false);
+    const [isDraggingVolume, setIsDraggingVolume] = useState(false);
+    const volumeTrackRef = useRef<HTMLDivElement>(null);
+    const volumeCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+      null
+    );
     const [isBuffering, setIsBuffering] = useState(false);
     const [showControls, setShowControls] = useState(false);
     const [showCenterBadge, setShowCenterBadge] = useState(false);
     const [hasError, setHasError] = useState(false);
+    const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
+    const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const compatibleSrc = useMemo(() => getCompatibleVideoUrl(src), [src]);
+    const primarySrc = useMemo(() => getCompatibleVideoUrl(src), [src]);
+    const compatibleSrc = useMemo(() => {
+      if (fallbackStage === 2 && src && src !== primarySrc) return src;
+      return primarySrc;
+    }, [fallbackStage, primarySrc, src]);
     const posterSrc = useMemo(() => getVideoPosterUrl(src), [src]);
 
+    useEffect(() => {
+      setHasError(false);
+      setFallbackStage(0);
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      return () => {
+        if (retryTimerRef.current) {
+          clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = null;
+        }
+      };
+    }, [src]);
+
     useImperativeHandle(ref, () => localRef.current as HTMLVideoElement, []);
+
+    useEffect(() => {
+      onMuteChange?.(isMutedState);
+    }, [isMutedState, onMuteChange]);
+
+    useEffect(() => {
+      onVideoElement?.(localRef.current);
+      return () => {
+        onVideoElement?.(null);
+      };
+    }, [onVideoElement, compatibleSrc]);
 
     // Sync with global mute preference when muted prop isn't forced
     useEffect(() => {
@@ -135,19 +197,31 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setIsMutedState(mutedProp);
         return;
       }
-      const listener = (m: boolean) => setIsMutedState(m);
+      const listener = (m: boolean) => {
+        policyMutedRef.current = false;
+        setIsMutedState(m);
+      };
       muteListeners.add(listener);
       return () => {
         muteListeners.delete(listener);
       };
     }, [mutedProp]);
 
-    // Keep DOM video.muted synced
+    // Sync global volume & keep DOM video.muted / video.volume synced
+    useEffect(() => {
+      const listener = (v: number) => setVolumeState(v);
+      volumeListeners.add(listener);
+      return () => {
+        volumeListeners.delete(listener);
+      };
+    }, []);
+
     useEffect(() => {
       if (localRef.current) {
         localRef.current.muted = isMutedState;
+        localRef.current.volume = volumeState;
       }
-    }, [isMutedState]);
+    }, [isMutedState, volumeState]);
 
     // Set initial playback timestamp when provided (e.g. opening modal from feed)
     useEffect(() => {
@@ -158,33 +232,82 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       }
     }, [initialTime, compatibleSrc]);
 
-    // Handle universal autoplay cleanly with automatic muted fallback if browser blocks audio
+    // Attempt autoplay with sound first; only fall back to temporary mute on NotAllowedError
+    const attemptPlay = useCallback(() => {
+      const video = localRef.current;
+      if (!video) return;
+      if (!isModalPlayer && modalLockCount > 0) {
+        if (!video.paused) video.pause();
+        return;
+      }
+      if (!autoPlay || video.dataset.userPaused) return;
+
+      const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
+      video.muted = desiredMuted;
+      setIsMutedState(desiredMuted);
+
+      const playPromise = video.play();
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => {
+            policyMutedRef.current = false;
+          })
+          .catch((err: unknown) => {
+            const errName = err instanceof DOMException ? err.name : "";
+            if (errName === "AbortError") return;
+            // Browser blocked unmuted autoplay before first user gesture: fall back to muted play without muting global preference
+            if (!video.muted) {
+              policyMutedRef.current = true;
+              video.muted = true;
+              setIsMutedState(true);
+              video.play().catch(() => {
+                // Will retry on onCanPlay / onLoadedData
+              });
+            }
+          });
+      }
+    }, [autoPlay, isModalPlayer, mutedProp]);
+
+    // Run autoplay / pause whenever visibility or source changes
     useEffect(() => {
       const video = localRef.current;
       if (!video) return;
       if (!isModalPlayer && modalLockCount > 0) {
-        if (!video.paused) {
-          video.pause();
-        }
+        if (!video.paused) video.pause();
         return;
       }
       if (autoPlay && !video.dataset.userPaused) {
-        const playPromise = video.play();
-        if (playPromise !== undefined) {
-          playPromise.catch(() => {
-            video.muted = true;
-            setIsMutedState(true);
-            video.play().catch(() => {
-              // Ignore if not yet ready or blocked
-            });
-          });
-        }
+        attemptPlay();
       } else if (!autoPlay && !video.paused) {
         video.pause();
       }
-    }, [autoPlay, compatibleSrc, isModalPlayer]);
+    }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay]);
 
-    // Subscribe feed videos to modal lock so background videos pause when modal/story opens & sync back on close
+    // If browser policy forced temporary mute before first interaction, restore audio smoothly on first user gesture
+    useEffect(() => {
+      if (mutedProp !== undefined) return;
+      const unlockAudio = () => {
+        const video = localRef.current;
+        if (
+          video &&
+          !video.paused &&
+          policyMutedRef.current &&
+          !globalMuted
+        ) {
+          policyMutedRef.current = false;
+          video.muted = false;
+          setIsMutedState(false);
+        }
+      };
+      window.addEventListener("pointerdown", unlockAudio, { passive: true });
+      window.addEventListener("keydown", unlockAudio, { passive: true });
+      return () => {
+        window.removeEventListener("pointerdown", unlockAudio);
+        window.removeEventListener("keydown", unlockAudio);
+      };
+    }, [mutedProp]);
+
+    // Subscribe feed videos to modal lock so background videos pause when modal/story opens & resume cleanly on close
     useEffect(() => {
       if (isModalPlayer) return;
       const listener = (locked: boolean) => {
@@ -204,11 +327,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             lastModalVideoState = null;
           }
           if (autoPlay && !video.dataset.userPaused) {
-            video.play().catch(() => {
-              video.muted = true;
-              setIsMutedState(true);
-              video.play().catch(() => {});
-            });
+            attemptPlay();
           }
         }
       };
@@ -216,7 +335,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return () => {
         modalLockListeners.delete(listener);
       };
-    }, [isModalPlayer, compatibleSrc, autoPlay]);
+    }, [isModalPlayer, compatibleSrc, autoPlay, attemptPlay]);
 
     useEffect(() => {
       const video = localRef.current;
@@ -251,6 +370,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         if (video.paused) {
           delete video.dataset.userPaused;
+          const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
+          video.muted = desiredMuted;
+          setIsMutedState(desiredMuted);
+          policyMutedRef.current = false;
           video
             .play()
             .then(() => {
@@ -267,21 +390,60 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setShowCenterBadge(true);
         }
       },
-      [flashCenterBadge]
+      [flashCenterBadge, mutedProp]
     );
 
     const toggleMute = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
         const nextMuted = !isMutedState;
+        policyMutedRef.current = false;
+        if (!nextMuted && volumeState === 0) {
+          setVolumeState(0.75);
+          setGlobalVolumeState(0.75);
+        }
         if (localRef.current) {
           localRef.current.muted = nextMuted;
         }
         setIsMutedState(nextMuted);
         setGlobalMutedState(nextMuted);
       },
-      [isMutedState]
+      [isMutedState, volumeState]
     );
+
+    const updateVolumeFromClientY = useCallback((clientY: number) => {
+      const track = volumeTrackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      const raw = (rect.bottom - clientY) / Math.max(1, rect.height);
+      const nextVol = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
+      const nextMuted = nextVol <= 0.01;
+      policyMutedRef.current = false;
+      if (localRef.current) {
+        localRef.current.volume = nextVol;
+        localRef.current.muted = nextMuted;
+      }
+      setVolumeState(nextVol);
+      setGlobalVolumeState(nextVol);
+      setIsMutedState(nextMuted);
+      setGlobalMutedState(nextMuted);
+    }, []);
+
+    const openVolumeSlider = () => {
+      if (volumeCloseTimerRef.current) {
+        clearTimeout(volumeCloseTimerRef.current);
+        volumeCloseTimerRef.current = null;
+      }
+      setShowVolumeSlider(true);
+    };
+
+    const scheduleCloseVolumeSlider = () => {
+      if (isDraggingVolume) return;
+      if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
+      volumeCloseTimerRef.current = setTimeout(() => {
+        setShowVolumeSlider(false);
+      }, 160);
+    };
 
     const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
       e.stopPropagation();
@@ -311,7 +473,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     return (
       <div
-        className={styles.videoContainer}
+        className={
+          compact
+            ? `${styles.videoContainer} ${styles.videoContainerCompact}`
+            : styles.videoContainer
+        }
+        style={containerStyle}
         onClick={onClick || togglePlayPause}
         onMouseEnter={() => setShowControls(true)}
         onMouseLeave={() => setShowControls(false)}
@@ -319,15 +486,25 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         <video
           ref={localRef}
           src={compatibleSrc}
+          crossOrigin={
+            compatibleSrc.startsWith("http") ? "anonymous" : undefined
+          }
           poster={posterSrc}
           data-modal-player={isModalPlayer ? "true" : undefined}
-          className={className ? `${styles.video} ${className}` : styles.video}
+          className={[
+            styles.video,
+            compact ? styles.videoCompact : "",
+            className || "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           style={{ objectFit, ...style }}
           muted={isMutedState}
           loop={loop}
           playsInline={playsInline}
-          preload="metadata"
-          onClick={togglePlayPause}
+          preload={autoPlay || isModalPlayer ? "auto" : "metadata"}
+          controlsList="nodownload"
+          draggable={false}
           onTimeUpdate={() => {
             if (localRef.current) {
               const t = localRef.current.currentTime;
@@ -340,9 +517,25 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onLoadedMetadata={(e) => {
             if (localRef.current) {
               setDuration(localRef.current.duration);
+              if (initialTime > 0 && localRef.current.currentTime < 0.1) {
+                localRef.current.currentTime = initialTime;
+              }
             }
             setIsBuffering(false);
             onLoadedMetadata?.(e);
+          }}
+          onLoadedData={() => {
+            setHasError(false);
+            if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
+              attemptPlay();
+            }
+          }}
+          onCanPlay={() => {
+            setHasError(false);
+            setIsBuffering(false);
+            if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
+              attemptPlay();
+            }
           }}
           onWaiting={() => setIsBuffering(true)}
           onPlaying={() => {
@@ -375,6 +568,23 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           }}
           onError={() => {
             setIsBuffering(false);
+            // Retry once on transient network/transcode glitch, then fallback to raw URL before showing error
+            if (fallbackStage === 0) {
+              setFallbackStage(1);
+              if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+              retryTimerRef.current = setTimeout(() => {
+                const v = localRef.current;
+                if (v) {
+                  v.load();
+                  if (autoPlay) attemptPlay();
+                }
+              }, 900);
+              return;
+            }
+            if (fallbackStage === 1 && src && src !== primarySrc) {
+              setFallbackStage(2);
+              return;
+            }
             setHasError(true);
           }}
         />
@@ -396,11 +606,30 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         {/* Center play/pause badge: visible when paused or briefly after toggling */}
         {(!isPlayingState || showCenterBadge) && !hasError && (
           <div className={styles.centerIconOverlay}>
-            <div className={styles.centerBadge}>
+            <div
+              className={
+                compact
+                  ? `${styles.centerBadge} ${styles.centerBadgeCompact}`
+                  : styles.centerBadge
+              }
+            >
               {isPlayingState ? (
-                <BsPauseFill className={styles.centerIcon} />
+                <BsPauseFill
+                  className={
+                    compact
+                      ? `${styles.centerIcon} ${styles.centerIconCompact}`
+                      : styles.centerIcon
+                  }
+                />
               ) : (
-                <HiMiniPlay className={styles.centerIcon} style={{ marginLeft: 3 }} />
+                <HiMiniPlay
+                  className={
+                    compact
+                      ? `${styles.centerIcon} ${styles.centerIconCompact}`
+                      : styles.centerIcon
+                  }
+                  style={{ marginLeft: compact ? 2 : 3 }}
+                />
               )}
             </div>
           </div>
@@ -408,18 +637,93 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         {caption && <div className={styles.caption}>{caption}</div>}
 
-        {/* Mute / Unmute circular button (Instagram-style bottom-right) */}
-        <button
-          type="button"
-          onClick={toggleMute}
-          className={styles.muteButton}
-          aria-label={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
+        {/* Bottom-right actions: optional Zoom button + Instagram-style mute/volume control */}
+        <div
+          className={onExpand ? styles.bottomRightActions : styles.volumeControl}
+          onClick={(e) => e.stopPropagation()}
+          onMouseEnter={allowVolumeSlider ? openVolumeSlider : undefined}
+          onMouseLeave={allowVolumeSlider ? scheduleCloseVolumeSlider : undefined}
         >
-          {isMutedState ? <VolumeX size={16} /> : <Volume2 size={16} />}
-        </button>
+          {onExpand && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const video = localRef.current;
+                const time = video ? video.currentTime : 0;
+                if (video && !video.paused) {
+                  video.pause();
+                }
+                onExpand(time);
+              }}
+              className={styles.muteButton}
+              aria-label="Phóng to video"
+              title="Phóng to video"
+            >
+              <FaExpand size={12} />
+            </button>
+          )}
+
+          <div className={onExpand ? styles.volumeControlInline : undefined}>
+            {allowVolumeSlider && showVolumeSlider && (
+              <div
+                className={styles.volumeSliderPill}
+                role="slider"
+                aria-label="Âm lượng"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round((isMutedState ? 0 : volumeState) * 100)}
+                tabIndex={0}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setIsDraggingVolume(true);
+                  updateVolumeFromClientY(e.clientY);
+                }}
+                onPointerMove={(e) => {
+                  if (!isDraggingVolume) return;
+                  e.stopPropagation();
+                  updateVolumeFromClientY(e.clientY);
+                }}
+                onPointerUp={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                  setIsDraggingVolume(false);
+                }}
+                onPointerCancel={() => setIsDraggingVolume(false)}
+              >
+                <div ref={volumeTrackRef} className={styles.volumeTrack}>
+                  <div
+                    className={styles.volumeFill}
+                    style={{
+                      height: `${(isMutedState ? 0 : volumeState) * 100}%`,
+                    }}
+                  />
+                  <div
+                    className={styles.volumeThumb}
+                    style={{
+                      bottom: `${(isMutedState ? 0 : volumeState) * 100}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              className={styles.muteButton}
+              aria-label={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
+              title={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
+            >
+              {isMutedState ? <VolumeX size={14} /> : <Volume2 size={14} />}
+            </button>
+          </div>
+        </div>
 
         {/* Sleek bottom scrub bar shown on hover or while paused */}
-        {(showControls || !isPlayingState) && duration > 0 && (
+        {showProgressBar && (showControls || !isPlayingState) && duration > 0 && (
           <div
             className={styles.controls}
             onClick={(e) => e.stopPropagation()}

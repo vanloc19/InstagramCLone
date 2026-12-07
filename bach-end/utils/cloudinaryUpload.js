@@ -17,16 +17,13 @@ export const uploadImage = async (filePath, folder = 'images') => {
   }
 };
 
-// Upload video - chuẩn hóa H.264/AAC MP4 để phát nhất quán trên mọi trình duyệt
+// Upload video nhanh (bỏ transcode đồng bộ chặn lâu; đầu phát tự chuẩn hóa H.264/AAC qua getCompatibleVideoUrl)
 export const uploadVideo = async (filePath, folder = 'videos') => {
   try {
     const result = await cloudinary.uploader.upload(filePath, {
       folder,
       resource_type: 'video',
-      format: 'mp4',
-      transformation: [
-        { video_codec: 'h264', audio_codec: 'aac', quality: 'auto' },
-      ],
+      chunk_size: 6000000,
     });
     fs.unlinkSync(filePath); // Xóa file tạm sau khi upload thành công
     return result;

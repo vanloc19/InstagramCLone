@@ -38,18 +38,8 @@ export const useTime = () => {
    * Trả về chuỗi thời gian như "3 phút trước", "2 ngày trước"
    */
   const fromNow = (timestamp: string | Date): string => {
-    const now = dayjs();
     const time = dayjs(timestamp);
-    const diffMs = now.diff(time);
-
-    const oneDayMs = 24 * 60 * 60 * 1000;
-
-    if (diffMs < oneDayMs) {
-      return time.locale("vi-custom").fromNow(); // ví dụ: "1 phút trước"
-    } else {
-      const diffInDays = now.diff(time, "day");
-      return `${diffInDays} ngày trước`;
-    }
+    return time.isValid() ? time.locale("vi-custom").fromNow() : '';
   };
 
   /**

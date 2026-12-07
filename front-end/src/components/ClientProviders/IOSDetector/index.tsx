@@ -10,8 +10,8 @@ export default function IOSDetector() {
       if (iOS) {
         document.documentElement.classList.add("ios");
       }
-    } catch (e) {
-      console.error("Error detecting iOS:", e);
+    } catch {
+      // ignore detection error
     }
   }, []);
 

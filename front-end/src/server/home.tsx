@@ -33,7 +33,6 @@ export const getHomePosts = async (page = 1, limit = 10) => {
     const data = await response.json();
     return data; // Trả về { posts, total, hasMore, page, limit }
   } catch (error) {
-    console.error("Lỗi khi lấy bài viết trang chủ:", error);
     throw error;
   }
 };
@@ -64,7 +63,6 @@ export const suggestUsers = async (): Promise<SuggestUsersResponse> => {
     const data = await response.json();
     return data as SuggestUsersResponse;
   } catch (error) {
-    console.error("Lỗi khi lấy danh sách gợi ý người dùng:", error);
     throw error;
   }
 };
@@ -96,7 +94,6 @@ export const getStoryHome = async () => {
     const data = await response.json();
     return data.stories; // vì trong controller trả về { success, stories }
   } catch (error) {
-    console.error("Lỗi khi lấy stories trang chủ:", error);
     throw error;
   }
 };
@@ -128,7 +125,6 @@ export const createStory = async (formData: FormData) => {
     const data = await response.json();
     return data; // trả về { success, message, story }
   } catch (error) {
-    console.error("Lỗi khi tạo story:", error);
     throw error;
   }
 };

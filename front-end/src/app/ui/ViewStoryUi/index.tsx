@@ -1,26 +1,31 @@
-// @/components/Story/ViewStoryUi.tsx
+"use client";
+
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Eye, Play, Plus, Send, X } from "lucide-react";
 import { useSelector } from "react-redux";
 import { RootState } from "@/store";
 import { User } from "@/types/user.type";
 import { OnlineIndicator } from "@/components/OnlineIndicator";
-
-// Giả định các hook này tồn tại ở đường dẫn này dựa trên mã bạn đã cung cấp
 import { useCheckOnline } from "@/app/hooks/useCheckOnline";
-
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import styles from "./ViewStoryUi.module.scss";
 
-// Kiểu dữ liệu thật từ backend cho một người xem
 interface RealViewer {
   _id: string;
   username: string;
   fullName: string;
   profilePicture?: string;
-  viewedAt: string; // Giữ lại để làm fallback nếu không có dữ liệu hoạt động
+  viewedAt: string;
 }
 
-// Kiểu dữ liệu User từ Redux store, đảm bảo có các trường cần thiết
+interface StoryThumbItem {
+  _id: string;
+  mediaUrl: string;
+  mediaType: "image" | "video";
+}
+
 interface UserWithStatus extends User {
   _id: string;
   isOnline?: boolean;
@@ -28,265 +33,205 @@ interface UserWithStatus extends User {
   lastOnline?: string | number | null;
 }
 
-/**
- * @component ViewerRow
- * @description Component con để hiển thị thông tin của MỘT người xem.
- * Component này sẽ tự động lắng nghe và cập nhật trạng thái online/offline real-time.
- * Đây là cách tiếp cận đúng đắn để sử dụng hook trong một danh sách.
- */
-const ViewerRow = ({ viewer }: { viewer: RealViewer }) => {
+const ViewerRow = ({
+  viewer,
+  onNavigate,
+}: {
+  viewer: RealViewer;
+  onNavigate: () => void;
+}) => {
+  const router = useRouter();
   const { availableUsers } = useSelector((state: RootState) => state.messenger);
-
-  // 2. Sử dụng hook `useCheckOnline` để xác định trạng thái online
-  // Hook này sẽ nhận toàn bộ danh sách users và trả về một hàm để kiểm tra
   const { isUserOnline } = useCheckOnline(availableUsers as UserWithStatus[]);
   const isOnline = isUserOnline(viewer._id);
 
-  // 3. Bỏ useTimeOffline, tự xử lý đếm phút offline ở đây
-  const [offlineMinutes, setOfflineMinutes] = useState<number>(1);
-  const offlineStartRef = React.useRef<number | null>(null);
-
-  useEffect(() => {
-    if (isOnline) {
-      offlineStartRef.current = null;
-      setOfflineMinutes(1);
-      return;
-    }
-    // Khi vừa offline, set mốc là 1 phút trước
-    if (!offlineStartRef.current) {
-      offlineStartRef.current = Date.now();
-      setOfflineMinutes(1);
-    }
-    const interval = setInterval(() => {
-      setOfflineMinutes((prev) => prev + 1);
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [isOnline]);
-
-  let timeOffline = "";
-  if (isOnline) {
-    timeOffline = "Đang hoạt động";
-  } else {
-    timeOffline = `Hoạt động ${offlineMinutes} phút trước`;
-  }
-
-  const [isMobile, setIsMobile] = useState(false);
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    return () => window.removeEventListener("resize", checkMobile);
-  }, []);
+  const secondaryText = isOnline
+    ? "Đang hoạt động"
+    : viewer.fullName?.trim() || viewer.username;
 
   return (
-    <div className="flex items-center gap-3 p-2 rounded-lg hover:bg-zinc-800/50 cursor-pointer">
-      <div className="relative">
-        <Image
-          src={viewer.profilePicture || "/api/placeholder/40/40"}
-          alt={viewer.fullName || viewer.username}
-          className={`$${
-            isMobile ? "w-12 h-12" : "w-10 h-10"
-          } rounded-full object-cover border-2 border-zinc-700 hover:border-zinc-500 flex-shrink-0`}
-          width={isMobile ? 48 : 40}
-          height={isMobile ? 48 : 40}
-        />
-        {/* Chấm xanh online */}
-        <OnlineIndicator isOnline={isOnline} size={isMobile ? "md" : "sm"} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-white font-medium truncate">{viewer.username}</div>
-        {/* Hiển thị trực tiếp kết quả thời gian hoạt động */}
-        <div className="text-xs text-zinc-400 truncate">{timeOffline}</div>
-      </div>
+    <div className={styles.viewerRow}>
+      <Link
+        href={`/${encodeURIComponent(viewer.username)}`}
+        className={styles.viewerLink}
+        onClick={onNavigate}
+      >
+        <div className={styles.avatarWrap}>
+          {viewer.profilePicture ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={viewer.profilePicture}
+              alt={viewer.fullName || viewer.username}
+              className={styles.avatarImg}
+            />
+          ) : (
+            <div className={styles.avatarFallback}>
+              {(viewer.username || "U").charAt(0).toUpperCase()}
+            </div>
+          )}
+          <OnlineIndicator isOnline={isOnline} size="sm" />
+        </div>
+        <div className={styles.viewerInfo}>
+          <span className={styles.viewerUsername}>{viewer.username}</span>
+          <span className={styles.viewerSub}>{secondaryText}</span>
+        </div>
+      </Link>
+
+      <button
+        type="button"
+        className={styles.messageBtn}
+        aria-label={`Nhắn tin cho ${viewer.username}`}
+        onClick={() => {
+          onNavigate();
+          router.push(`/messages?id=${encodeURIComponent(viewer._id)}`);
+        }}
+      >
+        <Send size={15} strokeWidth={2} />
+      </button>
     </div>
   );
 };
 
-/**
- * @component ViewStoryUi
- * @description Component chính hiển thị giao diện chi tiết về Story.
- */
 export default function ViewStoryUi({
   onClose,
   viewers = [],
+  stories = [],
+  currentIndex = 0,
+  onSelectStory,
 }: {
   onClose: () => void;
-  // Đảm bảo viewers luôn là mảng RealViewer để có _id
   viewers?: RealViewer[];
+  stories?: StoryThumbItem[];
+  currentIndex?: number;
+  onSelectStory?: (idx: number) => void;
 }) {
   const [visible, setVisible] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 768);
+    const raf = requestAnimationFrame(() => setVisible(true));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setVisible(false);
+        window.setTimeout(onClose, 220);
+      }
     };
-
-    checkMobile();
-    window.addEventListener("resize", checkMobile);
-    const timeout = setTimeout(() => setVisible(true), 50);
-
+    window.addEventListener("keydown", onKey);
     return () => {
-      clearTimeout(timeout);
-      window.removeEventListener("resize", checkMobile);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [onClose]);
 
   const handleClose = () => {
     setVisible(false);
-    setTimeout(onClose, 400);
+    window.setTimeout(onClose, 220);
   };
 
   return (
-    <>
-      {isMobile && (
-        <div
-          className={`fixed inset-0 bg-black z-30 transition-all duration-400 ease-in-out ${
-            visible ? "opacity-50" : "opacity-0 pointer-events-none"
-          } max-[767px]:block hidden`}
-          onClick={handleClose}
-        />
-      )}
+    <div
+      className={`${styles.backdrop} ${visible ? styles.backdropVisible : ""}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Chi tiết về tin"
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (e.target === e.currentTarget) handleClose();
+      }}
+    >
       <div
-        className={`
-          ${
-            isMobile
-              ? `fixed left-1/2 bottom-0 w-full max-w-[420px] bg-zinc-900 shadow-2xl z-40
-                 transform -translate-x-1/2 transition-all duration-400 ease-in-out
-                 rounded-t-3xl h-[85dvh]
-                 ${
-                   visible
-                     ? "translate-y-0 opacity-100 scale-100"
-                     : "translate-y-full opacity-0 scale-90"
-                 }`
-              : `fixed bottom-4 left-[50.5%] transform -translate-x-1/2 w-full max-w-[425px] mx-auto bg-zinc-900 rounded-t-2xl rounded-b-2xl shadow-2xl z-40 transition-all duration-400 ease-in-out h-[60dvh] ${
-                  visible
-                    ? "translate-y-0 opacity-100 scale-100"
-                    : "translate-y-8 opacity-0 scale-90"
-                }`
-          }
-        `}
-        style={{
-          minHeight: isMobile ? "auto" : 550,
-          transformOrigin: "center bottom",
-        }}
+        className={`${styles.sheet} ${visible ? styles.sheetVisible : ""}`}
+        onClick={(e) => e.stopPropagation()}
       >
-        {/* Header - Fixed */}
-        <div
-          className={`flex items-center justify-between px-6 py-3 border-b border-zinc-800 transition-all duration-350 ease-out ${
-            visible ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
-          } ${isMobile ? "sticky top-0 bg-zinc-900 z-10 rounded-t-2xl" : ""}`}
-        >
-          <span className="text-lg font-semibold text-white">
-            Chi tiết về tin
-          </span>
+        <div className={styles.dragHandle} aria-hidden="true" />
+
+        {/* Header */}
+        <div className={styles.header}>
+          <h3 className={styles.headerTitle}>Chi tiết về tin</h3>
           <button
+            type="button"
+            className={styles.closeBtn}
             onClick={handleClose}
-            className="text-zinc-400 hover:text-white text-xl w-8 h-8 flex items-center justify-center rounded-full hover:bg-zinc-800 transition-all duration-150 hover:scale-110"
+            aria-label="Đóng chi tiết về tin"
           >
-            <span aria-label="Đóng">×</span>
+            <X size={20} />
           </button>
         </div>
 
-        {/* Content Container */}
-        <div
-          className={`transition-all duration-400 ease-out ${
-            visible ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
-          } ${
-            isMobile
-              ? "overflow-y-auto h-[calc(85dvh-69px)] px-6"
-              : "px-6 py-4 h-[calc(100%-69px)]"
-          }`}
-          style={{
-            transitionDelay: visible ? "100ms" : "0ms",
-            ...(isMobile && { scrollBehavior: "smooth" }),
-          }}
-        >
-          {/* Story Preview Section */}
-          <div className={isMobile ? "py-4" : ""}>
-            <div
-              className={`flex gap-4 mb-4 transition-all duration-350 ease-out ${
-                visible
-                  ? "translate-y-0 opacity-100"
-                  : "translate-y-4 opacity-0"
-              }`}
-              style={{ transitionDelay: visible ? "150ms" : "0ms" }}
-            >
-              <div className="w-20 h-28 bg-zinc-800 rounded-lg flex-shrink-0 overflow-hidden transition-all duration-200 ease-out hover:scale-105 hover:rotate-1">
-                <div className="w-full h-full bg-gradient-to-br from-purple-500 to-blue-500 flex items-center justify-center">
-                  <span className="text-white text-2xl">📖</span>
-                </div>
-              </div>
-              <div className="w-20 h-28 bg-zinc-800 rounded-lg flex-shrink-0 flex items-center justify-center text-blue-500 font-bold text-2xl hover:bg-zinc-700 transition-all duration-200 ease-out cursor-pointer hover:scale-105 hover:rotate-1">
-                +
-              </div>
-            </div>
-
-            <hr
-              className={`border-zinc-700 mb-4 transition-all duration-350 ease-out ${
-                visible ? "opacity-100 scale-x-100" : "opacity-0 scale-x-0"
-              }`}
-              style={{
-                transitionDelay: visible ? "200ms" : "0ms",
-                transformOrigin: "left",
-              }}
-            />
-
-            <div
-              className={`flex items-center gap-2 text-zinc-300 mb-4 transition-all duration-350 ease-out ${
-                visible
-                  ? "translate-y-0 opacity-100"
-                  : "translate-y-4 opacity-0"
-              }`}
-              style={{ transitionDelay: visible ? "250ms" : "0ms" }}
-            >
-              <svg
-                width="20"
-                height="20"
-                fill="none"
-                viewBox="0 0 24 24"
-                className="transition-transform duration-150 hover:scale-110"
+        {/* Real Story thumbnails strip */}
+        <div className={styles.thumbStrip}>
+          {stories.map((st, idx) => {
+            const thumbSrc =
+              st.mediaType === "video"
+                ? getVideoPosterUrl(st.mediaUrl) || ""
+                : st.mediaUrl;
+            const isActive = idx === currentIndex;
+            return (
+              <button
+                key={st._id || idx}
+                type="button"
+                className={`${styles.storyThumbBtn} ${
+                  isActive ? styles.storyThumbActive : ""
+                }`}
+                aria-label={`Chọn tin số ${idx + 1}`}
+                onClick={() => onSelectStory?.(idx)}
               >
-                <path
-                  fill="currentColor"
-                  d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10Zm0-2a8 8 0 1 1 0-16 8 8 0 0 1 0 16Zm0-7a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm0 2c-2.33 0-7 1.17-7 3.5V20h14v-1.5c0-2.33-4.67-3.5-7-3.5Z"
-                />
-              </svg>
-              <span className="font-semibold">{viewers.length} người xem</span>
-            </div>
-          </div>
+                {thumbSrc ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={thumbSrc}
+                    alt={`Tin ${idx + 1}`}
+                    className={styles.storyThumbImg}
+                  />
+                ) : (
+                  <div className="w-full h-full bg-[#252930] grid place-items-center text-white/70">
+                    <Play size={18} />
+                  </div>
+                )}
+              </button>
+            );
+          })}
 
-          {/* Viewers List - Sử dụng component ViewerRow */}
-          <div
-            className={`space-y-1 ${styles.viewList} ${isMobile ? "pb-6" : ""}`}
-            style={{
-              ...(!isMobile && {
-                maxHeight: "calc(60dvh - 210px)", // Adjusted height
-                overflowY: "auto",
-                overflowX: "hidden",
-                paddingRight: "4px",
-              }),
+          <button
+            type="button"
+            className={styles.addThumbBtn}
+            aria-label="Thêm tin mới"
+            onClick={() => {
+              handleClose();
+              window.dispatchEvent(new CustomEvent("ig:open-create-story"));
             }}
           >
-            {/* Vòng lặp bây giờ sẽ render component ViewerRow */}
-            {viewers.map((viewer, i) => (
-              <div
-                key={viewer._id || i}
-                className={`transition-all duration-350 ease-out ${
-                  visible
-                    ? "translate-y-0 opacity-100"
-                    : "translate-y-6 opacity-0"
-                }`}
-                style={{
-                  transitionDelay: `${250 + i * 70}ms`,
-                }}
-              >
-                <ViewerRow viewer={viewer} />
-              </div>
-            ))}
-          </div>
+            <Plus size={20} strokeWidth={2} />
+            <span className="text-[11px] font-medium">Mới</span>
+          </button>
+        </div>
+
+        {/* Viewer Count */}
+        <div className={styles.countBar}>
+          <Eye size={18} strokeWidth={2} className="text-white/90" />
+          <span>{viewers.length} người xem</span>
+        </div>
+
+        {/* Viewers List */}
+        <div className={styles.viewList}>
+          {viewers.length === 0 ? (
+            <div className={styles.emptyState}>
+              <Eye size={28} strokeWidth={1.6} className="text-white/35" />
+              <span>Chưa có người xem nào</span>
+            </div>
+          ) : (
+            viewers.map((viewer, idx) => (
+              <ViewerRow
+                key={viewer._id || idx}
+                viewer={viewer}
+                onNavigate={handleClose}
+              />
+            ))
+          )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

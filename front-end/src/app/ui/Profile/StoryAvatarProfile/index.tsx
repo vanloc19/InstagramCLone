@@ -47,22 +47,22 @@ const StoryAvatarProfile: React.FC<StoryAvatarProfileProps> = ({
 
   return (
     <div
-      className={`flex flex-col items-center cursor-pointer mr-[30px] max-[735px]:mr-0 max-[480px]:mr-3 ${className}`}
+      className={`flex flex-col items-center cursor-pointer w-full h-full ${className}`}
       onClick={handleClick}
     >
-      <div className="relative flex items-center justify-center w-[156px] h-[156px] max-[480px]:w-[76px] max-[480px]:h-[76px]">
+      <div className="relative flex items-center justify-center w-full h-full">
         <StoryRingProfile
           hasStories={hasStories}
           isViewed={isCurrentlyViewed}
           className="w-full h-full"
         >
-          <div className="w-[138px] h-[138px] max-[480px]:w-[64px] max-[480px]:h-[64px] rounded-full overflow-hidden bg-black flex items-center justify-center ring-2 ring-black">
+          <div className="relative w-full h-full aspect-square rounded-full overflow-hidden bg-[#0c1014]">
             <Image
               src={author.profilePicture || "/api/placeholder/150/150"}
               alt={author.username}
-              width={150}
-              height={150}
-              className="w-full h-full object-cover rounded-full"
+              fill
+              sizes="150px"
+              className="object-cover rounded-full"
               priority
             />
           </div>

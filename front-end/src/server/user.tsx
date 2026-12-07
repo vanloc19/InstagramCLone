@@ -1,9 +1,13 @@
 // server/user.tsx
-import { GetUserResponse } from "@/types/user.type";
 import {
+  GetUserResponse,
   UploadAvatarResponse,
   DeleteAvatarResponse,
   UpdateBioResponse,
+  UpdateProfilePayload,
+  UpdateProfileResponse,
+  ChangePasswordPayload,
+  ChangePasswordResponse,
 } from "@/types/user.type";
 
 export interface DeleteUserResponse {
@@ -82,7 +86,6 @@ export const getUser = async (
     const data = await response.json();
     return data; // Return the entire response which contains the user object
   } catch (error) {
-    console.error("Lỗi khi lấy thông tin người dùng:", error);
     throw error;
   }
 };
@@ -121,7 +124,6 @@ export const deleteUser = async (
 
     return (await response.json()) as DeleteUserResponse;
   } catch (error) {
-    console.error("Lỗi khi xóa người dùng:", error);
     throw error;
   }
 };
@@ -152,13 +154,14 @@ export const uploadAvatar = async (
     }
 
     const data = await response.json();
+    const resolvedPicture = data.profilePicture || data.user?.profilePicture || "";
     return {
       success: data.success,
       message: data.message,
-      profilePicture: data.profilePicture,
+      profilePicture: resolvedPicture,
+      user: data.user,
     };
   } catch (error) {
-    console.error("Lỗi khi tải ảnh đại diện:", error);
     throw error;
   }
 };
@@ -184,7 +187,6 @@ export const deleteAvatar = async (): Promise<DeleteAvatarResponse> => {
 
     return (await response.json()) as DeleteAvatarResponse;
   } catch (error) {
-    console.error("Lỗi khi xóa ảnh đại diện:", error);
     throw error;
   }
 };
@@ -216,7 +218,68 @@ export const updateBio = async (bio: string): Promise<UpdateBioResponse> => {
     const data = await response.json();
     return data as UpdateBioResponse;
   } catch (error) {
-    console.error("Lỗi khi cập nhật bio:", error);
+    throw error;
+  }
+};
+
+export const updateProfile = async (
+  payload: UpdateProfilePayload
+): Promise<UpdateProfileResponse> => {
+  try {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+    const headers: HeadersInit = {
+      "Content-Type": "application/json",
+    };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${BASE_URL}/updateProfile`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(payload),
+      credentials: "include",
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Cập nhật hồ sơ thất bại");
+    }
+
+    return data as UpdateProfileResponse;
+  } catch (error) {
+    throw error;
+  }
+};
+
+export const changePassword = async (
+  payload: ChangePasswordPayload
+): Promise<ChangePasswordResponse> => {
+  try {
+    const token =
+      typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+    const headers: HeadersInit = {
+      "Content-Type": "application/json",
+    };
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${BASE_URL}/changePassword`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(payload),
+      credentials: "include",
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || "Đổi mật khẩu thất bại");
+    }
+
+    return data as ChangePasswordResponse;
+  } catch (error) {
     throw error;
   }
 };
@@ -254,10 +317,6 @@ export const followUserApi = async (
     // ✅ Giả định server trả về { success, message, action, followUser }
     return data as ToggleFollowResponse;
   } catch (error) {
-    console.error(
-      `Lỗi khi thực hiện hành động theo dõi/hủy theo dõi cho user ${targetUserId}:`,
-      error
-    );
     if (error instanceof Error) {
       throw error;
     }
@@ -299,7 +358,6 @@ export const getFollowingApi = async (
 
     return (await response.json()) as GetFollowingResponse;
   } catch (error) {
-    console.error("Lỗi khi lấy danh sách đang theo dõi:", error);
     if (error instanceof Error) {
       throw error;
     }
@@ -341,7 +399,6 @@ export const getFollowersApi = async (
 
     return (await response.json()) as GetFollowersResponse;
   } catch (error) {
-    console.error("Lỗi khi lấy danh sách người theo dõi:", error);
     if (error instanceof Error) {
       throw error;
     }

@@ -3,10 +3,10 @@ import mongoose from 'mongoose';
 import Group from '../models/groupConversation.model.js';
 import Message from '../models/groupMessage.model.js';
 import User from '../models/user.model.js';
-import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
+import { uploadImage, uploadVideo, uploadAudio } from '../utils/cloudinaryUpload.js';
 import { validId, groupError, requireGroupMember, memberView, emitGroupUsers } from '../server/groupAuth.js';
 
-const memberFields = 'username profilePicture';
+const memberFields = 'username fullName profilePicture';
 const messagePopulate = [{ path: 'sender', select: memberFields }, { path: 'replyTo', select: 'text sender', populate: { path: 'sender', select: memberFields } }];
 export function memberIds(value) {
   if (!Array.isArray(value) || value.length > 100) throw groupError(400, 'Danh sách thành viên không hợp lệ');
@@ -22,17 +22,65 @@ function groupName(name) {
   return name.trim();
 }
 export const messageView = message => ({
-  _id: String(message._id), conversationId: String(message.conversationId), sender: memberView(message.sender),
-  text: message.text, mediaUrl: message.mediaUrl, mediaType: message.mediaType,
+  _id: String(message._id),
+  conversationId: String(message.conversationId),
+  sender: memberView(message.sender),
+  type: message.type || 'user',
+  text: message.isRecalled ? '' : message.text,
+  mediaUrl: message.isRecalled ? undefined : message.mediaUrl,
+  mediaType: message.isRecalled ? undefined : message.mediaType,
+  isRecalled: Boolean(message.isRecalled),
+  recalledAt: message.recalledAt || null,
+  ...(message.call ? { call: message.call } : {}),
   replyTo: message.replyTo ? { _id: String(message.replyTo._id), text: message.replyTo.text, sender: memberView(message.replyTo.sender) } : undefined,
-  readBy: (message.readBy || []).map(String), createdAt: message.createdAt,
+  readBy: (message.readBy || []).map(String),
+  createdAt: message.createdAt,
 });
-async function groupView(group, userId) {
+function displayUserName(user) {
+  if (!user) return 'Người dùng';
+  return (user.fullName && String(user.fullName).trim()) || user.username || 'Người dùng';
+}
+async function emitSystemMessage(group, actorId, text, recipients) {
+  try {
+    if (mongoose.connection.readyState !== 1 && Message.create === mongoose.Model.create) {
+      return null;
+    }
+    const recipientIds = (recipients || group.members || []).map(m => m._id || m);
+    const created = await Message.create({
+      conversationId: group._id,
+      sender: actorId,
+      type: 'system',
+      text,
+      readBy: recipientIds,
+    });
+    if (!created || !created._id) return null;
+    const populated = await Message.findById(created._id).populate(messagePopulate);
+    if (!populated) return null;
+    const view = messageView(populated);
+    await Group.updateOne({ _id: group._id }, { $max: { updatedAt: created.createdAt } }, { timestamps: false });
+    group.updatedAt = created.createdAt;
+    emitGroupUsers(recipients || group.members, 'group:message', { groupId: String(group._id), message: view });
+    return view;
+  } catch {
+    return null;
+  }
+}
+export async function groupView(group, userId) {
   const [lastMessage, unreadCount] = await Promise.all([
-    Message.findOne({ conversationId: group._id }).sort({ createdAt: -1, _id: -1 }).populate(messagePopulate),
-    Message.countDocuments({ conversationId: group._id, readBy: { $ne: userId } }),
+    Message.findOne({ conversationId: group._id, deletedFor: { $ne: userId } }).sort({ createdAt: -1, _id: -1 }).populate(messagePopulate),
+    Message.countDocuments({ conversationId: group._id, deletedFor: { $ne: userId }, type: { $ne: 'system' }, readBy: { $ne: userId } }),
   ]);
-  return { _id: String(group._id), name: group.name, creator: String(group.creator), members: group.members.map(memberView), updatedAt: group.updatedAt, unreadCount, lastMessage: lastMessage ? messageView(lastMessage) : undefined };
+  const muted = Array.isArray(group.mutedBy) && group.mutedBy.some(id => String(id) === String(userId));
+  return {
+    _id: String(group._id),
+    name: group.name,
+    creator: String(group.creator),
+    members: group.members.map(memberView),
+    updatedAt: group.updatedAt,
+    unreadCount,
+    muted,
+    lastMessage: lastMessage ? messageView(lastMessage) : undefined,
+  };
 }
 async function publishGroup(group) {
   await Promise.all(group.members.map(async member => emitGroupUsers([member._id], 'group:updated', { group: await groupView(group, member._id) })));
@@ -67,31 +115,160 @@ export const createGroup = handler(async (req, res) => {
 });
 export const getGroup = handler(async (req, res) => res.json({ group: await groupView(await requireGroupMember(req.params.groupId, req.user._id), req.user._id) }));
 export const renameGroup = handler(async (req, res) => {
-  await requireGroupMember(req.params.groupId, req.user._id);
+  const existing = await requireGroupMember(req.params.groupId, req.user._id);
+  if (String(existing.creator) !== String(req.user._id)) {
+    throw groupError(403, 'Chỉ người tạo nhóm mới có quyền đổi tên nhóm');
+  }
   const name = groupName(req.body?.name);
-  const group = await Group.findOneAndUpdate({ _id: req.params.groupId, members: req.user._id }, { $set: { name } }, { new: true, runValidators: true }).populate('members', memberFields);
-  if (!group) throw groupError(403, 'Bạn không phải thành viên nhóm');
+  const group = await Group.findOneAndUpdate(
+    { _id: req.params.groupId, members: req.user._id, creator: req.user._id },
+    { $set: { name } },
+    { new: true, runValidators: true }
+  ).populate('members', memberFields);
+  if (!group) throw groupError(403, 'Chỉ người tạo nhóm mới có quyền đổi tên nhóm');
+  const actor = group.members.find(m => String(m._id) === String(req.user._id)) || req.user;
+  await emitSystemMessage(group, req.user._id, `${displayUserName(actor)} đã đổi tên nhóm thành "${name}"`, group.members);
   await publishGroup(group);
   res.json({ group: await groupView(group, req.user._id) });
 });
 export const addGroupMembers = handler(async (req, res) => {
-  await requireGroupMember(req.params.groupId, req.user._id);
+  const before = await requireGroupMember(req.params.groupId, req.user._id);
+  const existingIds = new Set(before.members.map(m => String(m._id || m)));
   const ids = memberIds(req.body?.memberIds);
   if (!ids.length) throw groupError(400, 'Chọn thành viên cần mời');
-  await existingUsers(ids);
+  const invitedUsers = await existingUsers(ids);
   const objectIds = ids.map(id => new mongoose.Types.ObjectId(id));
   const union = { $setUnion: ['$members', objectIds] };
   // The union size is checked inside the same atomic write, including concurrent invitations.
   const group = await Group.findOneAndUpdate({ _id: req.params.groupId, members: req.user._id, $expr: { $lte: [{ $size: union }, 100] } }, [ { $set: { members: union, updatedAt: '$$NOW' } } ], { new: true }).populate('members', memberFields);
   if (!group) throw groupError(409, 'Nhóm đã đạt giới hạn 100 thành viên');
+  const newlyAdded = invitedUsers.filter(u => !existingIds.has(String(u._id)));
+  if (newlyAdded.length > 0) {
+    const actor = group.members.find(m => String(m._id) === String(req.user._id)) || req.user;
+    const names = newlyAdded.map(displayUserName).join(', ');
+    await emitSystemMessage(group, req.user._id, `${displayUserName(actor)} đã thêm ${names} vào nhóm`, group.members);
+  }
   await publishGroup(group);
   res.json({ group: await groupView(group, req.user._id) });
 });
+export const removeGroupMember = handler(async (req, res) => {
+  const existing = await requireGroupMember(req.params.groupId, req.user._id);
+  if (String(existing.creator) !== String(req.user._id)) {
+    throw groupError(403, 'Chỉ người tạo nhóm mới có quyền xóa thành viên khỏi nhóm');
+  }
+  const targetId = validId(req.params.memberId);
+  if (targetId === String(req.user._id)) {
+    throw groupError(400, 'Không thể tự xóa chính mình khỏi nhóm, hãy dùng chức năng Rời khỏi nhóm');
+  }
+  const targetMember = existing.members.find(m => String(m._id || m) === targetId);
+  if (!targetMember) {
+    throw groupError(404, 'Người dùng không phải thành viên nhóm');
+  }
+  const actor = existing.members.find(m => String(m._id || m) === String(req.user._id)) || req.user;
+  const targetUser = typeof targetMember === 'object' && targetMember.username
+    ? targetMember
+    : await User.findById(targetId).select(memberFields);
+  const group = await Group.findOneAndUpdate(
+    { _id: req.params.groupId, creator: req.user._id, members: targetId },
+    { $pull: { members: new mongoose.Types.ObjectId(targetId), mutedBy: new mongoose.Types.ObjectId(targetId) } },
+    { new: true }
+  ).populate('members', memberFields);
+  if (!group) throw groupError(404, 'Không tìm thấy nhóm hoặc thành viên');
+  emitGroupUsers([targetId], 'group:removed', { groupId: String(group._id), removedBy: String(req.user._id) });
+  await emitSystemMessage(
+    group,
+    req.user._id,
+    `${displayUserName(actor)} đã xóa ${displayUserName(targetUser)} khỏi nhóm`,
+    group.members
+  );
+  await publishGroup(group);
+  res.json({ group: await groupView(group, req.user._id) });
+});
+export const leaveGroup = handler(async (req, res) => {
+  const existing = await requireGroupMember(req.params.groupId, req.user._id);
+  const actorId = String(req.user._id);
+  const actor = existing.members.find(m => String(m._id || m) === actorId) || req.user;
+  const remaining = existing.members.filter(m => String(m._id || m) !== actorId);
+  if (remaining.length === 0) {
+    await Promise.all([
+      Message.deleteMany({ conversationId: existing._id }),
+      Group.deleteOne({ _id: existing._id }),
+    ]);
+    emitGroupUsers([actorId], 'group:left', { groupId: String(existing._id) });
+    return res.json({ ok: true, deleted: true, groupId: String(existing._id) });
+  }
+  const update = {
+    $pull: {
+      members: new mongoose.Types.ObjectId(actorId),
+      mutedBy: new mongoose.Types.ObjectId(actorId),
+    },
+  };
+  if (String(existing.creator) === actorId) {
+    const nextCreatorId = remaining[0]._id || remaining[0];
+    update.$set = { creator: nextCreatorId };
+  }
+  const group = await Group.findOneAndUpdate(
+    { _id: existing._id, members: req.user._id },
+    update,
+    { new: true }
+  ).populate('members', memberFields);
+  emitGroupUsers([actorId], 'group:left', { groupId: String(existing._id) });
+  if (group) {
+    await emitSystemMessage(
+      group,
+      req.user._id,
+      `${displayUserName(actor)} đã rời khỏi nhóm`,
+      group.members
+    );
+    await publishGroup(group);
+  }
+  res.json({ ok: true, groupId: String(existing._id) });
+});
+export const toggleGroupMute = handler(async (req, res) => {
+  await requireGroupMember(req.params.groupId, req.user._id);
+  const muted = Boolean(req.body?.muted);
+  const update = muted
+    ? { $addToSet: { mutedBy: req.user._id } }
+    : { $pull: { mutedBy: req.user._id } };
+  await Group.updateOne({ _id: req.params.groupId, members: req.user._id }, update);
+  res.json({ ok: true, muted });
+});
+export const recallGroupMessage = handler(async (req, res) => {
+  const group = await requireGroupMember(req.params.groupId, req.user._id);
+  const messageId = validId(req.params.messageId);
+  const existing = await Message.findOne({ _id: messageId, conversationId: group._id });
+  if (!existing) throw groupError(404, 'Không tìm thấy tin nhắn');
+  if (existing.type === 'system') throw groupError(400, 'Không thể thu hồi thông báo hệ thống');
+  if (String(existing.sender) !== String(req.user._id)) {
+    throw groupError(403, 'Bạn chỉ có thể thu hồi tin nhắn của mình');
+  }
+  const recalledAt = new Date();
+  await Message.updateOne(
+    { _id: messageId, conversationId: group._id },
+    { $set: { isRecalled: true, recalledAt, text: '', mediaUrl: null, mediaType: null } }
+  );
+  emitGroupUsers(group.members, 'group:messageRecalled', {
+    groupId: String(group._id),
+    messageId: String(messageId),
+    recalledAt,
+  });
+  res.json({ ok: true, messageId: String(messageId), recalledAt });
+});
+export const deleteGroupMessageForMe = handler(async (req, res) => {
+  await requireGroupMember(req.params.groupId, req.user._id);
+  const messageId = validId(req.params.messageId);
+  const updated = await Message.updateOne(
+    { _id: messageId, conversationId: req.params.groupId },
+    { $addToSet: { deletedFor: req.user._id } }
+  );
+  if (!updated.matchedCount) throw groupError(404, 'Không tìm thấy tin nhắn');
+  res.json({ ok: true, messageId: String(messageId) });
+});
 export const getGroupMessages = handler(async (req, res) => {
   await requireGroupMember(req.params.groupId, req.user._id);
-  const limit = req.query.limit === undefined ? 30 : Number(req.query.limit);
+  const limit = req.query.limit === undefined ? 50 : Number(req.query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw groupError(400, 'Giới hạn trang cần từ 1 đến 50');
-  const filter = { conversationId: req.params.groupId };
+  const filter = { conversationId: req.params.groupId, deletedFor: { $ne: req.user._id } };
   if (req.query.before !== undefined) {
     const cursor = await Message.findOne({ _id: validId(req.query.before), conversationId: req.params.groupId });
     if (!cursor) throw groupError(400, 'Mốc trang không thuộc nhóm');
@@ -113,9 +290,9 @@ export const sendGroupMessage = handler(async (req, res) => {
   }
   let mediaUrl, mediaType;
   if (req.file) {
-    mediaType = req.file.mimetype.startsWith('image/') ? 'image' : req.file.mimetype.startsWith('video/') ? 'video' : null;
-    if (!mediaType || req.file.size > (mediaType === 'image' ? 10 : 100) * 1024 * 1024) throw groupError(400, 'Ảnh tối đa 10MB, video tối đa 100MB');
-    const uploaded = await (mediaType === 'image' ? uploadImage : uploadVideo)(req.file.path, `messenger/groups/${mediaType}`);
+    mediaType = ['image', 'video', 'audio'].find(type => req.file.mimetype.startsWith(`${type}/`));
+    if (!mediaType || req.file.size > (mediaType === 'video' ? 100 : 10) * 1024 * 1024) throw groupError(400, 'Ảnh/audio tối đa 10MB, video tối đa 100MB');
+    const uploaded = await ({ image: uploadImage, video: uploadVideo, audio: uploadAudio }[mediaType])(req.file.path, `messenger/groups/${mediaType}`);
     mediaUrl = uploaded.secure_url;
   }
   const created = await Message.create({ conversationId: group._id, sender: req.user._id, text: text.trim(), replyTo: reply?._id, mediaUrl, mediaType, readBy: [req.user._id] });

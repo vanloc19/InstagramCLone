@@ -50,12 +50,11 @@ export const useAdaptiveBackground = (
         }));
 
         processedStories.current.add(currentStory._id);
-      } catch (error) {
-        console.error("Failed to analyze image background:", error);
+      } catch {
         // Fallback to default
         setSlideBackgrounds((prev) => ({
           ...prev,
-          [currentStory._id]: "#0d1015",
+          [currentStory._id]: "#0c1014",
         }));
         processedStories.current.add(currentStory._id);
       }
@@ -66,7 +65,7 @@ export const useAdaptiveBackground = (
       // Fallback nếu load image thất bại
       setSlideBackgrounds((prev) => ({
         ...prev,
-        [currentStory._id]: "#0d1015",
+        [currentStory._id]: "#0c1014",
       }));
       processedStories.current.add(currentStory._id);
     };
@@ -111,7 +110,7 @@ export const useAdaptiveBackground = (
         } catch {
           setSlideBackgrounds((prev) => ({
             ...prev,
-            [story._id]: "#0d1015",
+            [story._id]: "#0c1014",
           }));
           processedStories.current.add(story._id);
         }
@@ -121,7 +120,7 @@ export const useAdaptiveBackground = (
       img.onerror = () => {
         setSlideBackgrounds((prev) => ({
           ...prev,
-          [story._id]: "#0d1015",
+          [story._id]: "#0c1014",
         }));
         processedStories.current.add(story._id);
       };
@@ -133,11 +132,11 @@ export const useAdaptiveBackground = (
   const getSlideBackground = (storyId: string, mediaType: string): string => {
     // Video luôn dùng màu mặc định
     if (mediaType.startsWith("video")) {
-      return "#0d1015";
+      return "#0c1014";
     }
 
     // Image thì dùng màu đã phân tích hoặc default
-    return slideBackgrounds[storyId] || "#0d1015";
+    return slideBackgrounds[storyId] || "#0c1014";
   };
 
   return { getSlideBackground };

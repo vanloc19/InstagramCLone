@@ -2,27 +2,32 @@
 
 import Image from "next/image";
 import styles from "./Messenger.module.scss";
-import { ChevronDown, Edit, Search, X, ArrowLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, Edit, Search, X } from "lucide-react";
+import { CreateGroupIcon } from './ComposerIcons';
+import { useUser } from "@/app/hooks/useUser";
 import type { User } from "@/types/user.type";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useRef } from "react";
 import { useCheckOnline } from "@/app/hooks/useCheckOnline";
 import { OnlineIndicator } from "@/components/OnlineIndicator";
 import {
-  getRecentChats,
   type RecentChat,
+  type SearchMessengerUser,
+  searchMessenger,
   markMessagesAsRead as markMessagesAsReadApi,
 } from "@/server/messenger";
-import { socketService, type MessageData } from "@/server/socket";
+import { loadInbox, loadMoreInbox, markInboxRead, useInboxStore } from '@/store/inbox';
 import StoryAvatar from "@/components/Story/StoryAvatar";
 import { SiderBarSkeleton } from "@/Skeleton/siderbar";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
-import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import { usePresenceStore } from "@/store/presenceStore";
 import { useAppDispatch } from "@/store/hooks";
 import { markConversationEmpty } from "@/store/messengerSlice";
 import type { GroupConversation } from "@/server/groups";
+import type { NoteItem } from "@/server/notes";
 import GroupAvatar from './GroupAvatar';
+import NotesTray from './NotesTray';
 import { formatMessageTime } from './messageTime';
+import { callLabel } from './callRecord';
 
 type UserWithStory = User & {
   hasStory?: boolean;
@@ -43,7 +48,12 @@ type SiderBarProps = {
   selectedGroupId?: string | null;
   onSelectGroup?: (id: string) => void;
   onCreateGroup?: () => void;
+  onNewMessage?: () => void;
   groupError?: string;
+  ownNote?: NoteItem | null;
+  peerNotes?: NoteItem[];
+  onClickOwnNote?: () => void;
+  onClickPeerNote?: (note: NoteItem) => void;
 };
 
 interface ExtendedUser extends User {
@@ -69,193 +79,83 @@ export default function SiderBar({
   setSelectedUser,
   setShowMainChat,
   preview = false,
-  onClose,
   groups = [],
   selectedGroupId,
   onSelectGroup,
   onCreateGroup,
+  onNewMessage,
   groupError,
+  ownNote = null,
+  peerNotes = [],
+  onClickOwnNote,
+  onClickPeerNote,
 }: SiderBarProps) {
   const dispatch = useAppDispatch();
+  const { user: currentUser } = useUser();
   const [searchQuery, setSearchQuery] = useState("");
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isSearchActive, setIsSearchActive] = useState(false);
+  const [remoteSearchUsers, setRemoteSearchUsers] = useState<SearchMessengerUser[]>([]);
+  const [remoteSearchGroups, setRemoteSearchGroups] = useState<GroupConversation[]>([]);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const sidebarRef = useRef<HTMLDivElement>(null);
   const [username, setUsername] = useState("Người dùng");
-  const router = useRouter();
   const currentUserIdRef = useRef<string | null>(null);
-  const [userIdForSocket, setUserIdForSocket] = useState<string | null>(null);
+  const recentChats = useRecentChatsStore(state => state.recentChats);
+  const hasLoadedChats = useRecentChatsStore(state => state.hasLoaded);
+  const inbox = useInboxStore();
 
-  const {
-    recentChats,
-    hasLoaded: hasLoadedChats,
-    setRecentChats,
-    updateRecentChat,
-  } = useRecentChatsStore();
+  // Official Instagram Direct Search: server-backed debounced query when search mode is active
+  useEffect(() => {
+    if (!isSearchActive || preview) return;
+    let cancelled = false;
+    const q = searchQuery.trim();
+    const timer = setTimeout(() => {
+      setIsSearchingRemote(true);
+      void searchMessenger(q)
+        .then((res) => {
+          if (cancelled) return;
+          setRemoteSearchUsers(Array.isArray(res.users) ? res.users : []);
+          setRemoteSearchGroups(Array.isArray(res.groups) ? res.groups : []);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setRemoteSearchUsers([]);
+          setRemoteSearchGroups([]);
+        })
+        .finally(() => {
+          if (!cancelled) setIsSearchingRemote(false);
+        });
+    }, q ? 180 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isSearchActive, searchQuery, preview]);
 
-  const showSidebarSkeleton = useDelayedLoading(
-    isLoading && !hasLoadedChats && recentChats.length === 0,
-    180
-  );
+  const exitSearchMode = () => {
+    setIsSearchActive(false);
+    setSearchQuery("");
+    searchInputRef.current?.blur();
+  };
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const idFromStorage = localStorage.getItem("id");
       const nameFromStorage = localStorage.getItem("username");
       currentUserIdRef.current = idFromStorage;
-      setUserIdForSocket(idFromStorage);
       if (nameFromStorage) setUsername(nameFromStorage);
     }
   }, []);
 
   const { isUserOnline } = useCheckOnline(availableUsers);
-
-  const markChatMessageAsRead = useCallback(
-    (messageId: string, chatUserId: string) => {
-      const updated = recentChats.map((chat) => {
-        if (
-          chat.user._id === chatUserId &&
-          chat.lastMessage &&
-          chat.lastMessage._id === messageId &&
-          !chat.lastMessage.isOwnMessage
-        ) {
-          return {
-            ...chat,
-            lastMessage: {
-              ...chat.lastMessage,
-              isRead: true,
-            },
-          };
-        }
-        return chat;
-      });
-      setRecentChats(updated);
-    },
-    [recentChats, setRecentChats]
-  );
-
-  const updateRecentChatItem = useCallback(
-    (newChatData: RecentChat) => {
-      if (!newChatData.user) {
-        return;
-      }
-      updateRecentChat({
-        ...newChatData,
-        user: {
-          ...newChatData.user,
-          isOnline: isUserOnline(newChatData.user._id),
-        },
-      });
-    },
-    [isUserOnline, updateRecentChat]
-  );
-
-  const handleNewMessage = useCallback(
-    (messageData: MessageData) => {
-      const currentId = currentUserIdRef.current;
-      if (!currentId) return;
-
-      const isOwnMessage = messageData.senderId === currentId;
-      const chatPartnerId = isOwnMessage
-        ? messageData.receiverId
-        : messageData.senderId;
-
-      let chatPartnerUser: Partial<ExtendedUser> = {};
-      if (isOwnMessage) {
-        const receiverDetails =
-          availableUsers.find((u) => u._id === messageData.receiverId) ||
-          (selectedUser?._id === messageData.receiverId ? selectedUser : null);
-        chatPartnerUser = receiverDetails
-          ? { ...receiverDetails }
-          : { _id: messageData.receiverId, username: "Người dùng" };
-      } else if (messageData.author) {
-        chatPartnerUser = { ...messageData.author };
-      } else {
-        const senderDetails = availableUsers.find(
-          (u) => u._id === messageData.senderId
-        );
-        chatPartnerUser = senderDetails
-          ? { ...senderDetails }
-          : { _id: messageData.senderId, username: "Người dùng" };
-      }
-
-      const recentChatItem: RecentChat = {
-        user: {
-          _id: chatPartnerId,
-          username: chatPartnerUser.username || "Người dùng",
-          profilePicture: chatPartnerUser.profilePicture || "",
-          checkMark: chatPartnerUser.checkMark || false,
-          isOnline: isUserOnline(chatPartnerId),
-          lastActive: String(
-            chatPartnerUser.lastActive || new Date().toISOString()
-          ),
-          lastOnline: String(
-            chatPartnerUser.lastOnline || new Date().toISOString()
-          ),
-        },
-        lastMessage: {
-          _id: messageData._id,
-          message: messageData.message,
-          senderId: messageData.senderId,
-          isOwnMessage,
-          createdAt: messageData.createdAt,
-          isRead: isOwnMessage ? true : messageData.isRead,
-        },
-      };
-      updateRecentChatItem(recentChatItem);
-    },
-    [availableUsers, selectedUser, isUserOnline, updateRecentChatItem]
-  );
-
   useEffect(() => {
-    if (!userIdForSocket) return;
-
-    socketService.initSocket();
-    socketService.registerUser(userIdForSocket);
-
-    const handleIncomingMessageCallback = (data: MessageData) =>
-      handleNewMessage(data);
-    const handleMessageReadUpdateCallback = (data: {
-      messageId: string;
-      chatUserId: string;
-    }) => markChatMessageAsRead(data.messageId, data.chatUserId);
-
-    socketService.onUpdateMessageRead(handleMessageReadUpdateCallback);
-    socketService.onReceiveMessageSiderBar(handleIncomingMessageCallback);
-
-    return () => {
-      socketService.offUpdateMessageRead(handleMessageReadUpdateCallback);
-      socketService.offReceiveMessageSiderBar(handleIncomingMessageCallback);
-    };
-  }, [userIdForSocket, handleNewMessage, markChatMessageAsRead]);
-
-  useEffect(() => {
-    const fetchAndSetRecentChats = async () => {
-      const userId = currentUserIdRef.current;
-      if (!userId) {
-        setRecentChats([]);
-        return;
-      }
-      if (hasLoadedChats) {
-        setIsLoading(false);
-        return;
-      }
-      try {
-        setIsLoading(true);
-        const chats = await getRecentChats();
-        const filtered = chats.filter((chat) => Boolean(chat.user));
-        setRecentChats(filtered);
-      } catch (error) {
-        console.error("Error fetching recent chats:", error);
-        setRecentChats([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (userIdForSocket) {
-      fetchAndSetRecentChats();
+    if (recentChats.length > 0) {
+      usePresenceStore.getState().seedFromUsers(recentChats.map((c) => c.user));
     }
-  }, [userIdForSocket, hasLoadedChats, setRecentChats]);
+  }, [recentChats]);
+
+  const markChatMessageAsRead = markInboxRead;
 
   useEffect(() => {
     const currentUserId = currentUserIdRef.current;
@@ -329,7 +229,7 @@ export default function SiderBar({
 
   const handleUserClick = (user: User) => {
     // Nếu recentChats đã load xong và người này chưa từng nhắn tin -> đánh dấu rỗng ngay lập tức (0 skeleton, 0 delay)
-    if (hasLoadedChats && !recentChats.some((c) => c.user?._id === user._id)) {
+    if (hasLoadedChats && !inbox.hasMore && !inbox.error && !recentChats.some((c) => c.user?._id === user._id)) {
       dispatch(markConversationEmpty(user._id));
     }
     setSelectedUser(user);
@@ -349,7 +249,11 @@ export default function SiderBar({
         ? lastMessage.isOwnMessage
         : lastMessage.senderId === currentId;
 
-    let messageText = lastMessage.message;
+    let messageText = lastMessage.isRecalled
+      ? "Tin nhắn đã được thu hồi"
+      : lastMessage.call
+      ? callLabel(lastMessage.call)
+      : lastMessage.message;
     if (messageText && messageText.length > 25) {
       messageText = messageText.substring(0, 25) + "...";
     }
@@ -376,8 +280,23 @@ export default function SiderBar({
     );
   });
 
+  const conversations = [
+    ...groups.filter(group => group.name.toLocaleLowerCase().includes(normalizedQuery)).map(group => ({
+      kind: 'group' as const, group, timestamp: Date.parse(group.lastMessage?.createdAt || group.updatedAt) || 0,
+    })),
+    ...filteredChats.map(chat => ({
+      kind: 'direct' as const, chat, timestamp: Date.parse(chat.lastMessage?.createdAt || '') || 0,
+    })),
+  ].sort((a, b) => b.timestamp - a.timestamp);
+
   const chatUserIds = recentChats.map((chat) => chat.user._id);
-  const filteredAvailableUsers = availableUsers.filter((user) => {
+  const recipientUsers = normalizedQuery ? availableUsers : inbox.recipients.map(user =>
+    availableUsers.find(person => person._id === user._id) || {
+      ...user, id: user._id, fullName: user.fullName || user.username, profilePicture: user.profilePicture || '',
+      email: '', phoneNumber: 0, bio: '', followers: [], following: [], isPrivate: false,
+      authType: 'local', createdAt: '', updatedAt: '',
+    });
+  const filteredAvailableUsers = recipientUsers.filter((user) => {
     if (chatUserIds.includes(user._id)) return false;
     const currentId = currentUserIdRef.current;
     const isSelf = Boolean(user.isSelf || (currentId && user._id === currentId));
@@ -393,17 +312,23 @@ export default function SiderBar({
     );
   });
 
-  const handleBackClick = () => {
-    router.push("/");
-  };
-
-  if (showSidebarSkeleton) {
+  if (!inbox.ready) {
     return <SiderBarSkeleton preview={preview} />;
   }
 
   return (
     <div
-      className={`bg-[#0f0f0f] border-r border-[#222] flex flex-col w-full ${styles.sidebar}`}
+      ref={sidebarRef}
+      data-messenger-sidebar="true"
+      className={`bg-[#0c1014] border-r border-[#262626] flex flex-col w-full ${styles.sidebar}`}
+      onDragStart={event => event.preventDefault()}
+      onScroll={(event) => {
+        if (preview || isSearchActive) return;
+        const list = event.currentTarget;
+        if (list.scrollHeight - list.scrollTop - list.clientHeight < 160) {
+          void loadMoreInbox();
+        }
+      }}
       style={
         preview
           ? {
@@ -415,17 +340,10 @@ export default function SiderBar({
           : {}
       }
     >
-      <div className="flex justify-between items-center px-4 py-3 border-b border-[#222]">
-        <div className="flex items-center">
-          <button
-            type="button"
-            onClick={handleBackClick}
-            className={`md:hidden w-9 h-9 rounded-full bg-[#1a1a1a] hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors mr-3 ${styles.backButton}`}
-          >
-            <ArrowLeft className="h-5 w-5 text-gray-200" />
-          </button>
+      <div className={`flex justify-between items-center px-4 py-3 border-b border-[#262626] ${styles.sidebarHeader}`}>
+        <div className={`flex items-center ${styles.sidebarHeaderTitleGroup}`}>
           <h1
-            className={`font-bold text-[1.25rem] text-white${
+            className={`font-bold text-[1.25rem] text-[#f5f5f5]${
               preview ? " !text-lg" : ""
             }`}
             style={preview ? { fontSize: "1.1rem" } : {}}
@@ -433,100 +351,330 @@ export default function SiderBar({
             {username}
           </h1>
           <ChevronDown
-            className={`ml-2 h-4 w-4 text-gray-300 ${styles.chevronDown}`}
+            className={`ml-1.5 h-4 w-4 text-[#f5f5f5] ${styles.chevronDown}`}
           />
         </div>
-        {preview && onClose ? (
-          <button
+        {preview ? null : <button
             type="button"
-            className="w-9 h-9 rounded-full bg-[#1a1a1a] hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors"
-            onClick={onClose}
-            aria-label="Đóng Messenger"
+            onClick={onNewMessage || onCreateGroup}
+            aria-label="Tin nhắn mới"
+            className={`w-9 h-9 rounded-full bg-[#25292e] hover:bg-[#363c44] flex items-center justify-center cursor-pointer transition-colors ${styles.backButton} ${styles.composeHeaderBtn}`}
           >
-            <X className="h-4 w-4 text-gray-200" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onCreateGroup}
-            aria-label="Tạo hội thoại nhóm"
-            className={`w-9 h-9 rounded-full bg-[#1a1a1a] hover:bg-[#2a2a2a] flex items-center justify-center cursor-pointer transition-colors ${styles.backButton}`}
-          >
-            <Edit className="h-4 w-4 text-gray-200" />
-          </button>
-        )}
+            <Edit className="h-4 w-4 text-[#f5f5f5]" />
+          </button>}
       </div>
 
-      <div className="px-4 py-3">
+      <div className={styles.searchArea} hidden={preview}>
+        {isSearchActive && (
+          <button
+            type="button"
+            className={styles.searchBackBtn}
+            onClick={exitSearchMode}
+            aria-label="Quay lại"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
         <div
-          className={`relative flex items-center bg-[#1a1a1a] rounded-full px-3 py-2 transition-all ${
+          className={`relative flex items-center bg-[#25292e] rounded-full px-3 py-2 transition-all ${
             styles.searchInput
-          } ${isSearchFocused ? "ring-1 ring-blue-500" : ""}`}
+          }`}
         >
-          <Search className="h-4 w-4 text-gray-400 mr-2 flex-shrink-0" />
+          {!isSearchActive && (
+            <Search className="h-4 w-4 text-[#a8a8a8] mr-2 flex-shrink-0" />
+          )}
           <input
+            ref={searchInputRef}
             type="text"
-            placeholder="Tìm kiếm trên Messenger"
+            placeholder="Tìm kiếm"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            onFocus={() => setIsSearchFocused(true)}
-            onBlur={() => setIsSearchFocused(false)}
-            className="flex-1 bg-transparent text-white placeholder-gray-400 text-sm outline-none"
+            onFocus={() => {
+              setIsSearchActive(true);
+              sidebarRef.current?.scrollTo({ top: 0, behavior: "auto" });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                exitSearchMode();
+              }
+            }}
+            className="flex-1 bg-transparent text-[#f8f9f9] placeholder-[#a2aab4] text-sm outline-none"
           />
           {searchQuery && (
             <button
               type="button"
-              onClick={() => setSearchQuery("")}
-              className="ml-2 w-5 h-5 rounded-full bg-gray-500 hover:bg-gray-400 flex items-center justify-center transition-colors"
+              onClick={() => {
+                setSearchQuery("");
+                searchInputRef.current?.focus();
+              }}
+              aria-label="Xóa tìm kiếm"
+              className="ml-2 w-5 h-5 rounded-full bg-[#555555] hover:bg-[#737373] flex items-center justify-center transition-colors flex-shrink-0"
             >
-              <X className="h-3 w-3 text-white" />
+              <X className="h-3 w-3 text-[#0c1014]" />
             </button>
           )}
         </div>
       </div>
 
+      {!preview && !isSearchActive && (
+        <NotesTray
+          currentUser={currentUser}
+          ownNote={ownNote}
+          notes={peerNotes}
+          onClickOwnNote={() => onClickOwnNote?.()}
+          onClickPeerNote={(note) => onClickPeerNote?.(note)}
+        />
+      )}
+
+      {!preview && isSearchActive ? (
+        <div
+          className="flex-1 overflow-y-auto py-1"
+          style={{
+            scrollbarWidth: "thin",
+            scrollbarColor: "var(--ig-scroll-thumb) transparent",
+          }}
+        >
+          {(() => {
+            const matchedGroups = normalizedQuery
+              ? [
+                  ...new Map(
+                    [
+                      ...groups.filter((g) =>
+                        g.name.toLowerCase().includes(normalizedQuery)
+                      ),
+                      ...remoteSearchGroups,
+                    ].map((g) => [g._id, g])
+                  ).values(),
+                ]
+              : [];
+
+            const localMatchedUsers = availableUsers.filter((u) => {
+              const isSelf = Boolean(
+                u.isSelf ||
+                  (currentUserIdRef.current &&
+                    u._id === currentUserIdRef.current)
+              );
+              if (!normalizedQuery) return !isSelf;
+              const fullName = (u.fullName || "").toLowerCase();
+              return (
+                u.username.toLowerCase().includes(normalizedQuery) ||
+                fullName.includes(normalizedQuery) ||
+                (isSelf &&
+                  ("bạn".includes(normalizedQuery) ||
+                    "tôi".includes(normalizedQuery) ||
+                    "me".includes(normalizedQuery)))
+              );
+            });
+
+            const mergedUsersMap = new Map<string, SearchMessengerUser>();
+            for (const chat of filteredChats) {
+              if (!chat.user) continue;
+              if (!normalizedQuery && chat.user._id === currentUserIdRef.current) continue;
+              mergedUsersMap.set(chat.user._id, {
+                _id: chat.user._id,
+                username: chat.user.username,
+                fullName: chat.user.fullName || "",
+                profilePicture: chat.user.profilePicture || "",
+                checkMark: chat.user.checkMark,
+                isOnline: chat.user.isOnline,
+                lastActive: chat.user.lastActive,
+                lastOnline: chat.user.lastOnline,
+              });
+            }
+            for (const u of localMatchedUsers) {
+              if (!mergedUsersMap.has(u._id)) {
+                mergedUsersMap.set(u._id, {
+                  _id: u._id,
+                  username: u.username,
+                  fullName: u.fullName || "",
+                  profilePicture: u.profilePicture || "",
+                  checkMark: u.checkMark,
+                  isOnline: isUserOnline(u._id),
+                  lastActive: u.lastActive ? String(u.lastActive) : "",
+                  lastOnline: u.lastOnline ? String(u.lastOnline) : "",
+                });
+              }
+            }
+            for (const u of remoteSearchUsers) {
+              if (!normalizedQuery && u.isSelf) continue;
+              const existing = mergedUsersMap.get(u._id);
+              mergedUsersMap.set(u._id, {
+                ...(existing || {}),
+                ...u,
+                bio: u.bio || existing?.bio || "",
+              });
+            }
+
+            const matchedUsers = [...mergedUsersMap.values()];
+
+            if (isSearchingRemote && matchedUsers.length === 0 && matchedGroups.length === 0) {
+              return (
+                <p className="text-sm text-[#a8a8a8] text-center py-8">
+                  Đang tìm kiếm...
+                </p>
+              );
+            }
+
+            if (matchedGroups.length === 0 && matchedUsers.length === 0) {
+              return (
+                <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
+                  <p className="text-[#f5f5f5] font-medium">
+                    Không tìm thấy kết quả nào
+                  </p>
+                  <p className="text-[#a8a8a8] text-sm mt-1">
+                    Thử tìm kiếm với tên hoặc tên người dùng khác.
+                  </p>
+                </div>
+              );
+            }
+
+            return (
+              <>
+                {matchedGroups.length > 0 && (
+                  <div>
+                    <div className={styles.searchSectionTitle}>Nhóm</div>
+                    {matchedGroups.map((group) => (
+                      <button
+                        key={`search-group:${group._id}`}
+                        type="button"
+                        className={styles.searchResultRow}
+                        onClick={() => {
+                          onSelectGroup?.(group._id);
+                          exitSearchMode();
+                        }}
+                      >
+                        <GroupAvatar
+                          members={group.members.filter(
+                            (m) => m._id !== currentUserIdRef.current
+                          )}
+                          size={56}
+                          label={group.name}
+                        />
+                        <span className={styles.searchResultMeta}>
+                          <strong>{group.name}</strong>
+                          <span>{group.members.length} thành viên</span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {matchedUsers.length > 0 && (
+                  <div>
+                    {normalizedQuery && (
+                      <div className={styles.searchSectionTitle}>
+                        Tài khoản khác
+                      </div>
+                    )}
+                    {matchedUsers.map((u) => {
+                      const displayName = u.fullName?.trim() || u.username;
+                      return (
+                        <button
+                          key={`search-user:${u._id}`}
+                          type="button"
+                          className={styles.searchResultRow}
+                          onClick={() => {
+                            const userObj: ExtendedUser = {
+                              _id: u._id,
+                              id: u._id,
+                              username: u.username,
+                              fullName: displayName,
+                              profilePicture: u.profilePicture || "",
+                              checkMark: Boolean(u.checkMark),
+                              isOnline: Boolean(u.isOnline),
+                              lastActive: u.lastActive || "",
+                              lastOnline: u.lastOnline || "",
+                              email: "",
+                              phoneNumber: 0,
+                              bio: u.bio || "",
+                              followers: [],
+                              following: [],
+                              isPrivate: false,
+                              authType: "local",
+                              createdAt: "",
+                              updatedAt: "",
+                            };
+                            handleUserClick(userObj as User);
+                            exitSearchMode();
+                          }}
+                        >
+                          <span className={styles.searchResultAvatar}>
+                            {u.profilePicture ? (
+                              <Image
+                                src={u.profilePicture}
+                                alt={displayName}
+                                fill
+                                sizes="56px"
+                                className="object-cover"
+                              />
+                            ) : (
+                              <span className="text-lg font-semibold text-[#f5f5f5]">
+                                {displayName.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                          </span>
+                          <span className={styles.searchResultMeta}>
+                            <strong>{displayName}</strong>
+                            <span>{u.username}</span>
+                            {u.bio && <small>{u.bio}</small>}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      ) : (
       <div className={`flex flex-col flex-1 min-h-0 overflow-hidden ${styles.chatList}`}>
-        <div className="flex px-4 pb-2 flex-shrink-0">
+        <div className={`flex px-4 pb-2 flex-shrink-0 ${styles.inboxTabs}`} hidden={preview}>
           <button
             type="button"
-            className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+            className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-[#f5f5f5] transition-colors"
           >
-            Hộp thư
+            Tin nhắn
           </button>
           <button
             type="button"
             onClick={onCreateGroup}
             aria-label="Tạo hội thoại nhóm"
-            className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-gray-300 hover:bg-[#1a1a1a] transition-colors"
+            className="py-2 px-3 rounded-full text-sm font-medium text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors inline-flex items-center gap-1.5"
           >
-            Tạo nhóm
+            <CreateGroupIcon size={18} />
+            <span>Tạo nhóm</span>
           </button>
         </div>
 
         <div
-          className="flex-1 overflow-y-auto px-2 py-1"
+          className={`flex-1 overflow-y-auto py-1 ${styles.chatListScroll}`}
+          onScroll={event => { const list = event.currentTarget; if (list.scrollHeight - list.scrollTop - list.clientHeight < 160) void loadMoreInbox(); }}
           style={{
             scrollbarWidth: "thin",
-            scrollbarColor: "#2e3138 transparent",
+            scrollbarColor: "var(--ig-scroll-thumb) transparent",
           }}
         >
-          {groupError && <p role="alert" className="text-red-300 text-xs p-2">{groupError}</p>}
-          {groups.filter(group => group.name.toLocaleLowerCase().includes(searchQuery.toLocaleLowerCase())).map(group => <button type="button" key={group._id} onClick={() => onSelectGroup?.(group._id)} className={`flex items-center text-left p-2 w-full rounded-lg mb-1 hover:bg-[#1a1a1a] ${selectedGroupId === group._id ? 'bg-[#1a1a1a]' : ''}`}>
-            <span className="mr-3"><GroupAvatar members={group.members.filter(m => m._id !== currentUserIdRef.current)} size={48} label={group.name}/></span>
-            <span className="flex-1 min-w-0"><span className="block truncate font-medium text-white">{group.name}</span><span className="flex items-center justify-between gap-2"><span className="truncate text-sm text-gray-400">{group.lastMessage ? `${group.lastMessage.sender._id === currentUserIdRef.current ? 'Bạn: ' : ''}${group.lastMessage.text || 'Tệp đính kèm'}` : `${group.members.length} thành viên`}</span>{group.lastMessage && <time dateTime={group.lastMessage.createdAt} className="text-xs text-gray-500 flex-shrink-0">{formatTime(group.lastMessage.createdAt)}</time>}</span></span>
-            {group.unreadCount > 0 && <span aria-label={`${group.unreadCount} tin chưa đọc`} className="bg-blue-600 text-white rounded-full px-2 text-xs ml-2">{group.unreadCount}</span>}
-          </button>)}
-          {filteredChats.length > 0 && (
-            <>
-              {filteredChats.map((chat) => {
+          {(inbox.error || groupError) && <p role="alert" className="text-[#ed4956] text-xs p-2">{inbox.error || groupError} <button type="button" disabled={inbox.loading} onClick={() => { if (inbox.owner) void loadInbox(inbox.owner, true); }}>Thử lại</button></p>}
+          {conversations.map(entry => {
+            if (entry.kind === 'group') {
+              const { group } = entry;
+              return <button type="button" key={`group:${group._id}`} onClick={() => onSelectGroup?.(group._id)} className={`${styles.chatRow} flex items-center text-left w-full ${selectedGroupId === group._id ? styles.chatSelected : ''}`}>
+            <span className="mr-3"><GroupAvatar members={group.members.filter(m => m._id !== currentUserIdRef.current)} size={56} label={group.name}/></span>
+            <span className="flex-1 min-w-0"><span className="block truncate font-medium text-[#f5f5f5]">{group.name}</span><span className={`flex items-center justify-between gap-2 ${preview ? styles.miniMeta : ''}`}><span className="truncate text-sm text-[#a8a8a8]">{group.lastMessage ? (group.lastMessage.type === 'system' ? group.lastMessage.text : `${group.lastMessage.sender._id === currentUserIdRef.current ? 'Bạn: ' : ''}${group.lastMessage.isRecalled ? 'Tin nhắn đã được thu hồi' : group.lastMessage.call ? callLabel(group.lastMessage.call) : group.lastMessage.text || 'Tệp đính kèm'}`) : `${group.members.length} thành viên`}</span>{group.lastMessage && <time dateTime={group.lastMessage.createdAt} className="text-xs text-[#a8a8a8] flex-shrink-0">{preview && '· '}{formatTime(group.lastMessage.createdAt)}</time>}</span></span>
+            {group.unreadCount > 0 && <span aria-label={`${group.unreadCount} tin chưa đọc`} className="bg-[#4a5df9] text-white rounded-full px-2 text-xs ml-2">{group.unreadCount}</span>}
+          </button>;
+            }
+                const { chat } = entry;
                 if (!chat.user) return null;
                 const isSelf = Boolean(
                   currentUserIdRef.current &&
                     chat.user._id === currentUserIdRef.current
                 );
                 const isChatSelected =
-                  selectedUser && selectedUser._id === chat.user._id;
-                const isOnline = chat.user.isOnline ?? false;
+                  selectedUser && !selectedGroupId && selectedUser._id === chat.user._id;
+                const isOnline = !isSelf && isUserOnline(chat.user._id);
                 const hasUnreadMessage =
                   !isSelf &&
                   chat.lastMessage &&
@@ -539,11 +687,9 @@ export default function SiderBar({
 
                 return (
                   <div
-                    key={chat.user._id}
+                    key={`direct:${chat.user._id}`}
                     onClick={() => handleChatClick(chat)}
-                    className={`flex items-center p-2 cursor-pointer rounded-lg hover:bg-[#1a1a1a] transition-colors mb-1 ${
-                      isChatSelected ? "bg-[#1a1a1a]" : ""
-                    }`}
+                    className={`${styles.chatRow} flex items-center cursor-pointer ${isChatSelected ? styles.chatSelected : ''}`}
                   >
                     <div className="w-12 h-12 rounded-full mr-3 relative flex-shrink-0">
                       {hasStory ? (
@@ -574,12 +720,7 @@ export default function SiderBar({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-0.5">
                         <p className="truncate font-medium text-white">
-                          {chat.user.username}
-                          {isSelf && (
-                            <span className="ml-1.5 text-xs font-normal text-blue-400">
-                              (Bạn)
-                            </span>
-                          )}
+                          {chat.user.nickname?.trim() || chat.user.fullName?.trim() || userFromList?.fullName?.trim() || chat.user.username}
                         </p>
                         {chat.user.checkMark && (
                           <svg
@@ -597,26 +738,28 @@ export default function SiderBar({
                             />
                           </svg>
                         )}
+                        {isSelf && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
                       </div>
 
-                      <div className="flex items-center justify-between">
+                      <div className={`flex items-center justify-between ${preview ? styles.miniMeta : ''}`}>
                         <span
                           className={`text-sm truncate flex-1 mr-2 ${
                             hasUnreadMessage
-                              ? "text-white font-medium"
-                              : "text-gray-400"
+                              ? "text-[#f5f5f5] font-medium"
+                              : "text-[#a8a8a8]"
                           }`}
                         >
                           {formatMessage(chat)}
                         </span>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          <span className="text-xs text-gray-500">
+                          <span className="text-xs text-[#a8a8a8]">
+                            {preview && chat.lastMessage && '· '}
                             {chat.lastMessage
                               ? formatTime(chat.lastMessage.createdAt)
                               : ""}
                           </span>
                           {hasUnreadMessage && (
-                            <div className="w-2 h-2 bg-blue-500 rounded-full" />
+                            <div className="w-2 h-2 bg-[#4a5df9] rounded-full" />
                           )}
                         </div>
                       </div>
@@ -624,13 +767,11 @@ export default function SiderBar({
                   </div>
                 );
               })}
-            </>
-          )}
 
           {filteredAvailableUsers.length > 0 && (
             <>
-              {searchQuery && filteredChats.length === 0 && (
-                <hr className="border-gray-700 my-2" />
+              {searchQuery && conversations.length === 0 && (
+                <hr className="border-[#262626] my-2" />
               )}
               {filteredAvailableUsers.map((user) => {
                 const isSelf = Boolean(
@@ -639,15 +780,13 @@ export default function SiderBar({
                       user._id === currentUserIdRef.current)
                 );
                 const isChatSelected =
-                  selectedUser && selectedUser._id === user._id;
+                  selectedUser && !selectedGroupId && selectedUser._id === user._id;
                 const isOnline = isUserOnline(user._id);
                 const hasStory = user.hasStory === true;
                 return (
                   <div
                     key={user._id}
-                    className={`flex items-center p-2 cursor-pointer rounded-lg hover:bg-[#1a1a1a] transition-colors mb-1 ${
-                      isChatSelected ? "bg-[#1a1a1a]" : ""
-                    }`}
+                    className={`${styles.chatRow} flex items-center cursor-pointer ${isChatSelected ? styles.chatSelected : ''}`}
                     onClick={() => handleUserClick(user)}
                   >
                     <div className="w-12 h-12 rounded-full mr-3 relative flex-shrink-0">
@@ -680,12 +819,7 @@ export default function SiderBar({
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1 mb-0.5">
                         <p className="text-white truncate font-medium">
-                          {user.username}
-                          {isSelf && (
-                            <span className="ml-1.5 text-xs font-normal text-blue-400">
-                              (Bạn)
-                            </span>
-                          )}
+                          {user.fullName?.trim() || user.username}
                         </p>
                         {user.checkMark && (
                           <Image
@@ -697,9 +831,10 @@ export default function SiderBar({
                             style={{ objectFit: "contain" }}
                           />
                         )}
+                        {isSelf && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-400">
+                        <span className="text-sm text-[#a8a8a8]">
                           {isSelf
                             ? "Nhắn tin cho chính bạn"
                             : "Nhấn để bắt đầu trò chuyện"}
@@ -712,29 +847,30 @@ export default function SiderBar({
             </>
           )}
 
-          {filteredChats.length === 0 && filteredAvailableUsers.length === 0 && (
+          {inbox.hasMore && <button type="button" className="w-full py-3 text-sm text-[#a8a8a8]" disabled={inbox.loadingMore} onClick={() => { void loadMoreInbox(); }}>{inbox.loadingMore ? 'Đang tải…' : 'Tải thêm hội thoại'}</button>}
+          {conversations.length === 0 && filteredAvailableUsers.length === 0 && (
             <>
               {searchQuery ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-16 h-16 bg-[#1a1a1a] rounded-full flex items-center justify-center mb-4">
-                    <Search className="h-8 w-8 text-gray-400" />
+                  <div className="w-16 h-16 bg-[#25292e] rounded-full flex items-center justify-center mb-4">
+                    <Search className="h-8 w-8 text-[#a8a8a8]" />
                   </div>
-                  <p className="text-gray-300 font-medium">
+                  <p className="text-[#f5f5f5] font-medium">
                     Không tìm thấy kết quả
                   </p>
-                  <p className="text-gray-500 text-sm mt-1">
+                  <p className="text-[#a8a8a8] text-sm mt-1">
                     Thử tìm kiếm với từ khóa khác hoặc kiểm tra danh sách bạn bè.
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-16 h-16 bg-[#1a1a1a] rounded-full flex items-center justify-center mb-4">
-                    <Edit className="h-8 w-8 text-gray-400" />
+                  <div className="w-16 h-16 bg-[#25292e] rounded-full flex items-center justify-center mb-4">
+                    <Edit className="h-8 w-8 text-[#a8a8a8]" />
                   </div>
-                  <p className="text-gray-300 font-medium">
+                  <p className="text-[#f5f5f5] font-medium">
                     Không có cuộc trò chuyện nào
                   </p>
-                  <p className="text-gray-500 text-sm mt-1">
+                  <p className="text-[#a8a8a8] text-sm mt-1">
                     Bắt đầu cuộc trò chuyện mới với bạn bè hoặc tìm kiếm người
                     dùng.
                   </p>
@@ -744,6 +880,8 @@ export default function SiderBar({
           )}
         </div>
       </div>
+      )}
+      {preview && <button type="button" className={styles.miniCompose} onClick={onCreateGroup} aria-label="Tạo hội thoại nhóm"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M16 3l5 5M10 14l-1 4 4-1L22 8a2.1 2.1 0 0 0-3-3Z"/></svg></button>}
     </div>
   );
 }

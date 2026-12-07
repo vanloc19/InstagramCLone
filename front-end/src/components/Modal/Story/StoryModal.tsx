@@ -14,6 +14,8 @@ import {
   acquireVideoModalLock,
   releaseVideoModalLock,
 } from "@/components/VideoPlayer";
+import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import type { StoryMusicInfo } from "@/types/story.type";
 import StoryUi from "./StoryUi";
 
 interface Author {
@@ -28,10 +30,22 @@ interface Story {
   mediaUrl: string;
   mediaType: "image" | "video";
   audioUrl?: string;
+  audioStart?: number;
   createdAt: string;
+  expiresAt?: string;
   audioDuration?: number;
   videoDuration?: number;
+  muteOriginalAudio?: boolean;
+  musicInfo?: StoryMusicInfo | null;
+  showMusicCard?: boolean;
+  captionPos?: { x: number; y: number } | null;
+  caption?: string;
   hasAudio?: boolean;
+}
+
+interface AuthorPreview {
+  author: Author;
+  story: Story;
 }
 
 interface StoryModalProps {
@@ -43,6 +57,13 @@ interface StoryModalProps {
   durations?: number[];
   profileOpen?: boolean;
   deltail?: boolean;
+  hasPrevAuthor?: boolean;
+  hasNextAuthor?: boolean;
+  prevAuthorPreview?: AuthorPreview | null;
+  nextAuthorPreview?: AuthorPreview | null;
+  onPrevAuthor?: () => void;
+  onNextAuthor?: () => void;
+  externalAudioRef?: React.MutableRefObject<HTMLAudioElement | null>;
 }
 
 const StoryModal: React.FC<
@@ -61,21 +82,54 @@ const StoryModal: React.FC<
   onConfirm,
   profileOpen,
   deltail,
+  hasPrevAuthor = false,
+  hasNextAuthor = false,
+  prevAuthorPreview = null,
+  nextAuthorPreview = null,
+  onPrevAuthor,
+  onNextAuthor,
+  externalAudioRef,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isViewersOpen, setIsViewersOpen] = useState(false);
+  const isViewersOpenRef = useRef(false);
   const [isMuted, setIsMuted] = useState(false);
+
+  const effectivePlaying = isPlaying && !isViewersOpen;
+
+  const handleViewersOpenChange = useCallback((nextOpen: boolean) => {
+    isViewersOpenRef.current = nextOpen;
+    setIsViewersOpen(nextOpen);
+  }, []);
   const [progress, setProgress] = useState(0);
-  const [audioRef, setAudioRef] = useState<HTMLAudioElement | null>(null);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [videoRef, setVideoRef] = useState<HTMLVideoElement | null>(null);
-  const [startTime, setStartTime] = useState<number>(Date.now());
   const [duration, setDuration] = useState<number>(7000);
   const [current, setCurrent] = useState(initialIndex);
-  const [elapsed, setElapsed] = useState<number>(0);
+
+  // Use shared always-mounted <audio> from StoryContext when available (already gesture-unlocked at click time),
+  // falling back to a local <audio> for standalone /story/:id page mounts.
+  const localAudioRef = useRef<HTMLAudioElement | null>(null);
+  const getAudioEl = useCallback(
+    () => externalAudioRef?.current || localAudioRef.current,
+    [externalAudioRef]
+  );
+  const preloadAudioRef = useRef<HTMLAudioElement | null>(null);
   const swiperRef = useRef<SwiperCore | null>(null);
   const rafRef = useRef<number | null>(null);
+  const elapsedRef = useRef<number>(0);
+  const lastTickRef = useRef<number>(0);
+  const advanceLockRef = useRef<boolean>(false);
+  const pendingAuthorSwitchRef = useRef<"next" | "prev" | null>(null);
+  const pendingSwitchTimerRef = useRef<number | null>(null);
+  const isSyncingSwiperRef = useRef<boolean>(false);
+
+  const hasPrevSentinel = Boolean(hasPrevAuthor && prevAuthorPreview?.story);
+  const hasNextSentinel = Boolean(hasNextAuthor && nextAuthorPreview?.story);
+  const leadOffset = hasPrevSentinel ? 1 : 0;
+
   const story = stories[current];
 
-  // State mới để lưu object-fit cho từng story
   const [storyFitStyles, setStoryFitStyles] = useState<
     Record<string, "object-contain" | "object-cover">
   >({});
@@ -86,57 +140,484 @@ const StoryModal: React.FC<
   const storyViewers = useSelector(
     (state: RootState) => state.story.storyViewers
   );
-  // Lấy userId từ localStorage (FE không có user slice chuẩn)
   const userId =
     typeof window !== "undefined" ? localStorage.getItem("id") : null;
 
-  // Helper function để xử lý đóng modal
+  // Pause cleanly without calling removeAttribute("src") + load(), which revokes Chrome/Safari autoplay blessing
+  const stopAndClearAudio = useCallback((audio: HTMLAudioElement | null) => {
+    if (!audio) return;
+    try {
+      audio.pause();
+      audio.removeAttribute("data-story-src");
+      audio.removeAttribute("data-preload-src");
+    } catch {
+      // Ignore cleanup errors on detached media elements
+    }
+  }, []);
+
+  // Synchronously unlock only the target slide's audio inside direct user click/touch gestures (iOS Safari requirement)
+  const unlockStoryAudio = useCallback(
+    (expectedUrl?: string) => {
+      const audio = getAudioEl();
+      if (!audio) return;
+      if (!expectedUrl) {
+        stopAndClearAudio(audio);
+        return;
+      }
+      try {
+        if (audio.getAttribute("data-story-src") !== expectedUrl) {
+          audio.pause();
+          audio.setAttribute("data-story-src", expectedUrl);
+          if (audio.src !== expectedUrl) {
+            audio.src = expectedUrl;
+            audio.load();
+          }
+        }
+        audio.muted = isMuted;
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        }
+      } catch {
+        // Ignore transient gesture lock errors
+      }
+    },
+    [getAudioEl, isMuted, stopAndClearAudio]
+  );
+
   const handleClose = useCallback(() => {
+    stopAndClearAudio(getAudioEl());
+    stopAndClearAudio(preloadAudioRef.current);
     if (deltail) {
       onClose();
     } else {
-      // Xử lý URL cho trường hợp open thông thường
       window.history.replaceState({}, "", prevPathRef.current || "/");
       onClose();
     }
-  }, [deltail, onClose]);
+  }, [deltail, getAudioEl, onClose, stopAndClearAudio]);
+
+  // Ensure audio pauses immediately if StoryModal unmounts
+  useEffect(() => {
+    const preload = preloadAudioRef.current;
+    return () => {
+      stopAndClearAudio(getAudioEl());
+      stopAndClearAudio(preload);
+    };
+  }, [getAudioEl, stopAndClearAudio]);
 
   const resetProgress = useCallback(() => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    elapsedRef.current = 0;
+    lastTickRef.current = performance.now();
+    advanceLockRef.current = false;
     setProgress(0);
-    setElapsed(0);
-    setStartTime(Date.now());
   }, []);
 
-  useEffect(() => {
-    // Chỉ reset progress khi 'current' thay đổi
-    resetProgress();
-  }, [current, resetProgress]); // resetProgress là callback nên ổn định
+  const clearPendingSwitchTimer = useCallback(() => {
+    if (pendingSwitchTimerRef.current !== null) {
+      window.clearTimeout(pendingSwitchTimerRef.current);
+      pendingSwitchTimerRef.current = null;
+    }
+  }, []);
 
+  const commitAuthorSwitch = useCallback(
+    (dir: "next" | "prev") => {
+      clearPendingSwitchTimer();
+      pendingAuthorSwitchRef.current = null;
+      stopAndClearAudio(getAudioEl());
+      if (dir === "next" && onNextAuthor) {
+        onNextAuthor();
+      } else if (dir === "prev" && onPrevAuthor) {
+        onPrevAuthor();
+      }
+    },
+    [clearPendingSwitchTimer, getAudioEl, onNextAuthor, onPrevAuthor, stopAndClearAudio]
+  );
+
+  // Reset slide index when author changes or modal opens (instant 0ms jump because sentinel already painted the exact same cover)
   useEffect(() => {
     if (open) {
-      setCurrent(initialIndex);
-      // Không cần reset storyFitStyles ở đây để giữ lại style đã xác định nếu modal được mở lại với cùng stories
-    } else {
-      // Optional: Xóa styles khi modal đóng hẳn để giải phóng bộ nhớ nếu cần
-      // setStoryFitStyles({});
+      clearPendingSwitchTimer();
+      pendingAuthorSwitchRef.current = null;
+      const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, stories.length - 1)));
+      setCurrent(clamped);
+      setVideoRef(null);
+      resetProgress();
+      const targetSwiperIdx = clamped + leadOffset;
+      if (swiperRef.current) {
+        isSyncingSwiperRef.current = true;
+        swiperRef.current.update();
+        if (swiperRef.current.activeIndex !== targetSwiperIdx) {
+          swiperRef.current.slideTo(targetSwiperIdx, 0, false);
+        }
+        window.requestAnimationFrame(() => {
+          isSyncingSwiperRef.current = false;
+        });
+      }
     }
-  }, [open, initialIndex]);
+    return () => {
+      clearPendingSwitchTimer();
+    };
+  }, [open, author._id, initialIndex, stories.length, resetProgress, leadOffset, clearPendingSwitchTimer]);
 
   useEffect(() => {
-    if (isPlaying) {
-      setStartTime(Date.now());
-    } else {
-      setElapsed((prev) => prev + (Date.now() - startTime));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying]);
+    resetProgress();
+  }, [current, story?._id, resetProgress]);
 
+  const advanceToNext = useCallback(() => {
+    if (pendingAuthorSwitchRef.current) return;
+    setIsPlaying(true);
+    if (current < stories.length - 1) {
+      const nextUrl = stories[current + 1]?.audioUrl;
+      unlockStoryAudio(nextUrl);
+      if (swiperRef.current) {
+        swiperRef.current.slideNext();
+      } else {
+        setCurrent((c) => Math.min(stories.length - 1, c + 1));
+      }
+      return;
+    }
+    if (hasNextSentinel && swiperRef.current && onNextAuthor) {
+      pendingAuthorSwitchRef.current = "next";
+      swiperRef.current.slideNext();
+      clearPendingSwitchTimer();
+      pendingSwitchTimerRef.current = window.setTimeout(() => {
+        if (pendingAuthorSwitchRef.current === "next") {
+          commitAuthorSwitch("next");
+        }
+      }, 390);
+      return;
+    }
+    stopAndClearAudio(getAudioEl());
+    if (hasNextAuthor && onNextAuthor) {
+      onNextAuthor();
+      return;
+    }
+    if (!deltail) {
+      handleClose();
+    }
+  }, [
+    unlockStoryAudio,
+    stopAndClearAudio,
+    getAudioEl,
+    current,
+    stories,
+    hasNextSentinel,
+    hasNextAuthor,
+    onNextAuthor,
+    deltail,
+    handleClose,
+    clearPendingSwitchTimer,
+    commitAuthorSwitch,
+  ]);
+
+  const goToPrev = useCallback(() => {
+    if (pendingAuthorSwitchRef.current) return;
+    setIsPlaying(true);
+    if (current > 0) {
+      const prevUrl = stories[current - 1]?.audioUrl;
+      unlockStoryAudio(prevUrl);
+      if (swiperRef.current) {
+        swiperRef.current.slidePrev();
+      } else {
+        setCurrent((c) => Math.max(0, c - 1));
+      }
+      return;
+    }
+    if (hasPrevSentinel && swiperRef.current && onPrevAuthor) {
+      pendingAuthorSwitchRef.current = "prev";
+      swiperRef.current.slidePrev();
+      clearPendingSwitchTimer();
+      pendingSwitchTimerRef.current = window.setTimeout(() => {
+        if (pendingAuthorSwitchRef.current === "prev") {
+          commitAuthorSwitch("prev");
+        }
+      }, 390);
+      return;
+    }
+    stopAndClearAudio(getAudioEl());
+    if (hasPrevAuthor && onPrevAuthor) {
+      onPrevAuthor();
+    }
+  }, [
+    unlockStoryAudio,
+    stopAndClearAudio,
+    getAudioEl,
+    current,
+    stories,
+    hasPrevSentinel,
+    hasPrevAuthor,
+    onPrevAuthor,
+    clearPendingSwitchTimer,
+    commitAuthorSwitch,
+  ]);
+
+  // Compute exact duration for current slide
   useEffect(() => {
-    if (!open || !isPlaying) {
+    const s = stories[current];
+    if (!s) {
+      setDuration(7000);
+      return;
+    }
+
+    if (s.mediaType === "video" && !s.audioUrl) {
+      if (
+        videoRef &&
+        Number.isFinite(videoRef.duration) &&
+        videoRef.duration > 0 &&
+        videoRef.readyState >= 1
+      ) {
+        setDuration(Math.min(Math.round(videoRef.duration * 1000), 60000));
+        return;
+      }
+      if (s.videoDuration && s.videoDuration > 0) {
+        setDuration(Math.min(Math.round(s.videoDuration * 1000), 60000));
+        return;
+      }
+      setDuration(15000);
+      return;
+    }
+
+    if (s.audioUrl) {
+      if (s.mediaType === "video") {
+        // Video + Music: match video's real duration if available, else audioDuration
+        if (
+          videoRef &&
+          Number.isFinite(videoRef.duration) &&
+          videoRef.duration > 0 &&
+          videoRef.readyState >= 1
+        ) {
+          setDuration(Math.min(Math.round(videoRef.duration * 1000), 60000));
+          return;
+        }
+        if (s.videoDuration && s.videoDuration > 0) {
+          setDuration(Math.min(Math.round(s.videoDuration * 1000), 60000));
+          return;
+        }
+      }
+      if (s.audioDuration && s.audioDuration > 0) {
+        setDuration(Math.round(s.audioDuration * 1000));
+        return;
+      }
+      if (durations[current] && durations[current] > 0) {
+        setDuration(Math.round(durations[current] * 1000));
+        return;
+      }
+      setDuration(15000);
+      return;
+    }
+
+    // Pure image story
+    if (durations[current] && durations[current] > 0) {
+      setDuration(Math.round(durations[current] * 1000));
+    } else {
+      setDuration(6000);
+    }
+  }, [
+    current,
+    stories,
+    durations,
+    videoRef,
+    videoRef?.duration,
+    videoRef?.readyState,
+  ]);
+
+  // Persistent iOS-safe audio controller for image/audio & video/audio stories
+  useEffect(() => {
+    const audio = getAudioEl();
+    if (!audio) return;
+
+    const targetUrl = story?.audioUrl || "";
+    const clipStart = Math.max(0, Number(story?.audioStart) || 0);
+
+    if (!open || !targetUrl) {
+      stopAndClearAudio(audio);
+      setIsBuffering(false);
+      return;
+    }
+
+    let cancelled = false;
+    const isSameSrc = audio.getAttribute("data-story-src") === targetUrl;
+
+    const tryPlayAudio = () => {
+      if (cancelled) return;
+      audio.muted = isMuted;
+      try {
+        if (
+          Math.abs(audio.currentTime - clipStart) > 0.4 &&
+          elapsedRef.current < 300
+        ) {
+          audio.currentTime = clipStart;
+        }
+      } catch {
+        // Seek will apply after loadedmetadata
+      }
+      if (!effectivePlaying) {
+        audio.pause();
+        setIsBuffering(false);
+        return;
+      }
+      // Never auto-mute or force-pause on AbortError / rapid slide switch: simply wait for canplay and play!
+      const playPromise = audio.play();
+      if (playPromise) {
+        playPromise
+          .then(() => {
+            if (!cancelled) setIsBuffering(false);
+          })
+          .catch(() => {
+            if (!cancelled && audio.readyState >= 3) {
+              setIsBuffering(false);
+            }
+          });
+      }
+    };
+
+    const handleReady = () => {
+      if (cancelled) return;
+      if (elapsedRef.current < 300 && clipStart > 0 && Math.abs(audio.currentTime - clipStart) > 0.6) {
+        try {
+          audio.currentTime = clipStart;
+        } catch {}
+      }
+      setIsBuffering(false);
+      if (effectivePlaying && audio.paused) {
+        audio.muted = isMuted;
+        audio.play().catch(() => {});
+      }
+    };
+
+    const handleWaiting = () => {
+      if (!cancelled && effectivePlaying && audio.readyState < 3) {
+        setIsBuffering(true);
+      }
+    };
+
+    const handlePlaying = () => {
+      if (!cancelled) setIsBuffering(false);
+    };
+
+    const handleError = () => {
+      if (!cancelled) setIsBuffering(false);
+    };
+
+    audio.addEventListener("loadeddata", handleReady);
+    audio.addEventListener("canplay", handleReady);
+    audio.addEventListener("seeked", handlePlaying);
+    audio.addEventListener("playing", handlePlaying);
+    audio.addEventListener("waiting", handleWaiting);
+    audio.addEventListener("error", handleError);
+
+    if (!isSameSrc) {
+      setIsBuffering(true);
+      audio.pause();
+      audio.setAttribute("data-story-src", targetUrl);
+      if (audio.src !== targetUrl) {
+        audio.src = targetUrl;
+        audio.load();
+      }
+    } else if (audio.readyState >= 3) {
+      setIsBuffering(false);
+    }
+
+    // Safety guard so spinner never lingers if cached audio already ready
+    const safetyTimer = window.setTimeout(() => {
+      if (!cancelled) setIsBuffering(false);
+    }, 900);
+
+    tryPlayAudio();
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safetyTimer);
+      audio.removeEventListener("loadeddata", handleReady);
+      audio.removeEventListener("canplay", handleReady);
+      audio.removeEventListener("seeked", handlePlaying);
+      audio.removeEventListener("playing", handlePlaying);
+      audio.removeEventListener("waiting", handleWaiting);
+      audio.removeEventListener("error", handleError);
+    };
+  }, [open, story?._id, story?.audioUrl, story?.audioStart, effectivePlaying, isMuted, getAudioEl, stopAndClearAudio]);
+
+  // Preload NEXT slide's audio & image so switching slides plays with 0ms delay
+  useEffect(() => {
+    const nextSlide = stories[current + 1];
+    if (!open || !nextSlide) return;
+
+    if (nextSlide.mediaType === "image" && nextSlide.mediaUrl) {
+      const img = new window.Image();
+      img.src = nextSlide.mediaUrl;
+    }
+
+    if (nextSlide.audioUrl && preloadAudioRef.current) {
+      const pre = preloadAudioRef.current;
+      if (pre.getAttribute("data-preload-src") !== nextSlide.audioUrl) {
+        pre.setAttribute("data-preload-src", nextSlide.audioUrl);
+        pre.src = nextSlide.audioUrl;
+        pre.load();
+      }
+    }
+  }, [open, current, stories]);
+
+  // Control active <video> playback & mute state — simple, never auto-mutes on rapid switches
+  useEffect(() => {
+    if (!videoRef || !open) return;
+
+    let cancelled = false;
+    const shouldMuteVideo = story?.audioUrl
+      ? story.muteOriginalAudio !== false
+      : isMuted;
+    videoRef.muted = shouldMuteVideo;
+
+    const tryPlayVideo = () => {
+      if (cancelled || !effectivePlaying) return;
+      videoRef.muted = shouldMuteVideo;
+      if (videoRef.paused) {
+        videoRef.play().catch(() => {
+          // Do not auto-mute or force pause on AbortError / buffering; canplay listener will resume automatically
+        });
+      }
+    };
+
+    const handleWaiting = () => {
+      if (!cancelled && effectivePlaying && videoRef.readyState < 3) {
+        setIsBuffering(true);
+      }
+    };
+    const handlePlaying = () => {
+      if (!cancelled) setIsBuffering(false);
+    };
+    const handleReady = () => {
+      if (cancelled) return;
+      setIsBuffering(false);
+      tryPlayVideo();
+    };
+
+    videoRef.addEventListener("waiting", handleWaiting);
+    videoRef.addEventListener("playing", handlePlaying);
+    videoRef.addEventListener("canplay", handleReady);
+    videoRef.addEventListener("loadeddata", handleReady);
+
+    if (effectivePlaying) {
+      tryPlayVideo();
+    } else {
+      videoRef.pause();
+      setIsBuffering(false);
+    }
+
+    return () => {
+      cancelled = true;
+      videoRef.removeEventListener("waiting", handleWaiting);
+      videoRef.removeEventListener("playing", handlePlaying);
+      videoRef.removeEventListener("canplay", handleReady);
+      videoRef.removeEventListener("loadeddata", handleReady);
+    };
+  }, [videoRef, open, effectivePlaying, isMuted, story?.audioUrl, story?.muteOriginalAudio]);
+
+  // Smooth RAF progress bar — pauses while buffering or viewing details sheet!
+  useEffect(() => {
+    if (!open || !effectivePlaying || isBuffering) {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -144,38 +625,55 @@ const StoryModal: React.FC<
       return;
     }
 
-    const update = () => {
-      const now = Date.now();
-      const totalElapsed = elapsed + (now - startTime);
+    lastTickRef.current = performance.now();
+
+    const update = (now: number) => {
+      const dt = Math.min(120, Math.max(0, now - lastTickRef.current));
+      lastTickRef.current = now;
+
       let actualDuration = duration;
-      // Nếu là video thường, lấy duration thực tế từ videoRef (max 1 phút)
       if (
         story?.mediaType === "video" &&
-        !story?.audioUrl &&
         videoRef &&
-        videoRef.duration &&
-        !isNaN(videoRef.duration) &&
+        Number.isFinite(videoRef.duration) &&
+        videoRef.duration > 0 &&
         videoRef.readyState >= 1
       ) {
         actualDuration = Math.min(Math.round(videoRef.duration * 1000), 60000);
       }
-      const newProgress = Math.min(100, (totalElapsed / actualDuration) * 100);
+
+      // When native video is playing, sync progress accurately to video.currentTime
+      if (
+        story?.mediaType === "video" &&
+        videoRef &&
+        !videoRef.paused &&
+        videoRef.readyState >= 2 &&
+        actualDuration > 0
+      ) {
+        elapsedRef.current = Math.max(
+          elapsedRef.current,
+          videoRef.currentTime * 1000
+        );
+      } else {
+        elapsedRef.current += dt;
+      }
+
+      const newProgress = Math.min(
+        100,
+        (elapsedRef.current / Math.max(1000, actualDuration)) * 100
+      );
       setProgress(newProgress);
 
-      // Chỉ tự động chuyển story khi không phải deltail
-      if (!deltail && totalElapsed >= actualDuration) {
+      if (!deltail && elapsedRef.current >= actualDuration) {
         setProgress(100);
-        if (swiperRef.current) {
-          if (current < stories.length - 1) {
-            swiperRef.current.slideNext();
-          } else {
-            // Sử dụng handleClose để xử lý URL đúng cách
-            handleClose();
-          }
+        if (!advanceLockRef.current) {
+          advanceLockRef.current = true;
+          advanceToNext();
         }
-      } else {
-        rafRef.current = requestAnimationFrame(update);
+        return;
       }
+
+      rafRef.current = requestAnimationFrame(update);
     };
 
     rafRef.current = requestAnimationFrame(update);
@@ -188,200 +686,129 @@ const StoryModal: React.FC<
     };
   }, [
     open,
-    isPlaying,
-    startTime,
+    effectivePlaying,
+    isBuffering,
     duration,
-    current,
-    stories.length,
-    handleClose,
-    elapsed,
     story,
     videoRef,
-    videoRef?.duration,
-    videoRef?.readyState,
-    deltail, // Thêm deltail vào dependency
+    deltail,
+    advanceToNext,
   ]);
 
+  // URL sync (/story/:id)
   useEffect(() => {
-    if (audioRef) {
-      audioRef.currentTime = 0;
-    }
-    if (videoRef) {
-      videoRef.currentTime = 0;
-    }
-  }, [audioRef, videoRef]);
-
-  useEffect(() => {
-    const activeAudio = audioRef;
-    const activeVideo = videoRef;
-
-    if (activeAudio) {
-      // Nếu có audioUrl (video/audio hoặc image/audio), điều khiển muted của audio custom
-      activeAudio.muted = !!story?.audioUrl ? isMuted : true;
-      if (isPlaying) {
-        activeAudio.play().catch(() => {});
-      } else {
-        activeAudio.pause();
-      }
-    }
-
-    if (activeVideo) {
-      // Nếu có audioUrl (video/audio hoặc image/audio), luôn mute video gốc
-      // Nếu là video thường (không có audioUrl), điều khiển muted của video gốc bằng isMuted
-      activeVideo.muted = !!story?.audioUrl ? true : isMuted;
-      if (isPlaying) {
-        activeVideo.play().catch(() => {});
-      } else {
-        activeVideo.pause();
-      }
-    }
-
-    return () => {
-      if (activeAudio && activeAudio.readyState > 0) {
-        activeAudio.pause();
-      }
-      if (activeVideo && activeVideo.readyState > 0) {
-        activeVideo.pause();
-      }
-    };
-  }, [audioRef, videoRef, isPlaying, isMuted, story]);
-
-  useEffect(() => {
-    // Chỉ xử lý URL khi không phải deltail
-    if (deltail) return;
+    if (deltail || !stories[current]?._id) return;
 
     if (open && !wasOpenRef.current) {
-      // Lưu lại pathname gốc khi mở modal lần đầu
       prevPathRef.current = window.location.pathname;
       wasOpenRef.current = true;
       window.history.pushState({}, "", `/story/${stories[current]._id}`);
     } else if (open && wasOpenRef.current) {
-      // Khi chuyển story, chỉ pushState, không ghi đè prevPathRef
-      window.history.pushState({}, "", `/story/${stories[current]._id}`);
+      window.history.replaceState({}, "", `/story/${stories[current]._id}`);
     }
   }, [open, current, stories, deltail]);
 
   useEffect(() => {
-    // Chỉ xử lý URL khi không phải deltail
     if (deltail) return;
-
     if (!open && wasOpenRef.current) {
       window.history.replaceState({}, "", prevPathRef.current || "/");
       wasOpenRef.current = false;
     }
   }, [open, deltail]);
 
-  const nextStory = useCallback(() => {
-    if (swiperRef.current) {
-      if (current < stories.length - 1) {
-        swiperRef.current.slideNext();
-      } else {
-        // Chỉ tự động đóng modal khi không phải deltail
-        if (!deltail) {
-          handleClose();
-        }
-      }
-    }
-  }, [current, stories.length, handleClose, deltail]);
-
-  const prevStory = useCallback(() => {
-    if (swiperRef.current) {
-      if (current > 0) {
-        swiperRef.current.slidePrev();
-      }
-    }
-  }, [current]);
-
+  // Keyboard shortcuts
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
       if (e.key === "Escape") handleClose();
-      if (e.key === "ArrowLeft") prevStory();
-      if (e.key === "ArrowRight") nextStory();
+      if (e.key === "ArrowLeft") goToPrev();
+      if (e.key === "ArrowRight") advanceToNext();
+      if (e.key === " ") {
+        e.preventDefault();
+        setIsPlaying((p) => !p);
+      }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [open, handleClose, prevStory, nextStory]);
+  }, [open, handleClose, goToPrev, advanceToNext]);
 
-  useEffect(() => {
-    let d = 7000;
-    const currentStoryData = stories[current];
+  const handleSlideChange = useCallback(
+    (swiper: SwiperCore) => {
+      if (isSyncingSwiperRef.current) return;
+      const swIdx = swiper.activeIndex;
 
-    if (!currentStoryData) {
-      setDuration(d);
-      return;
-    }
-
-    if (
-      durations[current] &&
-      !isNaN(durations[current]) &&
-      durations[current] > 0
-    ) {
-      d = Math.round(durations[current] * 1000);
-    } else if (
-      currentStoryData.audioUrl &&
-      currentStoryData.audioDuration &&
-      !isNaN(currentStoryData.audioDuration)
-    ) {
-      d = Math.round(currentStoryData.audioDuration * 1000);
-    } else if (
-      currentStoryData.mediaType === "video" &&
-      !currentStoryData.audioUrl
-    ) {
-      // Video thường: FE lấy duration thực tế từ videoRef, max 1 phút
-      if (
-        videoRef &&
-        videoRef.duration &&
-        !isNaN(videoRef.duration) &&
-        videoRef.readyState >= 1
-      ) {
-        d = Math.min(Math.round(videoRef.duration * 1000), 60000); // max 1 phút
-      } else {
-        // Nếu chưa có metadata thì chờ lần sau
+      if (hasPrevSentinel && swIdx === 0) {
+        pendingAuthorSwitchRef.current = "prev";
+        clearPendingSwitchTimer();
+        pendingSwitchTimerRef.current = window.setTimeout(() => {
+          if (pendingAuthorSwitchRef.current === "prev") {
+            commitAuthorSwitch("prev");
+          }
+        }, 390);
         return;
       }
-    } else if (
-      currentStoryData.mediaType === "video" &&
-      currentStoryData.audioUrl
-    ) {
-      // video/audio, ưu tiên audioDuration nếu có, nếu không thì lấy videoRef.duration
-      if (
-        currentStoryData.audioDuration &&
-        !isNaN(currentStoryData.audioDuration)
-      ) {
-        d = Math.round(currentStoryData.audioDuration * 1000);
-      } else if (
-        videoRef &&
-        videoRef.duration &&
-        !isNaN(videoRef.duration) &&
-        videoRef.readyState >= 1
-      ) {
-        d = Math.round(videoRef.duration * 1000);
-      } else {
+
+      if (hasNextSentinel && swIdx === leadOffset + stories.length) {
+        pendingAuthorSwitchRef.current = "next";
+        clearPendingSwitchTimer();
+        pendingSwitchTimerRef.current = window.setTimeout(() => {
+          if (pendingAuthorSwitchRef.current === "next") {
+            commitAuthorSwitch("next");
+          }
+        }, 390);
         return;
       }
-    }
-    setDuration(d);
-  }, [
-    current,
-    stories,
-    durations,
-    videoRef,
-    videoRef?.duration,
-    videoRef?.readyState,
-  ]);
 
-  const handleSlideChange = useCallback((swiper: SwiperCore) => {
-    const newIndex = swiper.activeIndex;
-    setCurrent(newIndex);
-  }, []);
+      const realIdx = Math.max(0, Math.min(stories.length - 1, swIdx - leadOffset));
+      const targetSlideUrl = stories[realIdx]?.audioUrl;
+      if (!isViewersOpenRef.current) {
+        unlockStoryAudio(targetSlideUrl);
+        setIsPlaying(true);
+      }
+      setVideoRef(null);
+      setCurrent(realIdx);
+    },
+    [
+      hasPrevSentinel,
+      hasNextSentinel,
+      leadOffset,
+      stories,
+      unlockStoryAudio,
+      clearPendingSwitchTimer,
+      commitAuthorSwitch,
+    ]
+  );
 
-  // Thêm state để kiểm soát xác nhận
+  const handleSlideChangeTransitionEnd = useCallback(
+    (swiper: SwiperCore) => {
+      if (isSyncingSwiperRef.current) return;
+      if (
+        pendingAuthorSwitchRef.current === "next" ||
+        (hasNextSentinel && swiper.activeIndex === leadOffset + stories.length)
+      ) {
+        commitAuthorSwitch("next");
+        return;
+      }
+      if (
+        pendingAuthorSwitchRef.current === "prev" ||
+        (hasPrevSentinel && swiper.activeIndex === 0)
+      ) {
+        commitAuthorSwitch("prev");
+      }
+    },
+    [hasNextSentinel, hasPrevSentinel, leadOffset, stories.length, commitAuthorSwitch]
+  );
+
   const [confirmed, setConfirmed] = useState(!waitForConfirm);
 
   useEffect(() => {
     if (waitForConfirm && open && !confirmed) {
-      // Nếu cần xác nhận và chưa xác nhận, gọi onConfirm
       (async () => {
         let ok = true;
         if (onConfirm) {
@@ -394,34 +821,22 @@ const StoryModal: React.FC<
     }
   }, [waitForConfirm, open, confirmed, onConfirm]);
 
-  // Reset âm thanh khi vào trang detail (deltail)
   useEffect(() => {
     if (deltail) {
-      setIsPlaying(false); // Pause lại khi vào detail
-      // Không cần tắt tiếng (giữ nguyên volume)
-      if (audioRef) {
-        audioRef.pause();
-        audioRef.currentTime = 0;
-      }
-      if (videoRef) {
-        videoRef.pause();
-        videoRef.currentTime = 0;
-      }
+      setIsPlaying(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deltail]);
 
-  // Ưu tiên deltail, sau đó profileOpen, sau đó open
-  // Giữ nguyên cả hai prop: deltail và profileOpen
   const shouldShow = deltail
     ? true
     : profileOpen !== undefined
     ? profileOpen
     : open;
 
+  useBodyScrollLock(shouldShow);
+
   const markedViewedRef = useRef<Set<string>>(new Set());
 
-  // Tạm dừng các video feed ở nền khi mở StoryModal
   useEffect(() => {
     if (!shouldShow) {
       markedViewedRef.current.clear();
@@ -433,15 +848,13 @@ const StoryModal: React.FC<
     };
   }, [shouldShow]);
 
-  // Lắng nghe realtime viewers khi mount
   useEffect(() => {
     dispatch(listenStoryViewedSocket());
     return () => {
-      socketService.offStoryViewed(() => {}); // cleanup
+      socketService.offStoryViewed(() => {});
     };
   }, [dispatch]);
 
-  // Lưu trạng thái đã xem story vào DB & cập nhật Redux ngay lập tức
   useEffect(() => {
     const activeStoryId = stories[current]?._id;
     if (!shouldShow || !activeStoryId) return;
@@ -463,7 +876,6 @@ const StoryModal: React.FC<
     }
   }, [shouldShow, current, userId, stories, author._id, dispatch]);
 
-  // Lấy số lượt xem hiện tại (đã loại trùng lặp)
   const currentStoryId = stories[current]?._id;
   const rawViewers = storyViewers[currentStoryId] || [];
   const uniqueViewerCount = new Set(rawViewers.map((v) => v._id)).size;
@@ -472,17 +884,17 @@ const StoryModal: React.FC<
 
   if (!stories || stories.length === 0) {
     return (
-      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black bg-opacity-90">
-        <div className="bg-zinc-900 rounded-xl shadow-lg p-8 min-w-[320px] min-h-[200px] flex flex-col items-center">
+      <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-[#0c1014]/90">
+        <div className="bg-[#212328] rounded-xl shadow-lg p-8 min-w-[320px] min-h-[200px] flex flex-col items-center">
           <div className="flex items-center justify-between w-full mb-4">
-            <span className="text-white text-lg font-semibold">
+            <span className="text-[#f5f5f5] text-lg font-semibold">
               Không có story nào để hiển thị
             </span>
             <button
               onClick={handleClose}
-              className="p-2 rounded-full hover:bg-zinc-800 transition-colors"
+              className="p-2 rounded-full hover:bg-white/10 transition-colors"
             >
-              <X className="w-6 h-6 text-white" />
+              <X className="w-6 h-6 text-[#f5f5f5]" />
             </button>
           </div>
         </div>
@@ -491,27 +903,54 @@ const StoryModal: React.FC<
   }
 
   return (
-    <StoryUi
-      author={author}
-      stories={stories}
-      current={current}
-      progress={progress}
-      isMuted={isMuted}
-      isPlaying={isPlaying}
-      onClose={handleClose}
-      prevStory={prevStory}
-      nextStory={nextStory}
-      setIsMuted={setIsMuted}
-      setIsPlaying={setIsPlaying}
-      initialIndex={initialIndex}
-      swiperRef={swiperRef}
-      handleSlideChange={handleSlideChange}
-      storyFitStyles={storyFitStyles}
-      setStoryFitStyles={setStoryFitStyles}
-      setAudioRef={setAudioRef}
-      setVideoRef={setVideoRef}
-      uniqueViewerCount={uniqueViewerCount}
-    />
+    <>
+      {/* Fallback <audio> when StoryModal renders standalone (/story/[id]); provider passes externalAudioRef on Home */}
+      {!externalAudioRef && (
+        <audio
+          ref={localAudioRef}
+          preload="auto"
+          playsInline
+          className="hidden"
+        />
+      )}
+      <audio ref={preloadAudioRef} preload="auto" muted className="hidden" />
+
+      <StoryUi
+        author={author}
+        stories={stories}
+        current={current}
+        progress={progress}
+        isMuted={isMuted}
+        isPlaying={effectivePlaying}
+        onViewersOpenChange={handleViewersOpenChange}
+        isBuffering={isBuffering}
+        hasPrev={current > 0 || hasPrevAuthor}
+        hasNext={current < stories.length - 1 || hasNextAuthor}
+        onClose={handleClose}
+        prevStory={goToPrev}
+        nextStory={advanceToNext}
+        setIsMuted={(updater) => {
+          unlockStoryAudio(story?.audioUrl);
+          setIsMuted(updater);
+        }}
+        setIsPlaying={(updater) => {
+          unlockStoryAudio(story?.audioUrl);
+          setIsPlaying(updater);
+        }}
+        initialIndex={initialIndex}
+        leadOffset={leadOffset}
+        prevAuthorPreview={prevAuthorPreview}
+        nextAuthorPreview={nextAuthorPreview}
+        swiperRef={swiperRef}
+        handleSlideChange={handleSlideChange}
+        handleSlideChangeTransitionEnd={handleSlideChangeTransitionEnd}
+        storyFitStyles={storyFitStyles}
+        setStoryFitStyles={setStoryFitStyles}
+        activeVideoEl={videoRef}
+        setVideoRef={setVideoRef}
+        uniqueViewerCount={uniqueViewerCount}
+      />
+    </>
   );
 };
 

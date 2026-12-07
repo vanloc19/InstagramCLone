@@ -77,7 +77,7 @@ export default function PostSetting({
           >
             {/* Menu chính với nền xám tối #222222 */}
             <div
-              className="w-full max-w-md bg-[#222222] rounded-xl overflow-hidden shadow-lg text-white
+              className="w-full max-w-md bg-[#212328] rounded-xl overflow-hidden shadow-lg text-white
                  sm:w-auto sm:max-w-full
                  max-[480px]:w-full max-[480px]:mx-4 max-[480px]:max-w-none"
               style={{
@@ -88,7 +88,7 @@ export default function PostSetting({
             >
               {/* Title nếu có */}
               {title && (
-                <div className="py-4 px-5 text-center border-b border-[#444444] font-semibold text-white text-sm">
+                <div className="py-4 px-5 text-center border-b border-[#363636] font-semibold text-white text-sm">
                   {title}
                 </div>
               )}
@@ -100,7 +100,7 @@ export default function PostSetting({
                   .map((item, index, filteredItems) => (
                     <button
                       key={item.id}
-                      className={`w-full py-4 px-5 text-center border-b border-[#444444] hover:bg-[#333333] transition-colors text-sm leading-5 ${
+                      className={`w-full py-4 px-5 text-center border-b border-[#363636] hover:bg-white/10 transition-colors text-sm leading-5 ${
                         item.danger
                           ? "text-[#ed4956] font-semibold"
                           : "text-white"
@@ -124,14 +124,14 @@ export default function PostSetting({
               {(menuItems || OTHER_POST_MENU_ITEMS).find(
                 (item) => item.action === "cancel"
               ) && (
-                <div className="border-t border-[#444444] mt-2">
+                <div className="border-t border-[#363636] mt-2">
                   <button
                     key={
                       (menuItems || OTHER_POST_MENU_ITEMS).find(
                         (item) => item.action === "cancel"
                       )!.id
                     }
-                    className="w-full py-4 px-5 text-center bg-[#222222] text-white font-semibold text-sm hover:bg-[#333333] transition-colors
+                    className="w-full py-4 px-5 text-center bg-[#212328] text-white font-semibold text-sm hover:bg-white/10 transition-colors
                                max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
                     onClick={() => handleClick("cancel")}
                   >
@@ -158,7 +158,7 @@ export default function PostSetting({
         >
           {/* Menu chính với nền xám tối #222222 */}
           <div
-            className="w-full max-w-md bg-[#222222] rounded-xl overflow-hidden shadow-lg text-white
+            className="w-full max-w-md bg-[#212328] rounded-xl overflow-hidden shadow-lg text-white
                sm:w-auto sm:max-w-full
                max-[480px]:w-full max-[480px]:mx-4 max-[480px]:max-w-none"
             style={{
@@ -169,7 +169,7 @@ export default function PostSetting({
           >
             {/* Title nếu có */}
             {title && (
-              <div className="py-4 px-5 text-center border-b border-[#444444] font-semibold text-white text-sm">
+              <div className="py-4 px-5 text-center border-b border-[#363636] font-semibold text-white text-sm">
                 {title}
               </div>
             )}
@@ -181,7 +181,7 @@ export default function PostSetting({
                 .map((item, index, filteredItems) => (
                   <button
                     key={item.id}
-                    className={`w-full py-4 px-5 text-center border-b border-[#444444] hover:bg-[#333333] transition-colors text-sm leading-5 ${
+                    className={`w-full py-4 px-5 text-center border-b border-[#363636] hover:bg-white/10 transition-colors text-sm leading-5 ${
                       item.danger
                         ? "text-[#ed4956] font-semibold"
                         : "text-white"
@@ -205,14 +205,14 @@ export default function PostSetting({
             {(menuItems || DEFAULT_POST_MENU_ITEMS).find(
               (item) => item.action === "cancel"
             ) && (
-              <div className="border-t border-[#444444] mt-2">
+              <div className="border-t border-[#363636] mt-2">
                 <button
                   key={
                     (menuItems || DEFAULT_POST_MENU_ITEMS).find(
                       (item) => item.action === "cancel"
                     )!.id
                   }
-                  className="w-full py-4 px-5 text-center bg-[#222222] text-white font-semibold text-sm hover:bg-[#333333] transition-colors
+                  className="w-full py-4 px-5 text-center bg-[#212328] text-white font-semibold text-sm hover:bg-white/10 transition-colors
                              max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
                   onClick={() => handleClick("cancel")}
                 >

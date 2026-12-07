@@ -1,7 +1,8 @@
 "use client";
 
+import { memo } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { AppDispatch, RootState, } from "@/store";
+import { AppDispatch, RootState } from "@/store";
 import {
   Comment as CommentType,
   toggleCommentLikeOptimistic,
@@ -20,16 +21,20 @@ export interface ReplyData {
   fullname?: string;
 }
 
-export const CommentItem = ({
+export const CommentItem = memo(({
   comment,
   itemId,
   isReply = false,
   onReply,
+  variant = "default",
+  isHighlighted = false,
 }: {
   comment: CommentType;
   itemId?: string;
   isReply?: boolean;
   onReply: (replyData: ReplyData) => void;
+  variant?: "default" | "reels";
+  isHighlighted?: boolean;
 }) => {
   const { fromNow } = useTime();
   const dispatch = useDispatch<AppDispatch>();
@@ -79,11 +84,235 @@ export const CommentItem = ({
     });
   };
 
+  const isReels = variant === "reels";
+  const compactTime = fromNow(comment.createdAt).replace(/\s+trước$/i, "");
+
+  const rowHighlightStyle: React.CSSProperties = isHighlighted
+    ? {
+        backgroundColor: "rgba(255, 255, 255, 0.065)",
+        boxShadow: "inset 2px 0 0 rgba(245, 245, 245, 0.45)",
+        borderRadius: "10px",
+        padding: "8px 10px",
+        margin: isReply ? "-6px -10px -6px -8px" : "-6px -10px",
+        transition: "background-color 0.3s ease",
+      }
+    : {
+        transition: "background-color 0.3s ease",
+      };
+
+  const focusMetaLabel = isHighlighted ? (
+    <span
+      style={{
+        fontSize: "12px",
+        fontWeight: 500,
+        color: "#8e949d",
+        whiteSpace: "nowrap",
+      }}
+    >
+      · Nổi bật
+    </span>
+  ) : null;
+
+  if (isReels) {
+    const avatarSize = isReply ? 26 : 32;
+    return (
+      <div
+        className={styles.commentItem}
+        data-comment-id={!isReply ? comment._id : undefined}
+        data-reply-id={isReply ? comment._id : undefined}
+        data-highlighted={isHighlighted ? "true" : undefined}
+        style={{
+          marginLeft: isReply ? "16px" : "0",
+          paddingLeft: isReply ? "14px" : "0",
+          position: "relative",
+          marginBottom: isReply ? "10px" : "0",
+        }}
+      >
+        {isReply && (
+          <div
+            style={{
+              position: "absolute",
+              left: "0",
+              top: "0",
+              width: "14px",
+              height: "18px",
+              borderBottom: "2px solid rgba(255,255,255,0.16)",
+              borderBottomLeftRadius: "8px",
+            }}
+          />
+        )}
+
+        <div
+          style={{
+            display: "flex",
+            gap: "10px",
+            alignItems: "flex-start",
+            ...rowHighlightStyle,
+          }}
+        >
+          <div
+            className={styles.commentAvatar}
+            style={{ cursor: "pointer", flexShrink: 0, marginTop: "2px" }}
+            onClick={() => handleUserClick(comment.author.username)}
+          >
+            <Image
+              src={comment.author.profilePicture || "/Images/instagram.png"}
+              alt={comment.author.username}
+              width={avatarSize}
+              height={avatarSize}
+              className="rounded-full object-cover"
+              style={{
+                width: avatarSize,
+                height: avatarSize,
+                border: "1px solid rgba(255,255,255,0.12)",
+              }}
+            />
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "baseline",
+                gap: "6px",
+                flexWrap: "wrap",
+                lineHeight: "17px",
+              }}
+            >
+              <span
+                className={styles.commentAuthor}
+                onClick={() => handleUserClick(comment.author.username)}
+                style={{
+                  fontSize: "13px",
+                  fontWeight: "600",
+                  color: "var(--ig-primary-text, #f5f5f5)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "4px",
+                  cursor: "pointer",
+                }}
+              >
+                {comment.author.username ||
+                  comment.author.fullname ||
+                  comment.author.fullName}
+                {comment.author.checkMark && (
+                  <svg
+                    aria-label="Đã xác minh"
+                    fill="#0095F6"
+                    height="12"
+                    role="img"
+                    viewBox="0 0 40 40"
+                    width="12"
+                  >
+                    <title>Đã xác minh</title>
+                    <path
+                      d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                      fillRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </span>
+              <span
+                style={{
+                  fontSize: "12px",
+                  color: "var(--ig-secondary-text, #a8a8a8)",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {compactTime}
+              </span>
+            </div>
+
+            <MentionText
+              text={comment.text || ""}
+              className={styles.text}
+              style={{
+                fontSize: "13.5px",
+                lineHeight: "1.36",
+                color: "var(--ig-primary-text, #f5f5f5)",
+                marginTop: "2px",
+                marginBottom: "5px",
+                display: "block",
+                wordBreak: "break-word",
+              }}
+            />
+
+            <div
+              className={styles.commentTime}
+              style={{
+                fontSize: "12px",
+                color: "var(--ig-secondary-text, #a8a8a8)",
+                display: "flex",
+                alignItems: "center",
+                gap: "12px",
+                lineHeight: "16px",
+              }}
+            >
+              {likeCount > 0 && (
+                <span style={{ fontWeight: "600" }}>
+                  {likeCount.toLocaleString("vi-VN")} lượt thích
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleReplyClick}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  color: "var(--ig-secondary-text, #a8a8a8)",
+                  cursor: "pointer",
+                  fontSize: "inherit",
+                  fontWeight: "600",
+                }}
+              >
+                Trả lời
+              </button>
+              {focusMetaLabel}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLikeComment}
+            aria-label={
+              comment.isLiked ? "Bỏ thích bình luận" : "Thích bình luận"
+            }
+            style={{
+              background: "none",
+              border: "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              padding: "6px 2px 2px 6px",
+              flexShrink: 0,
+            }}
+          >
+            <Heart
+              size={14}
+              fill={comment.isLiked ? "#ff3040" : "none"}
+              color={
+                comment.isLiked
+                  ? "#ff3040"
+                  : "var(--ig-secondary-text, #a8a8a8)"
+              }
+              style={{
+                transition: "transform 0.15s ease, color 0.15s ease",
+              }}
+            />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={styles.commentItem}
       data-comment-id={!isReply ? comment._id : undefined}
       data-reply-id={isReply ? comment._id : undefined}
+      data-highlighted={isHighlighted ? "true" : undefined}
       style={{
         marginLeft: marginLeft + "px",
         paddingLeft: showBorder ? "16px" : "0",
@@ -99,16 +328,16 @@ export const CommentItem = ({
             top: "0",
             width: "16px",
             height: "24px",
-            borderBottom: "2px solid rgba(255,255,255,0.2)",
+            borderBottom: "2px solid rgba(255,255,255,0.16)",
             borderBottomLeftRadius: "8px",
           }}
         />
       )}
 
-      <div style={{ display: "flex", gap: "12px" }}>
+      <div style={{ display: "flex", gap: "12px", ...rowHighlightStyle }}>
         <div
           className={styles.commentAvatar}
-          style={{ cursor: "pointer" }}
+          style={{ cursor: "pointer", flexShrink: 0 }}
           onClick={() => handleUserClick(comment.author.username)}
         >
           <Image
@@ -120,13 +349,12 @@ export const CommentItem = ({
             style={{
               width: isReply ? 32 : 40,
               height: isReply ? 32 : 40,
-              border: "2px solid rgba(255,255,255,0.3)",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.3)",
+              border: "1px solid rgba(255,255,255,0.18)",
             }}
           />
         </div>
 
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
               display: "flex",
@@ -141,38 +369,43 @@ export const CommentItem = ({
               style={{
                 fontSize: isReply ? "14px" : "15px",
                 fontWeight: isReply ? "500" : "600",
-                color: "#ffffff",
+                color: "var(--ig-primary-text, #f5f5f5)",
                 display: "inline-flex",
                 alignItems: "center",
-                gap: "4px",
+                flexWrap: "wrap",
+                gap: "6px",
                 cursor: "pointer",
               }}
             >
-              {comment.author.username ||
-                comment.author.fullname ||
-                comment.author.fullName}
-              {comment.author.checkMark && (
-                <svg
-                  aria-label="Đã xác minh"
-                  fill="#0095F6"
-                  height="12"
-                  role="img"
-                  viewBox="0 0 40 40"
-                  width="12"
-                  style={{ marginLeft: 4 }}
-                >
-                  <title>Đã xác minh</title>
-                  <path
-                    d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
-                    fillRule="evenodd"
-                  />
-                </svg>
-              )}
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                {comment.author.username ||
+                  comment.author.fullname ||
+                  comment.author.fullName}
+                {comment.author.checkMark && (
+                  <svg
+                    aria-label="Đã xác minh"
+                    fill="#0095F6"
+                    height="12"
+                    role="img"
+                    viewBox="0 0 40 40"
+                    width="12"
+                    style={{ marginLeft: 2 }}
+                  >
+                    <title>Đã xác minh</title>
+                    <path
+                      d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                      fillRule="evenodd"
+                    />
+                  </svg>
+                )}
+              </span>
             </span>
             <button
               type="button"
               onClick={handleLikeComment}
-              aria-label={comment.isLiked ? "Bỏ thích bình luận" : "Thích bình luận"}
+              aria-label={
+                comment.isLiked ? "Bỏ thích bình luận" : "Thích bình luận"
+              }
               style={{
                 background: "none",
                 border: "none",
@@ -188,9 +421,12 @@ export const CommentItem = ({
               <Heart
                 size={isReply ? 15 : 17}
                 fill={comment.isLiked ? "#ff3040" : "none"}
-                color={comment.isLiked ? "#ff3040" : "#ffffff"}
+                color={
+                  comment.isLiked
+                    ? "#ff3040"
+                    : "var(--ig-secondary-text, #a8a8a8)"
+                }
                 style={{
-                  opacity: comment.isLiked ? 1 : 0.7,
                   transition: "transform 0.15s ease, color 0.15s ease",
                 }}
               />
@@ -199,7 +435,9 @@ export const CommentItem = ({
                   style={{
                     fontSize: isReply ? "11px" : "12px",
                     fontWeight: "600",
-                    color: comment.isLiked ? "#ff3040" : "rgba(255,255,255,0.75)",
+                    color: comment.isLiked
+                      ? "#ff3040"
+                      : "var(--ig-secondary-text, #a8a8a8)",
                     lineHeight: "1",
                     textAlign: "center",
                   }}
@@ -216,7 +454,7 @@ export const CommentItem = ({
             style={{
               fontSize: isReply ? "14px" : "15px",
               lineHeight: "1.4",
-              color: "#ffffff",
+              color: "var(--ig-primary-text, #f5f5f5)",
               marginBottom: "8px",
               display: "block",
             }}
@@ -226,7 +464,7 @@ export const CommentItem = ({
             className={styles.commentTime}
             style={{
               fontSize: isReply ? "12px" : "13px",
-              color: "rgba(255,255,255,0.6)",
+              color: "var(--ig-secondary-text, #a8a8a8)",
               marginBottom: "8px",
               display: "flex",
               alignItems: "center",
@@ -240,17 +478,20 @@ export const CommentItem = ({
               style={{
                 background: "none",
                 border: "none",
-                color: "rgba(255,255,255,0.8)",
+                color: "var(--ig-secondary-text, #a8a8a8)",
                 cursor: "pointer",
                 fontSize: "inherit",
-                fontWeight: "500",
+                fontWeight: "600",
               }}
             >
               Trả lời
             </button>
+            {focusMetaLabel}
           </div>
         </div>
       </div>
     </div>
   );
-};
+});
+
+CommentItem.displayName = "CommentItem";

@@ -1,27 +1,29 @@
 import { Server as SocketIOServer } from 'socket.io';
+import { COMPOSER_TRANSPORT_LIMIT } from '../server/composer.service.js';
 import { handleMessages } from '../server/message.service.js';
-import { handleCall } from '../server/call.service.js';
+import { handleCall, deliverPendingDirectCall } from '../server/call.service.js';
 import { createCommentForPost, createCommentForReel, emitCommentsListForItem } from '../server/comment.service.js';
 import { viewStory } from '../server/story.service.js';
 import User from '../models/user.model.js';
 import { installGroupAuth, protectGroupSocket } from '../server/groupAuth.js';
 import { handleGroupCalls } from '../server/groupCall.service.js';
+import { getAllowedOrigins } from './cors.middleware.js';
 
 let io;
 const onlineUsers = new Map();
+const visibleOnlineUsers = new Set();
+const offlineTimers = new Map();
+const OFFLINE_GRACE_MS = 3000;
 
 export const initSocket = (server) => {
-  const allowedOrigins = [
-    'http://localhost:3000',
-    'http://localhost:3001',
-    'https://instagramclone-app.vercel.app',
-    process.env.FRONTEND_URL,
-  ].filter(Boolean);
-
   io = new SocketIOServer(server, {
+    // 10MB decoded composer attachment plus base64 and JSON overhead.
+    maxHttpBufferSize: COMPOSER_TRANSPORT_LIMIT,
     cors: {
       origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) {
+        const allowedOrigins = getAllowedOrigins();
+        const normalizedOrigin = typeof origin === 'string' ? origin.trim().replace(/\/+$/, '') : '';
+        if (!origin || allowedOrigins.includes(normalizedOrigin)) {
           callback(null, true);
         } else {
           callback(new Error('Not allowed by CORS'));
@@ -29,38 +31,118 @@ export const initSocket = (server) => {
       },
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'CF-Connecting-IP'],
       exposedHeaders: ['Set-Cookie', 'Authorization'],
     },
   });
 
   io.onlineUsers = onlineUsers;
+  io.visibleOnlineUsers = visibleOnlineUsers;
+  io.isUserVisiblyOnline = (uid) => visibleOnlineUsers.has(String(uid));
+  io.getVisibleOnlineIds = () => Array.from(visibleOnlineUsers);
   installGroupAuth(io);
 
   io.on('connection', (socket) => {
     protectGroupSocket(socket);
     handleGroupCalls(socket, io);
+
+    socket.on('requestOnlineSnapshot', () => {
+      socket.emit('onlineUsersSnapshot', {
+        userIds: Array.from(visibleOnlineUsers),
+      });
+    });
+
     socket.on('userOnline', async (userId) => {
-      if (!userId) return;
-      let userSockets = onlineUsers.get(userId) || new Set();
-      userSockets.add(socket.id);
-      onlineUsers.set(userId, userSockets);
-      socket.join(userId.toString());
+      if (!userId || !/^[a-f\d]{24}$/i.test(String(userId))) return;
+      try {
+        const uid = String(userId);
+        const pendingTimer = offlineTimers.get(uid);
+        if (pendingTimer) {
+          clearTimeout(pendingTimer);
+          offlineTimers.delete(uid);
+        }
 
-      // Cập nhật trạng thái và thời gian online trong DB
-      const now = new Date();
-      await User.findByIdAndUpdate(userId, {
-        isOnline: true,
-        lastActive: now,
-        lastOnline: now
-      });
+        const userSockets = onlineUsers.get(uid) || new Set();
+        userSockets.add(socket.id);
+        onlineUsers.set(uid, userSockets);
+        socket.join(uid);
 
-      socket.broadcast.emit('userStatusChange', {
-        userId,
-        status: 'online',
-        lastActive: now,
-        lastOnline: now
-      });
+        const now = new Date();
+        const userDoc = await User.findByIdAndUpdate(
+          uid,
+          { isOnline: true, lastActive: now, lastOnline: now },
+          { new: true }
+        ).select('showActivityStatus').lean();
+
+        const isVisible = userDoc ? userDoc.showActivityStatus !== false : true;
+        const wasVisible = visibleOnlineUsers.has(uid);
+
+        if (isVisible) {
+          visibleOnlineUsers.add(uid);
+        } else {
+          visibleOnlineUsers.delete(uid);
+        }
+
+        // Immediately sync current online snapshot to this newly registered socket
+        socket.emit('onlineUsersSnapshot', {
+          userIds: Array.from(visibleOnlineUsers),
+        });
+        deliverPendingDirectCall(socket, uid);
+
+        if (isVisible && !wasVisible) {
+          io.emit('userStatusChange', {
+            userId: uid,
+            status: 'online',
+            lastActive: now,
+            lastOnline: now,
+          });
+        } else if (!isVisible && wasVisible) {
+          io.emit('userStatusChange', {
+            userId: uid,
+            status: 'offline',
+            lastActive: now,
+            lastOnline: now,
+          });
+        }
+      } catch (err) {
+        console.error('userOnline error:', err?.message || err);
+      }
+    });
+
+    socket.on('presence:heartbeat', async (userId) => {
+      if (!userId || !/^[a-f\d]{24}$/i.test(String(userId))) return;
+      try {
+        const uid = String(userId);
+        const now = new Date();
+        const userSockets = onlineUsers.get(uid) || new Set();
+        userSockets.add(socket.id);
+        onlineUsers.set(uid, userSockets);
+        const userDoc = await User.findByIdAndUpdate(
+          uid,
+          { isOnline: true, lastActive: now, lastOnline: now },
+          { new: true }
+        ).select('showActivityStatus').lean();
+        const isVisible = userDoc ? userDoc.showActivityStatus !== false : true;
+        if (isVisible && !visibleOnlineUsers.has(uid)) {
+          visibleOnlineUsers.add(uid);
+          io.emit('userStatusChange', {
+            userId: uid,
+            status: 'online',
+            lastActive: now,
+            lastOnline: now,
+          });
+        } else if (!isVisible && visibleOnlineUsers.has(uid)) {
+          visibleOnlineUsers.delete(uid);
+          io.emit('userStatusChange', {
+            userId: uid,
+            status: 'offline',
+            lastActive: now,
+            lastOnline: now,
+          });
+        }
+      } catch {
+        // non-fatal heartbeat error
+      }
     });
     // Bổ sung xử lý comment realtime
     socket.on('comment:typing', ({ itemId, itemType, user }) => {
@@ -238,27 +320,39 @@ export const initSocket = (server) => {
     handleMessages(socket, io, onlineUsers);
     handleCall(socket, io, onlineUsers);
 
-    socket.on('disconnect', async () => {
+    socket.on('disconnect', () => {
       for (const [userId, socketSet] of onlineUsers.entries()) {
         if (socketSet.has(socket.id)) {
           socketSet.delete(socket.id);
           if (socketSet.size === 0) {
             onlineUsers.delete(userId);
-
-            // Cập nhật trạng thái và thời gian offline trong DB
-            const now = new Date();
-            await User.findByIdAndUpdate(userId, {
-              isOnline: false,
-              lastActive: now,
-              lastOnline: now
-            });
-
-            socket.broadcast.emit('userStatusChange', {
-              userId,
-              status: 'offline',
-              lastActive: now,
-              lastOnline: now
-            });
+            const existingTimer = offlineTimers.get(userId);
+            if (existingTimer) clearTimeout(existingTimer);
+            const timer = setTimeout(async () => {
+              offlineTimers.delete(userId);
+              if (onlineUsers.has(userId) && onlineUsers.get(userId).size > 0) return;
+              const wasVisible = visibleOnlineUsers.delete(userId);
+              const now = new Date();
+              try {
+                await User.findByIdAndUpdate(userId, {
+                  isOnline: false,
+                  lastActive: now,
+                  lastOnline: now,
+                });
+              } catch (err) {
+                console.error('disconnect update error:', err?.message || err);
+              }
+              if (wasVisible) {
+                io.emit('userStatusChange', {
+                  userId,
+                  status: 'offline',
+                  lastActive: now,
+                  lastOnline: now,
+                });
+              }
+            }, OFFLINE_GRACE_MS);
+            timer.unref?.();
+            offlineTimers.set(userId, timer);
           } else {
             onlineUsers.set(userId, socketSet);
           }

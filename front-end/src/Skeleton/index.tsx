@@ -1,4 +1,6 @@
 import React from "react";
+import profileStyles from '@/app/ui/Profile/Profile.module.scss';
+import tabStyles from '@/app/ui/Profile/TabProfile/TabProfile.module.scss';
 
 export function SkeletonBox({
   className = "",
@@ -67,8 +69,8 @@ export function UserListSkeleton({ count = 6 }: { count?: number }) {
 export function PostDetailSkeleton() {
   return (
     <div className="flex items-center justify-center min-h-[85vh] px-4 py-6">
-      <div className="w-full max-w-[1000px] h-[82vh] max-h-[760px] bg-black border border-[#262626] rounded flex flex-col md:flex-row overflow-hidden">
-        <div className="flex-1 min-h-[300px] bg-black p-4 flex items-center justify-center">
+      <div className="w-full max-w-[1000px] h-[82vh] max-h-[760px] bg-[#0c1014] border border-[#262626] rounded flex flex-col md:flex-row overflow-hidden">
+        <div className="flex-1 min-h-[300px] bg-[#0c1014] p-4 flex items-center justify-center">
           <SkeletonBox className="w-full h-full rounded" />
         </div>
         <div className="w-full md:w-[440px] border-t md:border-t-0 md:border-l border-[#262626] flex flex-col">
@@ -109,26 +111,25 @@ export function PostDetailSkeleton() {
 
 export function ProfileSkeleton() {
   return (
-    <div className="max-w-[935px] mx-auto px-5 py-8">
-      <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 pb-10 border-b border-[#262626]">
-        <SkeletonBox className="w-24 h-24 sm:w-36 sm:h-36 rounded-full flex-shrink-0" />
-        <div className="flex-1 space-y-4 w-full">
-          <div className="flex items-center gap-4">
-            <SkeletonBox className="h-6 w-36 rounded" />
-            <SkeletonBox className="h-8 w-24 rounded-lg" />
-          </div>
-          <div className="flex items-center gap-8">
-            <SkeletonBox className="h-4 w-20 rounded" />
-            <SkeletonBox className="h-4 w-28 rounded" />
-            <SkeletonBox className="h-4 w-28 rounded" />
-          </div>
-          <SkeletonBox className="h-4 w-32 rounded" />
-          <SkeletonBox className="h-3.5 w-60 rounded" />
+    <div aria-hidden="true" className={profileStyles.container}>
+      <div className="hidden max-[480px]:block h-11 mb-2.5" />
+      <div className={profileStyles.header}>
+        <SkeletonBox className={`${profileStyles.avatar} flex-shrink-0`} />
+        <div className="flex-1 min-w-0 space-y-4">
+          <SkeletonBox className="h-8 w-40 max-w-full rounded" />
+          <SkeletonBox className="h-4 w-28 rounded" />
+          <SkeletonBox className="h-4 w-72 max-w-full rounded" />
+          <SkeletonBox className="h-4 w-48 max-w-full rounded" />
         </div>
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-8">
-        {Array.from({ length: 6 }).map((_, idx) => (
-          <SkeletonBox key={idx} className="aspect-square w-full rounded-lg" />
+      <div className={`${profileStyles.actions} flex gap-2.5`}>
+        <SkeletonBox className="h-11 max-[480px]:h-[38px] flex-1 rounded-xl" />
+        <SkeletonBox className="h-11 max-[480px]:h-[38px] flex-1 rounded-xl" />
+      </div>
+      <div className={tabStyles.tabContainer}><div className={tabStyles.tabs}><div className={tabStyles.tab} /></div></div>
+      <div className={tabStyles.postGrid}>
+        {Array.from({ length: 8 }).map((_, idx) => (
+          <SkeletonBox key={idx} className={tabStyles.postTile} />
         ))}
       </div>
     </div>

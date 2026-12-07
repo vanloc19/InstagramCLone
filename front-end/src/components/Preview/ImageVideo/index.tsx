@@ -1,103 +1,146 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
-import { IoIosClose } from "react-icons/io";
-import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
-import {
+import { X } from "lucide-react";
+import VideoPlayer, {
   acquireVideoModalLock,
   releaseVideoModalLock,
-  registerExclusiveVideoPlay,
 } from "@/components/VideoPlayer";
+import AmbientGlow from "@/components/AmbientGlow";
+import { acquireBodyScrollLock, releaseBodyScrollLock } from "@/utils/bodyScrollLock";
 
 interface ImageVideoPreviewProps {
   src: string;
   type: "image" | "video";
+  initialTime?: number;
   onClose: () => void;
 }
-
-const BLUR_AMOUNT = 32;
 
 export default function ImageVideoPreview({
   src,
   type,
+  initialTime = 0,
   onClose,
 }: ImageVideoPreviewProps) {
-  const [bgStyle] = useState<React.CSSProperties>({
-    background: "rgba(0,0,0,0.85)",
-    backdropFilter: `blur(${BLUR_AMOUNT}px)`,
-  });
-  const mediaRef = useRef<HTMLImageElement & HTMLVideoElement>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(
+    null
+  );
 
   useEffect(() => {
     acquireVideoModalLock();
+    acquireBodyScrollLock();
     return () => {
       releaseVideoModalLock();
+      releaseBodyScrollLock();
     };
   }, []);
 
-  return (
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const handleLoadedMetadata = useCallback(
+    (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      const v = e.currentTarget;
+      if (v.videoWidth > 0 && v.videoHeight > 0) {
+        setVideoDims({ width: v.videoWidth, height: v.videoHeight });
+      }
+    },
+    []
+  );
+
+  const aspectRatio =
+    videoDims && videoDims.height > 0 ? videoDims.width / videoDims.height : 9 / 16;
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 flex items-center justify-center"
+      className="fixed inset-0 flex items-center justify-center p-4 sm:p-10"
       style={{
-        ...bgStyle,
-        transition: "background 0.3s, backdrop-filter 0.3s",
-        zIndex: 998,
-        left: 0,
-        top: 0,
-        width: "100vw",
-        height: "100dvh",
-        backgroundColor: "rgba(0,0,0,0.8)",
+        backgroundColor: "rgba(0, 0, 0, 0.84)",
+        backdropFilter: "blur(18px)",
+        WebkitBackdropFilter: "blur(18px)",
+        zIndex: 1100,
       }}
       onClick={onClose}
+      onContextMenu={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
+      role="dialog"
+      aria-modal="true"
+      aria-label={type === "video" ? "Xem video phóng to" : "Xem ảnh phóng to"}
     >
-      <div
-        className={`absolute top-4 ${
-          typeof window !== "undefined" && window.innerWidth <= 768
-            ? "right-2"
-            : "right-10"
-        } z-60 cursor-pointer bg-black/60 rounded-full hover:bg-black/80`}
-        style={
-          typeof window !== "undefined" && window.innerWidth <= 768
-            ? { right: 8 }
-            : { right: 40 }
-        }
+      <button
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
           onClose();
         }}
+        aria-label="Đóng"
+        className="fixed top-4 right-4 sm:top-5 sm:right-6 z-[1110] w-9 h-9 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer transition-colors"
       >
-        <IoIosClose size={34} />
-      </div>
+        <X size={22} />
+      </button>
+
       {type === "image" ? (
         <Image
-          ref={mediaRef as React.RefObject<HTMLImageElement>}
           src={src}
           alt="preview"
           width={1200}
           height={1200}
           className="max-h-[90dvh] max-w-[90vw] object-contain rounded-lg shadow-lg"
-          style={{ zIndex: 55 }}
+          style={{ zIndex: 1 }}
           draggable={false}
           onClick={(e) => e.stopPropagation()}
           priority
-          objectFit="contain"
           unoptimized
         />
       ) : (
-        <video
-          ref={mediaRef as React.RefObject<HTMLVideoElement>}
-          data-modal-player="true"
-          src={getCompatibleVideoUrl(src)}
-          poster={getVideoPosterUrl(src)}
-          controls
-          autoPlay
-          playsInline
-          preload="metadata"
-          className="max-h-[90dvh] max-w-[90vw] object-contain rounded-lg shadow-lg bg-black"
-          style={{ zIndex: 55 }}
-          onPlay={(e) => registerExclusiveVideoPlay(e.currentTarget)}
+        <div
+          className="relative flex items-center justify-center"
+          style={{
+            width: `min(88vw, calc(86dvh * ${aspectRatio.toFixed(4)}))`,
+            height: `min(86dvh, calc(88vw / ${aspectRatio.toFixed(4)}))`,
+            maxWidth: "1040px",
+            maxHeight: "86dvh",
+            zIndex: 1,
+          }}
           onClick={(e) => e.stopPropagation()}
-        />
+        >
+          <AmbientGlow
+            src={src}
+            type="video"
+            videoElement={videoEl}
+            variant="modal"
+            active
+          />
+
+          <div
+            className="relative z-[1] w-full h-full overflow-hidden rounded-[10px] bg-black shadow-2xl"
+          >
+            <VideoPlayer
+              src={src}
+              initialTime={initialTime}
+              autoPlay
+              isModalPlayer
+              showFullscreen
+              showProgressBar
+              showVolumeSlider
+              objectFit="contain"
+              onVideoElement={setVideoEl}
+              onLoadedMetadata={handleLoadedMetadata}
+            />
+          </div>
+        </div>
       )}
-    </div>
+    </div>,
+    document.body
   );
 }

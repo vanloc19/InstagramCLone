@@ -109,8 +109,7 @@ export const getImageDominantColor = (imageElement: HTMLImageElement | HTMLVideo
           b: Math.round(avgB * factor)
         });
 
-      } catch (error) {
-        console.error('Color analysis error:', error);
+      } catch {
         resolve({ r: 20, g: 20, b: 20 });
       }
     };
@@ -227,8 +226,7 @@ export const detectImageBackgroundColor = (imageElement: HTMLImageElement): Prom
           isDark
         });
 
-      } catch (error) {
-        console.error('Background color detection error:', error);
+      } catch {
         resolve({
           backgroundColor: '#161616',
           isLight: false,

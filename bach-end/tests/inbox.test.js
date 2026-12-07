@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Message from '../models/messenger.model.js';
+import Group from '../models/groupConversation.model.js';
+import User from '../models/user.model.js';
+import { getInbox } from '../controllers/inbox.controller.js';
+import { getMessagesWithPagination } from '../controllers/messenger.controller.js';
+const id=n=>n.toString(16).padStart(24,'0');
+const invoke=async(query={})=>{const res={code:200,status(code){this.code=code;return this;},json(body){this.body=body;return this;}};await getMessagesWithPagination({user:{_id:id(1)},params:{userId:id(2)},query},res);return res;};
+test('direct history defaults to fifty, has stable owned cursor, and GET never marks read',async()=>{
+ let writes=0,limit,sort,filter;
+ const rows=Array.from({length:51},(_,n)=>({_id:id(100-n),senderId:{_id:id(2)},receiverId:{_id:id(1)},createdAt:new Date('2026-12-01'),isRead:false,message:'synthetic'}));
+ Message.find=f=>{filter=f;return {populate(){return this;},sort(value){sort=value;return this;},limit(value){limit=value;return this;},lean:async()=>rows};};
+ Message.exists=async()=>true;Message.updateMany=async()=>{writes++;};
+ Message.findOne=()=>({lean:async()=>rows[0]});
+ const first=await invoke();assert.equal(first.code,200);assert.equal(first.body.messages.length,50);assert.equal(limit,51);assert.deepEqual(sort,{createdAt:-1,_id:-1});assert.equal(writes,0);assert.equal(first.body.nextCursor,id(51));
+ await invoke({before:id(100),limit:'50'});assert.ok(filter.$and);assert.equal(writes,0);
+ assert.equal((await invoke({limit:'999'})).code,400);assert.equal((await invoke({before:'bad'})).code,400);
+ Message.findOne=()=>({lean:async()=>null});assert.equal((await invoke({before:id(999)})).code,400);
+});
+
+test('mixed inbox pages twenty before hydration and validates global cursor',async()=>{
+ const stamp=new Date('2026-12-01');let pipeline,hydrated=0;
+ Message.aggregate=async stages=>{pipeline=stages;return Array.from({length:21},(_,n)=>({_id:id(n+2),kind:n%2?'group':'direct',key:`${n%2?'group':'direct'}:${id(n+2)}`,activityAt:stamp,lastMessage:{_id:id(100+n),senderId:id(1),createdAt:stamp,message:'synthetic'}}));};
+ User.find=()=>({select(){return this;},lean:async()=>Array.from({length:22},(_,n)=>({_id:id(n+1),username:'synthetic'}))});
+ Group.findOne=f=>{hydrated++;assert.equal(String(f.members),id(1));return {populate:async()=>({_id:f._id,name:'Group',creator:id(1),members:[{_id:id(1)}],updatedAt:stamp})};};
+ const GroupMessage=(await import('../models/groupMessage.model.js')).default;
+ GroupMessage.findOne=()=>({sort(){return this;},populate:async()=>null});GroupMessage.countDocuments=async()=>0;
+ const call=async query=>{const res={code:200,status(n){this.code=n;return this;},json(body){this.body=body;return this;}};await getInbox({user:{_id:id(1)},query},res);return res;};
+ const first=await call({});assert.equal(first.code,200);assert.equal(first.body.items.length,20);assert.equal(first.body.hasMore,true);assert.equal(hydrated,10);assert.equal(pipeline.at(-1).$limit,21);assert.ok(pipeline.find(s=>s.$unionWith));
+ const candidates=pipeline.find(s=>s.$unionWith?.coll===User.collection.name);
+ assert.ok(candidates,'inbox includes recipients without conversation history');
+ assert.equal(String(candidates.$unionWith.pipeline[0].$match._id.$ne),id(1));
+ const history=candidates.$unionWith.pipeline.find(s=>s.$lookup).$lookup;
+ assert.equal(history.from,Message.collection.name);assert.ok(history.pipeline[0].$match.$expr);
+ assert.ok(candidates.$unionWith.pipeline.find(s=>s.$match?.['history.0']?.$exists===false));
+ await call({before:first.body.nextCursor});assert.ok(pipeline.find(s=>s.$match?.$or?.some(clause=>clause.activityAt)));
+ assert.equal((await call({before:'bad'})).code,400);assert.equal((await call({limit:'21'})).code,400);
+ Message.aggregate=async()=>Array.from({length:21},(_,n)=>({_id:id(n+2),kind:'recipient',key:`recipient:${id(n+2)}`,activityAt:new Date(0)}));
+ const recipients=await call({});assert.equal(recipients.body.items.length,20);
+ assert.ok(recipients.body.items.every(row=>row.kind==='recipient' && row.user && !row.chat));
+ const cursor=JSON.parse(Buffer.from(recipients.body.nextCursor,'base64url').toString());assert.equal(cursor.key,`recipient:${id(21)}`);
+ assert.equal((await call({before:recipients.body.nextCursor})).code,200);
+});

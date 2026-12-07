@@ -1,8 +1,15 @@
 .postDetailContainer {
-  padding: 40px;
-  height: 100dvh;
+  position: relative;
+  z-index: 999;
+  padding: 32px 24px;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--ig-primary-background, #0c1014);
 
   @media (max-width: 768px) {
     padding: 0;
+    display: block;
   }
 }

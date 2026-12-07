@@ -66,8 +66,7 @@ export default function UserListModal({
         const userId = localStorage.getItem("id");
         const userUsername = localStorage.getItem("username");
         return { userId, userUsername };
-      } catch (error) {
-        console.error("Error getting current user info:", error);
+      } catch {
         return { userId: null, userUsername: null };
       }
     };
@@ -89,8 +88,8 @@ export default function UserListModal({
   const handleToggleFollow = async (userId: string) => {
     try {
       await dispatch(toggleFollowState(userId)).unwrap();
-    } catch (error) {
-      console.error("Lỗi khi thay đổi trạng thái theo dõi:", error);
+    } catch {
+      // handled silently
     }
   };
 

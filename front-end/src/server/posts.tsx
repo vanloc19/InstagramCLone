@@ -131,7 +131,6 @@ export const addCommentToPost = async (
 
   if (!res.ok) {
     const errorData = await res.json();
-    console.error("Error adding comment:", errorData);
     throw errorData;
   }
   return res.json();
@@ -153,11 +152,13 @@ export const getCommentsForItem = async (
   itemId: string,
   itemType: CommentableItemType,
   limit: number = 15,
-  skip?: number
+  skip?: number,
+  focusCommentId?: string
 ) => {
   const queryParams = new URLSearchParams({
     limit: limit.toString(),
     ...(skip !== undefined ? { skip: skip.toString() } : {}),
+    ...(focusCommentId ? { focusCommentId } : {}),
   });
 
   const headers = createAuthHeaders();
@@ -171,7 +172,6 @@ export const getCommentsForItem = async (
 
   if (!res.ok) {
     const errorData = await res.json();
-    console.error("Error fetching comments:", errorData);
     throw errorData;
   }
 
@@ -187,6 +187,40 @@ export const likePost = async (postId: string) => {
 
   if (!res.ok) {
     const error = await res.json();
+    throw error;
+  }
+
+  return res.json();
+};
+
+export const getReels = async (page = 1, limit = 12) => {
+  const res = await fetch(`${BASE_URL}/reels?page=${page}&limit=${limit}`, {
+    method: "GET",
+    headers: createAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ message: "Không thể tải Reels" }));
+    throw error;
+  }
+
+  return res.json();
+};
+
+export const getExplorePosts = async (page = 1, limit = 24) => {
+  const res = await fetch(`${BASE_URL}/explore?page=${page}&limit=${limit}`, {
+    method: "GET",
+    headers: createAuthHeaders(),
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const error = await res
+      .json()
+      .catch(() => ({ message: "Không thể tải trang Khám phá" }));
     throw error;
   }
 

@@ -8,10 +8,10 @@ import { Message, User } from "@/types/user.type";
 import { MessengerState } from "@/types/messenger.types";
 import { createRef } from "react";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 
-// Active AbortController for initial conversation fetches so rapid switching cancels stale requests immediately
-let activeConversationAbortController: AbortController | null = null;
+let accountGeneration = 0;
+const historyRequests = new Map<string, ReturnType<typeof getMessagesWithPagination>>();
 
 interface AvailableUser {
   _id: string;
@@ -29,8 +29,10 @@ interface AvailableUser {
 
 export const fetchAvailableUsers = createAsyncThunk(
   "messenger/fetchAvailableUsers",
-  async () => {
+  async (_, { rejectWithValue }) => {
+    const generation = accountGeneration;
     const response = await getAvailableUsers();
+    if (generation !== accountGeneration) return rejectWithValue('Account changed');
     const users: User[] = Array.isArray(response)
       ? response.map((user: AvailableUser) => ({
           id: user._id,
@@ -74,24 +76,35 @@ export const fetchMessages = createAsyncThunk(
       before?: string;
       replace?: boolean;
     },
-    { rejectWithValue }
+    { rejectWithValue, getState }
   ) => {
-    let controller: AbortController | null = null;
-    if (replace) {
-      if (activeConversationAbortController) {
-        activeConversationAbortController.abort();
-      }
-      controller = new AbortController();
-      activeConversationAbortController = controller;
-    }
+    const generation = accountGeneration;
 
     try {
-      const res = await getMessagesWithPagination(
-        userId,
-        before,
-        PAGE_SIZE,
-        controller?.signal
-      );
+      const key = `${generation}:${userId}:${before || ''}`;
+      let request = historyRequests.get(key);
+      if (!request) {
+        const cached = (getState() as { messenger: MessengerState & { conversations: Record<string, ConversationCache> } }).messenger.conversations[userId];
+        const latest = cached?.loaded ? cached.messages.at(-1) : undefined;
+        request = (async () => {
+          const first = await getMessagesWithPagination(userId, before, PAGE_SIZE);
+          let page = first;
+          const messages = [...first.messages];
+          const visited = new Set<string>();
+          // Bridge missed pages before retaining the old pagination boundary.
+          while (!before && replace && latest && generation === accountGeneration && page.hasMore && page.nextCursor && !visited.has(page.nextCursor) && page.messages.length &&
+            (page.messages[0].createdAt > latest.createdAt || (page.messages[0].createdAt === latest.createdAt && page.messages[0]._id > latest._id))) {
+            visited.add(page.nextCursor);
+            page = await getMessagesWithPagination(userId, page.nextCursor, PAGE_SIZE);
+            messages.push(...page.messages);
+          }
+          return { ...first, messages };
+        })();
+        historyRequests.set(key, request);
+        void request.finally(() => { if (historyRequests.get(key) === request) historyRequests.delete(key); }).catch(() => {});
+      }
+      const res = await request;
+      if (generation !== accountGeneration) return rejectWithValue({ aborted: true, targetUserId: userId });
       return { ...res, targetUserId: userId, before, replace };
     } catch (err: unknown) {
       if (
@@ -105,10 +118,6 @@ export const fetchMessages = createAsyncThunk(
         targetUserId: userId,
         message: err instanceof Error ? err.message : "Lỗi khi tải tin nhắn",
       });
-    } finally {
-      if (controller && activeConversationAbortController === controller) {
-        activeConversationAbortController = null;
-      }
     }
   }
 );
@@ -160,18 +169,37 @@ function mergeOrUpdateMessage(list: Message[], newMsg: Message): Message[] {
       (m) => m.tempId === newMsg.tempId || m._id === newMsg.tempId
     );
     if (tempIdx !== -1) {
+      const prev = list[tempIdx];
       const next = [...list];
-      next[tempIdx] = { ...newMsg, tempId: undefined };
+      next[tempIdx] = {
+        ...newMsg,
+        tempId: undefined,
+        clientKey: prev.clientKey || prev.tempId || prev._id,
+        mediaWidth: newMsg.mediaWidth ?? prev.mediaWidth,
+        mediaHeight: newMsg.mediaHeight ?? prev.mediaHeight,
+      };
       return next;
     }
   }
 
-  const exists = list.some(
+  const existing = list.findIndex(
     (msg) =>
       (msg._id && newMsg._id && msg._id === newMsg._id) ||
       (msg.id && newMsg.id && msg.id === newMsg.id)
   );
-  if (exists) return list;
+  if (existing !== -1) {
+    const prev = list[existing];
+    const next = [...list];
+    next[existing] = {
+      ...prev,
+      ...newMsg,
+      read: prev.read || newMsg.read,
+      clientKey: prev.clientKey || newMsg.clientKey,
+      mediaWidth: newMsg.mediaWidth ?? prev.mediaWidth,
+      mediaHeight: newMsg.mediaHeight ?? prev.mediaHeight,
+    };
+    return next;
+  }
   return [...list, newMsg];
 }
 
@@ -182,15 +210,6 @@ const messengerSlice = createSlice({
     setSelectedUser: (state, action: PayloadAction<User | null>) => {
       const newSelectedUser = action.payload;
       const previousSelectedUserId = state.selectedUser?._id;
-
-      // Nếu chuyển sang user khác, hủy request initial fetch cũ nếu đang chạy
-      if (
-        previousSelectedUserId !== newSelectedUser?._id &&
-        activeConversationAbortController
-      ) {
-        activeConversationAbortController.abort();
-        activeConversationAbortController = null;
-      }
 
       // CHỈ lưu cache cho cuộc trò chuyện trước nếu nó thực sự đã load xong
       if (
@@ -268,12 +287,12 @@ const messengerSlice = createSlice({
             ...cached,
             messages: mergeOrUpdateMessage(cached.messages, newMsg),
           };
-        } else if (state.selectedUser?._id === partnerId) {
+        } else {
           state.conversations[partnerId] = {
-            messages: mergeOrUpdateMessage(state.messages, newMsg),
-            before: state.before,
-            hasMore: state.hasMore,
-            loaded: true,
+            messages: mergeOrUpdateMessage(cached?.messages || [], newMsg),
+            before: undefined,
+            hasMore: true,
+            loaded: false,
           };
         }
       }
@@ -289,7 +308,8 @@ const messengerSlice = createSlice({
     setReplyTo: (state, action: PayloadAction<string | null>) => {
       state.replyTo = action.payload;
     },
-    clearReplyTo: (state) => {
+    clearReplyTo: (state, action: PayloadAction<{ partnerId: string; replyTo: string } | undefined>) => {
+      if (action.payload && (state.selectedUser?._id !== action.payload.partnerId || state.replyTo !== action.payload.replyTo)) return;
       state.replyTo = null;
     },
     setInCall: (state, action: PayloadAction<boolean>) => {
@@ -320,10 +340,6 @@ const messengerSlice = createSlice({
       state.messages = action.payload;
     },
     clearActiveConversation: (state) => {
-      if (activeConversationAbortController) {
-        activeConversationAbortController.abort();
-        activeConversationAbortController = null;
-      }
       state.selectedUser = null;
       state.messages = [];
       state.before = undefined;
@@ -332,17 +348,76 @@ const messengerSlice = createSlice({
       state.loadingMore = false;
       state.showMainChat = false;
     },
-    resetMessagesState: (state) => {
-      if (activeConversationAbortController) {
-        activeConversationAbortController.abort();
-        activeConversationAbortController = null;
+    clearConversationMessages: (state, action: PayloadAction<string>) => {
+      const targetId = action.payload;
+      state.conversations[targetId] = {
+        messages: [],
+        before: undefined,
+        hasMore: false,
+        loaded: true,
+      };
+      if (state.selectedUser?._id === targetId) {
+        state.messages = [];
+        state.before = undefined;
+        state.hasMore = false;
       }
-      state.messages = [];
-      state.before = undefined;
-      state.hasMore = true;
-      state.loading = false;
-      state.loadingMore = false;
-      state.conversations = {};
+    },
+    markDirectMessageRecalled: (
+      state,
+      action: PayloadAction<{ messageId: string; partnerId?: string; recalledAt?: string }>
+    ) => {
+      const { messageId, partnerId, recalledAt } = action.payload;
+      const patchList = (list: Message[]) =>
+        list.map((m) =>
+          m._id === messageId || m.id === messageId
+            ? {
+                ...m,
+                message: "",
+                content: "",
+                mediaUrl: undefined,
+                mediaType: undefined,
+                isRecalled: true,
+                recalledAt: recalledAt || new Date().toISOString(),
+              }
+            : m
+        );
+      state.messages = patchList(state.messages);
+      if (partnerId && state.conversations[partnerId]) {
+        state.conversations[partnerId].messages = patchList(
+          state.conversations[partnerId].messages
+        );
+      } else {
+        for (const key of Object.keys(state.conversations)) {
+          state.conversations[key].messages = patchList(
+            state.conversations[key].messages
+          );
+        }
+      }
+    },
+    removeDirectMessageLocal: (
+      state,
+      action: PayloadAction<{ messageId: string; partnerId?: string }>
+    ) => {
+      const { messageId, partnerId } = action.payload;
+      const filterList = (list: Message[]) =>
+        list.filter((m) => m._id !== messageId && m.id !== messageId);
+      state.messages = filterList(state.messages);
+      if (partnerId && state.conversations[partnerId]) {
+        state.conversations[partnerId].messages = filterList(
+          state.conversations[partnerId].messages
+        );
+      } else {
+        for (const key of Object.keys(state.conversations)) {
+          state.conversations[key].messages = filterList(
+            state.conversations[key].messages
+          );
+        }
+      }
+    },
+    resetMessagesState: () => {
+      accountGeneration++;
+      historyRequests.clear();
+      return { ...initialState, conversations: {} };
     },
     resetUserStatus: (state) => {
       state.userStatus = null;
@@ -354,7 +429,8 @@ const messengerSlice = createSlice({
       .addCase(fetchAvailableUsers.fulfilled, (state, action) => {
         state.availableUsers = action.payload;
       })
-      .addCase(fetchAvailableUsers.rejected, (state) => {
+      .addCase(fetchAvailableUsers.rejected, (state, action) => {
+        if (action.payload === 'Account changed') return;
         state.availableUsers = [];
       })
       .addCase(fetchMessages.pending, (state, action) => {
@@ -369,28 +445,28 @@ const messengerSlice = createSlice({
         }
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
-        const { messages, hasMore, oldestTimestamp, replace, targetUserId } =
+        const { messages, hasMore, oldestTimestamp, nextCursor, replace, targetUserId } =
           action.payload;
-        const nextBefore = oldestTimestamp === null ? undefined : oldestTimestamp;
+        const nextBefore = nextCursor === undefined ? (oldestTimestamp || undefined) : (nextCursor || undefined);
 
         const prevCached = state.conversations[targetUserId];
-        const nextMessages = replace
-          ? messages
-          : [...messages, ...(prevCached?.messages || [])];
+        const nextMessages = messages.reduce((list, message) => mergeOrUpdateMessage(list, message), [...(prevCached?.messages || [])])
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || (a._id || a.id || '').localeCompare(b._id || b.id || ''));
+        const keepOlder = replace && prevCached?.loaded;
 
         // Luôn lưu cache đúng vào key targetUserId
         state.conversations[targetUserId] = {
           messages: nextMessages,
-          before: nextBefore,
-          hasMore,
+          before: keepOlder ? prevCached.before : nextBefore,
+          hasMore: keepOlder ? prevCached.hasMore : hasMore,
           loaded: true,
         };
 
         // STRICT GUARD: Chỉ cập nhật UI đang hiển thị nếu vẫn đang chọn đúng user này
         if (state.selectedUser?._id === targetUserId) {
           state.messages = nextMessages;
-          state.before = nextBefore;
-          state.hasMore = hasMore;
+          state.before = state.conversations[targetUserId].before;
+          state.hasMore = state.conversations[targetUserId].hasMore;
           state.loading = false;
           state.loadingMore = false;
           state.lastFetchedUserId = targetUserId;
@@ -431,6 +507,9 @@ export const {
   setIncoming,
   addCallHistory,
   clearActiveConversation,
+  clearConversationMessages,
+  markDirectMessageRecalled,
+  removeDirectMessageLocal,
   resetMessagesState,
   resetUserStatus,
   setReplyTo,

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { REAL_VIRTUAL_VIDEOS, buildFaceAvatarFromVideoUrl } from "./realVirtualVideos.js";
 
 // Deterministic string hash & Mulberry32 PRNG so virtual users, posts, and 100k seed comments stay 100% stable across refreshes
 function hashString(str) {
@@ -89,15 +90,28 @@ const PERSONA_SPECS = [
   { username: "baolong.dn", fullName: "Ngô Bảo Long", gender: "men", checkMark: false, bio: "Bình minh trên biển 🌅" },
 ];
 
+let virtualWomenSeq = 0;
 export const VIRTUAL_USERS = PERSONA_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, "0");
   const portraitIdx = (idx % 68) + 1;
+  let profilePicture = `https://randomuser.me/api/portraits/${spec.gender}/${portraitIdx}.jpg`;
+  let primaryRealVideoIndex = null;
+  if (spec.gender === "women" && REAL_VIRTUAL_VIDEOS.length > 0) {
+    primaryRealVideoIndex = virtualWomenSeq % REAL_VIRTUAL_VIDEOS.length;
+    virtualWomenSeq++;
+    profilePicture = buildFaceAvatarFromVideoUrl(
+      REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
+      2
+    );
+  }
   return {
     _id: `vuser_${num}`,
     id: `vuser_${num}`,
     username: spec.username,
     fullName: spec.fullName,
-    profilePicture: `https://randomuser.me/api/portraits/${spec.gender}/${portraitIdx}.jpg`,
+    gender: spec.gender,
+    profilePicture,
+    primaryRealVideoIndex,
     bio: spec.bio,
     checkMark: spec.checkMark,
     isVerified: spec.checkMark,
@@ -256,12 +270,20 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
 
   const portraitIdx = (idx % 95) + 1;
   const gender = isWomen ? "women" : "men";
+  const profilePicture =
+    isWomen && REAL_VIRTUAL_VIDEOS.length > 0
+      ? buildFaceAvatarFromVideoUrl(
+          REAL_VIRTUAL_VIDEOS[(idx + 17) % REAL_VIRTUAL_VIDEOS.length].url,
+          (idx % 3) + 1
+        )
+      : `https://randomuser.me/api/portraits/${gender}/${portraitIdx}.jpg`;
   return {
     _id: `vuser_e${num}`,
     id: `vuser_e${num}`,
     username,
     fullName: `${surname.text} ${given.text}`,
-    profilePicture: `https://randomuser.me/api/portraits/${gender}/${portraitIdx}.jpg`,
+    gender,
+    profilePicture,
     bio: EXTENDED_BIOS[idx % EXTENDED_BIOS.length],
     checkMark: idx % 97 === 0,
     isVerified: idx % 97 === 0,
@@ -278,11 +300,72 @@ for (const u of ALL_COMMENTERS) {
   ALL_VIRTUAL_USERS_BY_KEY.set(u.username.toLowerCase(), u);
 }
 
+// 38 verified CORS-safe (200 | video/mp4 | Access-Control-Allow-Origin: *) 720p MP4 clips
+const VERIFIED_VIDEO_POOL = [
+  { url: "https://assets.mixkit.co/videos/41573/41573-720.mp4", topic: "lifestyle", caption: "Một đoạn clip ngắn lưu lại khoảnh khắc cuối tuần 🔥🎬" },
+  { url: "https://assets.mixkit.co/videos/42929/42929-720.mp4", topic: "travel", caption: "Trốn phố vài ngày để nạp lại năng lượng 🏔️✨" },
+  { url: "https://assets.mixkit.co/videos/34563/34563-720.mp4", topic: "nature", caption: "Góc quay cực chill giữa thiên nhiên trong lành 🌿🎥" },
+  { url: "https://assets.mixkit.co/videos/4006/4006-720.mp4", topic: "travel", caption: "Sóng biển rì rào nghe xong là muốn xách ba lô đi liền 🌊☀️" },
+  { url: "https://assets.mixkit.co/videos/4640/4640-720.mp4", topic: "coffee", caption: "Cà phê sáng chuẩn gu, khởi đầu ngày mới đầy năng lượng ☕✨" },
+  { url: "https://assets.mixkit.co/videos/52035/52035-720.mp4", topic: "lifestyle", caption: "Năng lượng tích cực cho một ngày thật rực rỡ 💫" },
+  { url: "https://assets.mixkit.co/videos/39784/39784-720.mp4", topic: "travel", caption: "Đường phố lên đèn đẹp như thước phim điện ảnh 🌃🎞️" },
+  { url: "https://assets.mixkit.co/videos/43288/43288-720.mp4", topic: "lifestyle", caption: "Lưu giữ vài giây bình yên giữa nhịp sống hối hả 🎶" },
+  { url: "https://assets.mixkit.co/videos/4078/4078-720.mp4", topic: "nature", caption: "Hoàng hôn nhuộm vàng cả bầu trời chiều nay 🌅" },
+  { url: "https://assets.mixkit.co/videos/1193/1193-720.mp4", topic: "nature", caption: "Tiếng mưa rơi ngoài hiên cùng bản nhạc lo-fi 🌧️🎧" },
+  { url: "https://assets.mixkit.co/videos/1222/1222-720.mp4", topic: "travel", caption: "Lái xe dọc cung đường ven biển đẹp mê hồn 🚗🌊" },
+  { url: "https://assets.mixkit.co/videos/41534/41534-720.mp4", topic: "lifestyle", caption: "Outfit hôm nay có đủ điểm 10 không cả nhà ✨👗" },
+  { url: "https://assets.mixkit.co/videos/44564/44564-720.mp4", topic: "work", caption: "Một ngày làm việc đầy cảm hứng tại góc nhỏ quen thuộc 💻☕" },
+  { url: "https://assets.mixkit.co/videos/49936/49936-720.mp4", topic: "lifestyle", caption: "Mood cuối tuần nhẹ nhàng không vội vã 🌿💛" },
+  { url: "https://assets.mixkit.co/videos/23295/23295-720.mp4", topic: "coffee", caption: "Nghệ thuật rót latte sáng sớm đẹp không nỡ uống ☕🎨" },
+  { url: "https://assets.mixkit.co/videos/32960/32960-720.mp4", topic: "travel", caption: "Những chuyến đi luôn mang lại cảm giác tự do nhất ✈️🗺️" },
+  { url: "https://assets.mixkit.co/videos/42702/42702-720.mp4", topic: "lifestyle", caption: "Thước phim ngắn ghi lại nụ cười ngày nắng đẹp ☀️😊" },
+  { url: "https://assets.mixkit.co/videos/34487/34487-720.mp4", topic: "nature", caption: "Đứng giữa núi đồi nghe gió thổi mát rượi ⛰️🍃" },
+  { url: "https://assets.mixkit.co/videos/4075/4075-720.mp4", topic: "travel", caption: "Ánh đèn thành phố về đêm nhìn mãi không chán 🌆✨" },
+  { url: "https://assets.mixkit.co/videos/41572/41572-720.mp4", topic: "lifestyle", caption: "Chút vibe điện ảnh cho buổi chiều lộng gió 🎞️" },
+  { url: "https://assets.mixkit.co/videos/41575/41575-720.mp4", topic: "lifestyle", caption: "Hôm nay đi đâu chơi đây mọi người ơi? 🙌🔥" },
+  { url: "https://assets.mixkit.co/videos/42926/42926-720.mp4", topic: "travel", caption: "Mây trôi lững lờ trên đỉnh núi sáng sớm ☁️🏔️" },
+  { url: "https://assets.mixkit.co/videos/42930/42930-720.mp4", topic: "nature", caption: "Sắc xanh của rừng cây làm dịu mọi mệt mỏi 🌲💚" },
+  { url: "https://assets.mixkit.co/videos/34562/34562-720.mp4", topic: "travel", caption: "Khám phá một góc nhỏ mới toanh cực xinh 📍✨" },
+  { url: "https://assets.mixkit.co/videos/4356/4356-720.mp4", topic: "coffee", caption: "Góc quán cafe nhạc Acoustic siêu ấm cúng 🎸☕" },
+  { url: "https://assets.mixkit.co/videos/44563/44563-720.mp4", topic: "work", caption: "Tập trung hết tốc lực cho dự án tuần này 🔥💻" },
+  { url: "https://assets.mixkit.co/videos/44566/44566-720.mp4", topic: "work", caption: "Góc setup tối giản nhưng làm việc cực kỳ hiệu quả ⚡" },
+  { url: "https://assets.mixkit.co/videos/49934/49934-720.mp4", topic: "lifestyle", caption: "Chiều tà dạo bước trên con phố quen thuộc 🚶‍♂️🌇" },
+  { url: "https://assets.mixkit.co/videos/39783/39783-720.mp4", topic: "travel", caption: "Không khí đêm nay thật sự quá tuyệt vời 🌃💫" },
+  { url: "https://assets.mixkit.co/videos/41532/41532-720.mp4", topic: "lifestyle", caption: "Thêm chút nhạc cho thước phim thêm cuốn 🎵🔥" },
+  { url: "https://assets.mixkit.co/videos/52034/52034-720.mp4", topic: "lifestyle", caption: "Tận hưởng từng giây phút đáng nhớ bên bạn bè 🫶✨" },
+  { url: "https://assets.mixkit.co/videos/4641/4641-720.mp4", topic: "coffee", caption: "Hương cà phê rang xay thơm lừng cả buổi sáng ☕🌿" },
+  { url: "https://assets.mixkit.co/videos/4005/4005-720.mp4", topic: "travel", caption: "Bình minh trên biển đẹp không thốt nên lời 🌅🌊" },
+  { url: "https://assets.mixkit.co/videos/1221/1221-720.mp4", topic: "travel", caption: "Hành trình vạn dặm bắt đầu từ một chuyến đi ngẫu hứng 🚙💨" },
+  { url: "https://assets.mixkit.co/videos/1192/1192-720.mp4", topic: "nature", caption: "Cơn mưa bất chợt làm phố xá dịu mát hẳn 🌧️✨" },
+  { url: "https://assets.mixkit.co/videos/23294/23294-720.mp4", topic: "coffee", caption: "Bữa sáng nhẹ nhàng cùng tách cappuccino béo ngậy 🥐☕" },
+  { url: "https://assets.mixkit.co/videos/32961/32961-720.mp4", topic: "travel", caption: "Mỗi vùng đất đi qua đều để lại một kỷ niệm khó quên 📸🌍" },
+  { url: "https://assets.mixkit.co/videos/43287/43287-720.mp4", topic: "lifestyle", caption: "Slow motion một khoảnh khắc đẹp đến nao lòng 🎬💙" },
+];
+
+const EXTRA_PHOTO_POOL = [
+  { topic: "travel", fileUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1080&q=80", caption: "Nắng vàng biển xanh, chỉ muốn ở lại đây mãi 🌊☀️" },
+  { topic: "coffee", fileUrl: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1080&q=80", caption: "Quán quen góc cũ, ly bạc xỉu vẫn ngon như ngày đầu ☕💛" },
+  { topic: "lifestyle", fileUrl: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=1080&q=80", caption: "Cuối tuần xuống phố chụp vài tấm ảnh kỷ niệm 📸✨" },
+  { topic: "travel", fileUrl: "https://images.unsplash.com/photo-1488085061387-422e29b40080?auto=format&fit=crop&w=1080&q=80", caption: "Lại chuẩn bị cho một chuyến bay mới ✈️🌍" },
+  { topic: "lifestyle", fileUrl: "https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?auto=format&fit=crop&w=1080&q=80", caption: "Ăn ngon mặc đẹp là cách yêu bản thân đơn giản nhất 🥗😋" },
+  { topic: "nature", fileUrl: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1080&q=80", caption: "Cánh đồng xanh mướt dưới ánh nắng chiều 🌾🌅" },
+  { topic: "work", fileUrl: "https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1080&q=80", caption: "Sổ tay, cà phê và kế hoạch cho tháng mới 📓☕" },
+  { topic: "travel", fileUrl: "https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=1080&q=80", caption: "Bình minh nhuộm hồng chân trời, dậy sớm hoàn toàn xứng đáng 🌸" },
+  { topic: "lifestyle", fileUrl: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1080&q=80", caption: "Thử một phong cách mới cho ngày đầu tuần 🔥👟" },
+  { topic: "coffee", fileUrl: "https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=1080&q=80", caption: "Espresso đậm đà cứu rỗi buổi chiều buồn ngủ ⚡☕" },
+  { topic: "nature", fileUrl: "https://images.unsplash.com/photo-1433086966358-54859d0ed716?auto=format&fit=crop&w=1080&q=80", caption: "Thác nước mát rượi giữa rừng xanh sâu thẳm 💧🌲" },
+  { topic: "lifestyle", fileUrl: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=1080&q=80", caption: "Hội bạn thân tụ tập làm tiệc pizza tối thứ 6 🍕🎉" },
+  { topic: "travel", fileUrl: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1080&q=80", caption: "Một góc thành phố cổ kính đầy chất thơ 🏛️✨" },
+  { topic: "work", fileUrl: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1080&q=80", caption: "Cùng nhau xây dựng những điều thật ý nghĩa 💡🚀" },
+  { topic: "nature", fileUrl: "https://images.unsplash.com/photo-1505142468610-359e7d316be0?auto=format&fit=crop&w=1080&q=80", caption: "Đứng trước biển lớn thấy lòng nhẹ tênh 🌊💙" },
+  { topic: "lifestyle", fileUrl: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1080&q=80", caption: "Chút tối giản tinh tế cho ngày bận rộn ⌚✨" },
+];
+
 const VIRTUAL_POST_SPECS = [
   { topic: "travel", type: "image", fileUrl: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1080&q=80", caption: "Sáng sớm ở thung lũng, không khí trong lành đến lạ 🌿⛰️", baseLikes: 184, daysAgo: 1 },
   { topic: "coffee", type: "image", fileUrl: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=1080&q=80", caption: "Cà phê sáng nhẹ nhàng trước khi bắt đầu tuần mới ☕", baseLikes: 92, daysAgo: 1.5 },
   { topic: "nature", type: "image", fileUrl: "https://images.unsplash.com/photo-1465101046530-73398c7f28ca?auto=format&fit=crop&w=1080&q=80", caption: "Đêm đầy sao trên đỉnh đồi, nhìn lên bầu trời thấy mọi muộn phiền tan biến ✨🌌", baseLikes: 245, daysAgo: 2 },
-  { topic: "lifestyle", type: "video", fileUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4", caption: "Một đoạn clip ngắn lưu lại khoảnh khắc cuối tuần 🔥🎬", baseLikes: 156, daysAgo: 2.3 },
+  { topic: "lifestyle", type: "video", fileUrl: "https://assets.mixkit.co/videos/41573/41573-720.mp4", caption: "Một đoạn clip ngắn lưu lại khoảnh khắc cuối tuần 🔥🎬", baseLikes: 156, daysAgo: 2.3 },
   { topic: "travel", type: "image", fileUrl: "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429?auto=format&fit=crop&w=1080&q=80", caption: "Hoàng hôn hôm nay đẹp quá mọi người ơi 🌅", baseLikes: 138, daysAgo: 2.7 },
   { topic: "work", type: "image", fileUrl: "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1080&q=80", caption: "Góc làm việc nhỏ nhưng đầy cảm hứng ngày mưa 💻🌧️", baseLikes: 112, daysAgo: 3 },
   { topic: "coffee", type: "image", fileUrl: "https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=1080&q=80", caption: "Tìm được quán quen mới ngay góc phố, nhạc hay mà đồ uống cũng ổn áp lắm 🧋", baseLikes: 76, daysAgo: 3.4 },
@@ -291,7 +374,7 @@ const VIRTUAL_POST_SPECS = [
   { topic: "nature", type: "image", fileUrl: "https://images.pexels.com/photos/210186/pexels-photo-210186.jpeg?auto=compress&cs=tinysrgb&w=1080", caption: "Tiếng suối chảy róc rách nghe thật sự thư giãn 🌊🌿", baseLikes: 165, daysAgo: 5 },
   { topic: "lifestyle", type: "image", fileUrl: "https://images.unsplash.com/photo-1519985176271-adb1088fa94c?auto=format&fit=crop&w=1080&q=80", caption: "Chiều nay trời nhẹ lên cao, rủ hội bạn đi dạo phố 📸", baseLikes: 88, daysAgo: 5.5 },
   { topic: "coffee", type: "image", fileUrl: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1080&q=80", caption: "Chút nắng chiều xuyên qua ô cửa sổ quán quen ☀️☕", baseLikes: 103, daysAgo: 6 },
-  { topic: "travel", type: "video", fileUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4", caption: "Trốn phố vài ngày để nạp lại năng lượng 🏔️✨", baseLikes: 194, daysAgo: 6.4 },
+  { topic: "travel", type: "video", fileUrl: "https://assets.mixkit.co/videos/42929/42929-720.mp4", caption: "Trốn phố vài ngày để nạp lại năng lượng 🏔️✨", baseLikes: 194, daysAgo: 6.4 },
   { topic: "nature", type: "image", fileUrl: "https://images.pexels.com/photos/34950/pexels-photo.jpg?auto=compress&cs=tinysrgb&w=1080", caption: "Con đường lá xanh mát rượi sau cơn mưa đầu hạ 🌳", baseLikes: 147, daysAgo: 7 },
   { topic: "work", type: "image", fileUrl: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=1080&q=80", caption: "Chạy deadline xuyên tối nhưng vẫn chill cùng playlist quen thuộc 🎧", baseLikes: 64, daysAgo: 7.3 },
   { topic: "travel", type: "image", fileUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1080&q=80", caption: "Vitamin Sea cho những ngày đầu hè 🌊🐚", baseLikes: 231, daysAgo: 8 },
@@ -311,9 +394,57 @@ const VIRTUAL_POST_SPECS = [
   { topic: "work", type: "image", fileUrl: "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1080&q=80", caption: "Brainstorm dự án mới cùng team, năng lượng tích cực 💯", baseLikes: 99, daysAgo: 15 },
 ];
 
+const ALL_PHOTO_SPECS = [
+  ...VIRTUAL_POST_SPECS.filter((s) => s.type === "image"),
+  ...EXTRA_PHOTO_POOL,
+];
+
 const REFERENCE_ANCHOR_MS = new Date("2026-11-28T10:00:00.000Z").getTime();
 
-export const VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
+// 520 virtual video creators (60 curated personas + first 460 extended users)
+// + 800 virtual post creators (next 800 extended users, indices 460..1259)
+export const VIRTUAL_VIDEO_CREATOR_COUNT = 520;
+export const VIRTUAL_POST_CREATOR_COUNT = 800;
+
+const VIDEO_CREATOR_IDS = new Set([
+  ...VIRTUAL_USERS.map((u) => u._id),
+  ...EXTENDED_USERS.slice(0, VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length).map((u) => u._id),
+]);
+
+const POST_CREATOR_IDS = new Set(
+  EXTENDED_USERS.slice(
+    VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length,
+    VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length + VIRTUAL_POST_CREATOR_COUNT
+  ).map((u) => u._id)
+);
+
+// Assign all 60 real user-provided female videos (with native audio) exclusively to female virtual creators
+const FEMALE_VIDEO_CREATORS = [
+  ...VIRTUAL_USERS.filter((u) => u.gender === "women"),
+  ...EXTENDED_USERS.slice(0, VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length).filter(
+    (u) => u.gender === "women"
+  ),
+];
+
+// Map primary priority female creator ID -> index into REAL_VIRTUAL_VIDEOS (first 60 unique female creators)
+const PRIORITY_FEMALE_VIDEO_INDEX = new Map();
+for (let i = 0; i < REAL_VIRTUAL_VIDEOS.length && i < FEMALE_VIDEO_CREATORS.length; i++) {
+  PRIORITY_FEMALE_VIDEO_INDEX.set(FEMALE_VIDEO_CREATORS[i]._id, i);
+}
+
+function buildAuthorBlock(user) {
+  return {
+    _id: user._id,
+    username: user.username,
+    fullName: user.fullName,
+    profilePicture: user.profilePicture,
+    checkMark: Boolean(user.checkMark),
+    isFake: true,
+  };
+}
+
+// Legacy 30 flagship posts (kept with exact IDs `vpost_01..vpost_30` for backwards compatibility)
+const FLAGSHIP_VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, "0");
   const author = VIRTUAL_USERS[idx % VIRTUAL_USERS.length];
   return {
@@ -321,55 +452,233 @@ export const VIRTUAL_POSTS = VIRTUAL_POST_SPECS.map((spec, idx) => {
     caption: spec.caption,
     desc: "",
     fileUrl: spec.fileUrl,
+    media: [{ url: spec.fileUrl, type: spec.type }],
     type: spec.type,
     topic: spec.topic,
-    author: {
-      _id: author._id,
-      username: author.username,
-      fullName: author.fullName,
-      profilePicture: author.profilePicture,
-      checkMark: author.checkMark,
-      isFake: true,
-    },
+    author: buildAuthorBlock(author),
     baseLikes: spec.baseLikes,
     createdAt: new Date(REFERENCE_ANCHOR_MS - spec.daysAgo * 86400000).toISOString(),
     hasStories: false,
+    hasNativeAudio: spec.type === "video" ? false : undefined,
+    isPriorityRealVideo: false,
     isFake: true,
     isVirtual: true,
   };
 });
 
-function buildExtendedUserPosts(user) {
+// Build realistic, multi-post profiles (6–18 varied posts per creator: single photos, carousels, & videos)
+function buildVirtualUserPosts(user) {
   const h = hashString(user._id);
-  const count = (h % 2) + 1;
-  const results = [];
-  for (let k = 0; k < count; k++) {
-    const spec = VIRTUAL_POST_SPECS[(h + k * 7) % VIRTUAL_POST_SPECS.length];
-    results.push({
-      _id: `vpost_ext_${user._id}_${k}`,
-      caption: spec.caption,
-      desc: "",
-      fileUrl: spec.fileUrl,
-      type: spec.type,
-      topic: spec.topic,
-      author: {
-        _id: user._id,
-        username: user.username,
-        fullName: user.fullName,
-        profilePicture: user.profilePicture,
-        checkMark: user.checkMark,
+  const isVideoCreator = VIDEO_CREATOR_IDS.has(user._id);
+  const isPostCreator = POST_CREATOR_IDS.has(user._id);
+  const isFemale = user.gender === "women";
+  const priorityRealIdx = PRIORITY_FEMALE_VIDEO_INDEX.has(user._id)
+    ? PRIORITY_FEMALE_VIDEO_INDEX.get(user._id)
+    : -1;
+
+  // Flagship legacy post(s) owned by this user if any
+  const flagship = FLAGSHIP_VIRTUAL_POSTS.filter(
+    (p) => p.author._id === user._id
+  );
+
+  // Rich post counts so every virtual creator looks like a real active person
+  const totalGenerated = isVideoCreator
+    ? 7 + (h % 9) // 7–15 generated posts (+ flagship -> 7–16)
+    : isPostCreator
+    ? 6 + (h % 13) // 6–18 posts
+    : 4 + (h % 5); // 4–8 posts for other commenters
+
+  const videoSlots = isVideoCreator ? 2 + (h % 3) : 0; // 2–4 video reels for each of the 520 video creators
+  const generated = [];
+
+  for (let k = 0; k < totalGenerated; k++) {
+    const seed = hashString(`${user._id}_post_${k}`);
+    const isVideo = k < videoSlots;
+    const daysOffset = 0.5 + k * (2.5 + (seed % 5)) + ((seed % 18) / 24);
+    const createdAt = new Date(
+      REFERENCE_ANCHOR_MS - daysOffset * 86400000
+    ).toISOString();
+
+    if (isVideo) {
+      // Priority female creators get their assigned real user video (native audio!) on slot k === 0
+      // Other female video creators can also draw from REAL_VIRTUAL_VIDEOS on slot 0 (with native audio)
+      const usePrimaryReal = priorityRealIdx >= 0 && k === 0 && REAL_VIRTUAL_VIDEOS.length > 0;
+      const useSecondaryReal =
+        !usePrimaryReal &&
+        isFemale &&
+        k === 0 &&
+        REAL_VIRTUAL_VIDEOS.length > 0 &&
+        h % 3 === 0;
+
+      if (usePrimaryReal || useSecondaryReal) {
+        const rvIdx = usePrimaryReal
+          ? priorityRealIdx
+          : (h + k * 11) % REAL_VIRTUAL_VIDEOS.length;
+        const rv = REAL_VIRTUAL_VIDEOS[rvIdx];
+        const isCamtuFeatured = user.username === "camtu.tran" && k === 0;
+        generated.push({
+          _id: `vpost_u_${user._id}_${k}`,
+          caption: rv.caption,
+          desc: "",
+          fileUrl: rv.url,
+          media: [{ url: rv.url, type: "video" }],
+          type: "video",
+          topic: rv.topic || "lifestyle",
+          author: buildAuthorBlock(user),
+          baseLikes: isCamtuFeatured ? 53000 : 240 + (seed % 1850),
+          ...(isCamtuFeatured
+            ? {
+                buffedLikes: 53000,
+                buffedCommentCount: 6400,
+                buffedReplyCount: 3600,
+              }
+            : {}),
+          createdAt,
+          hasStories: false,
+          hasNativeAudio: true,
+          isPriorityRealVideo: usePrimaryReal,
+          isFake: true,
+          isVirtual: true,
+        });
+      } else {
+        const vid = VERIFIED_VIDEO_POOL[(h + k * 7 + (seed % 5)) % VERIFIED_VIDEO_POOL.length];
+        generated.push({
+          _id: `vpost_u_${user._id}_${k}`,
+          caption: vid.caption,
+          desc: "",
+          fileUrl: vid.url,
+          media: [{ url: vid.url, type: "video" }],
+          type: "video",
+          topic: vid.topic,
+          author: buildAuthorBlock(user),
+          baseLikes: 85 + (seed % 920),
+          createdAt,
+          hasStories: false,
+          hasNativeAudio: false,
+          isPriorityRealVideo: false,
+          isFake: true,
+          isVirtual: true,
+        });
+      }
+    } else {
+      const photo = ALL_PHOTO_SPECS[(h + k * 5 + (seed % 7)) % ALL_PHOTO_SPECS.length];
+      // ~35% of photo posts are realistic 2–4 image carousels
+      const isCarousel = seed % 100 < 35;
+      const slideCount = isCarousel ? 2 + (seed % 3) : 1;
+      const media = [];
+      for (let s = 0; s < slideCount; s++) {
+        const slideSpec =
+          ALL_PHOTO_SPECS[(h + k * 5 + s * 3 + (seed % 7)) % ALL_PHOTO_SPECS.length];
+        media.push({ url: slideSpec.fileUrl, type: "image" });
+      }
+      generated.push({
+        _id: `vpost_u_${user._id}_${k}`,
+        caption: photo.caption,
+        desc: "",
+        fileUrl: media[0].url,
+        media,
+        type: "image",
+        topic: photo.topic,
+        author: buildAuthorBlock(user),
+        baseLikes: 42 + (seed % 640),
+        createdAt,
+        hasStories: false,
         isFake: true,
-      },
-      baseLikes: 35 + ((h + k * 19) % 140),
-      createdAt: new Date(
-        REFERENCE_ANCHOR_MS - (3 + ((h + k * 5) % 25)) * 86400000
-      ).toISOString(),
-      hasStories: false,
-      isFake: true,
-      isVirtual: true,
-    });
+        isVirtual: true,
+      });
+    }
   }
-  return results;
+
+  return [...flagship, ...generated].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+}
+
+// Pre-build fast, deterministically shuffled feeds for Home (800 post creators + 520 video creators)
+// and Reels (Priority: 60 female creators with real user videos FIRST, then remaining 520 video creators)
+const VIRTUAL_VIDEO_CREATOR_LIST = [
+  ...VIRTUAL_USERS,
+  ...EXTENDED_USERS.slice(0, VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length),
+];
+const VIRTUAL_POST_CREATOR_LIST = EXTENDED_USERS.slice(
+  VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length,
+  VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length + VIRTUAL_POST_CREATOR_COUNT
+);
+
+function deterministicShuffle(list, seedKey) {
+  const rng = createRng(seedKey);
+  const arr = list.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+const rawPriorityRealReels = [];
+const rawSecondaryReels = [];
+const rawPriorityHomeVideos = [];
+const rawVirtualFeedExtras = [];
+
+// Collect featured videos & posts from all 520 video creators
+for (const creator of VIRTUAL_VIDEO_CREATOR_LIST) {
+  const posts = buildVirtualUserPosts(creator);
+  const videos = posts.filter((p) => p.type === "video");
+  const photos = posts.filter((p) => p.type === "image");
+
+  for (const v of videos.slice(0, 2)) {
+    if (v.isPriorityRealVideo) {
+      rawPriorityRealReels.push(v);
+      rawPriorityHomeVideos.push(v);
+    } else {
+      rawSecondaryReels.push(v);
+    }
+  }
+
+  if (videos[0] && !videos[0]._id.startsWith("vpost_0") && !videos[0].isPriorityRealVideo) {
+    rawVirtualFeedExtras.push(videos[0]);
+  }
+  if (photos[0] && !photos[0]._id.startsWith("vpost_0")) {
+    rawVirtualFeedExtras.push(photos[0]);
+  }
+}
+
+// Collect featured posts from all 800 random post creators (2 posts each -> 1,600 feed posts)
+for (const creator of VIRTUAL_POST_CREATOR_LIST) {
+  const posts = buildVirtualUserPosts(creator);
+  for (const p of posts.slice(0, 2)) {
+    rawVirtualFeedExtras.push(p);
+  }
+}
+
+// Priority female virtual creators with real user videos ALWAYS rank first in Reels!
+export const VIRTUAL_REELS_FEED = [
+  ...deterministicShuffle(rawPriorityRealReels, "ig_virtual_priority_reels_v1"),
+  ...deterministicShuffle(rawSecondaryReels, "ig_virtual_reels_v1"),
+];
+
+export const VIRTUAL_HOME_FEED = [
+  ...deterministicShuffle(rawPriorityHomeVideos, "ig_virtual_priority_home_v1").slice(0, 12),
+  ...FLAGSHIP_VIRTUAL_POSTS,
+  ...deterministicShuffle(
+    [...rawPriorityHomeVideos.slice(12), ...rawVirtualFeedExtras],
+    "ig_virtual_home_v1"
+  ),
+];
+
+// Keep VIRTUAL_POSTS exported for compatibility (points to full VIRTUAL_HOME_FEED)
+export const VIRTUAL_POSTS = VIRTUAL_HOME_FEED;
+
+const VIRTUAL_POSTS_BY_ID = new Map();
+for (const p of VIRTUAL_HOME_FEED) {
+  VIRTUAL_POSTS_BY_ID.set(p._id, p);
+}
+for (const r of VIRTUAL_REELS_FEED) {
+  if (!VIRTUAL_POSTS_BY_ID.has(r._id)) {
+    VIRTUAL_POSTS_BY_ID.set(r._id, r);
+  }
 }
 
 const COMMENTS_BY_TOPIC = {
@@ -568,7 +877,114 @@ const REALISTIC_REPLIES = [
   "Mình lưu lại để tham khảo liền đây 🙌",
   "Quá chuẩn chỉnh, chúc mọi người ngày mới vui vẻ 🌸",
   "Thả nhẹ chiếc tim ủng hộ nhiệt tình luôn 🫶",
+  "Ôi anh/chị cũng ở đây luôn hả 😍🔥",
+  "Hai idol tương tác với nhau nhìn mê ghê á trời ✨",
+  "Hóng màn collab của hai người lắm luôn nha 🙌",
+  "Đỉnh thật sự, đọc bình luận mà cười xỉu 😂❤️",
+  "Đúng ý mình luôn, không chê vào đâu được 💯",
+  "Mê cái năng lượng này quá chừng luôn á 🫶",
+  "Nói quá chuẩn luôn bạn ơi 👏👏",
+  "Hôm nào ra thêm nội dung kiểu này nữa nha 🔥",
+  "Ai cũng khen hết lời luôn kìa 😍",
+  "Vào thả tim ké cho cả hai nè ❤️✨",
+  "Công nhận nhìn hút mắt thật sự luôn á!",
+  "Góc này đẹp xỉu, xin vía chụp ảnh đẹp với 😭✨",
+  "Mãi keo nha hai người ơi 🥰🔥",
+  "Lướt qua thấy tích xanh bình luận là biết bài này hot rồi 😎",
+  "Đợi mãi mới thấy lên bài mới đó nha 💯",
+  "Chuẩn không cần chỉnh luôn á bạn ơi 👌",
 ];
+
+// Curated verified Vietnamese KOL/creator accounts that comment on viral/buffed posts
+const VERIFIED_COMMENTER_SPECS = [
+  { username: "linhngoc.official", fullName: "Linh Ngọc Đan", gender: "women", portrait: 12, bio: "Content Creator • Lifestyle & Travel ✨" },
+  { username: "khoilam.film", fullName: "Khôi Lâm", gender: "men", portrait: 19, bio: "Director & Cinematographer 🎬" },
+  { username: "minhtu.official", fullName: "Minh Tú Nguyễn", gender: "women", portrait: 24, bio: "Fashion • Editorial • Saigon ✨" },
+  { username: "baokhanh.tv", fullName: "Bảo Khánh", gender: "men", portrait: 31, bio: "Host & Digital Creator 🎙️" },
+  { username: "trangnhi.official", fullName: "Trang Nhi", gender: "women", portrait: 36, bio: "Beauty & Daily Vlogs 🌸" },
+  { username: "ducanh.media", fullName: "Đức Anh Media", gender: "men", portrait: 41, bio: "Visual Storyteller • 4K Reels 🎥" },
+  { username: "nhuquynh.v", fullName: "Võ Như Quỳnh", gender: "women", portrait: 44, bio: "Model & Lifestyle 📸" },
+  { username: "hoangviet.art", fullName: "Hoàng Việt", gender: "men", portrait: 48, bio: "Creative Director 🎨" },
+  { username: "chauchau.daily", fullName: "Châu An", gender: "women", portrait: 52, bio: "Coffee, Travel & Good Energy ☕✈️" },
+  { username: "namphong.music", fullName: "Nam Phong", gender: "men", portrait: 55, bio: "Singer • Songwriter 🎵" },
+  { username: "quynhanh.style", fullName: "Quỳnh Anh", gender: "women", portrait: 58, bio: "Stylist & Lookbook ✨" },
+  { username: "thanhson.vlog", fullName: "Thanh Sơn", gender: "men", portrait: 62, bio: "Travel Vlogger • Khám phá Việt Nam 🇻🇳" },
+  { username: "myanh.official", fullName: "Mỹ Anh Trần", gender: "women", portrait: 65, bio: "Artist & Visuals 💫" },
+  { username: "huyentrang.life", fullName: "Huyền Trang", gender: "women", portrait: 67, bio: "Wellness & Photography 🌿" },
+];
+
+const VERIFIED_COMMENTERS = VERIFIED_COMMENTER_SPECS.map((spec, idx) => ({
+  _id: `vuser_ver_${String(idx + 1).padStart(2, "0")}`,
+  id: `vuser_ver_${String(idx + 1).padStart(2, "0")}`,
+  username: spec.username,
+  fullName: spec.fullName,
+  profilePicture: `https://randomuser.me/api/portraits/${spec.gender}/${spec.portrait}.jpg`,
+  bio: spec.bio,
+  checkMark: true,
+  isVerified: true,
+  isFake: true,
+  isVirtual: true,
+}));
+
+for (const vu of VERIFIED_COMMENTERS) {
+  ALL_VIRTUAL_USERS_BY_KEY.set(vu._id.toLowerCase(), vu);
+  ALL_VIRTUAL_USERS_BY_KEY.set(vu.username.toLowerCase(), vu);
+}
+
+const VERIFIED_COMMENTS_BY_TOPIC = {
+  video: [
+    "Trời ơi quay dựng mượt thực sự luôn á, nhìn như thước phim điện ảnh luôn 🔥🎬",
+    "Màu video đẹp xỉu luôn, hôm nào đi quay chung một chuyến nha bạn ơi ✨🎥",
+    "Quá đỉnh luôn! Xem hết clip mà phải tua lại thêm 2 lần nữa 😍👏",
+    "Góc máy với nhịp cắt đỉnh cao thật sự, 10 điểm không có nhưng 💯🔥",
+  ],
+  work: [
+    "Team xịn quá trời luôn, chúc tuyển được nhiều nhân tài chất lượng nha 🚀👏",
+    "Môi trường với quyền lợi nhìn mê thật sự, ủng hộ dự án phát triển mạnh mẽ nhé 🔥",
+    "Đỉnh quá anh ơi, để share lại cho mấy bạn dev bên em tham khảo liền 🙌✨",
+  ],
+  general: [
+    "Trời ơi xinh/xịn quá mức cho phép rồi đó nha 😍🔥🔥",
+    "Lướt bảng tin thấy bài này phải dừng lại thả tim liền luôn á ✨❤️",
+    "Vibe đỉnh thật sự, lên hình góc nào cũng cuốn hết trơn 👏💫",
+    "Cháy quá bạn ơi, hôm nào hẹn đi cafe chụp thêm bộ ảnh nữa nha ☕📸",
+    "Năng lượng đỉnh cao quá trời, 100 điểm luôn nha 💯🫶",
+    "Mê cái thần thái này quá đi mất, đăng thêm nhiều ảnh nữa nha 😍✨",
+  ],
+};
+
+const AUTHOR_TO_VERIFIED_REPLIES = [
+  "Cảm ơn anh/chị nhiều lắm ạ, hôm nào rảnh em mời cafe nha 🥰☕",
+  "Ui cảm ơn người đẹp nhiều nha ❤️✨ hôm nào hẹn kèo chụp chung liền!",
+  "Quá vui khi thấy bạn ghé thăm luôn á 🫶🔥",
+  "Hehe cảm ơn nhiều nha, mãi ủng hộ nhau nhé 💯🙌",
+  "Được bạn khen là thấy tự tin hẳn luôn á 😍❤️",
+];
+
+const VERIFIED_TOP_SLOTS_LIST = [0, 2, 4, 7, 10, 14, 19, 25, 32];
+const VERIFIED_TOP_SLOTS = new Set(VERIFIED_TOP_SLOTS_LIST);
+
+function getVerifiedSlotRank(index) {
+  const pos = VERIFIED_TOP_SLOTS_LIST.indexOf(index);
+  if (pos !== -1) return pos;
+  if (index > 32 && index % 13 === 0) {
+    return VERIFIED_TOP_SLOTS_LIST.length + Math.floor((index - 32) / 13);
+  }
+  return -1;
+}
+
+function getViralThreadReplyCount(idStr, index, isVerifiedCommenter) {
+  const h = hashString(`vl_rcnt_${idStr}_${index}`);
+  if (isVerifiedCommenter && index < 35) {
+    // Rich realistic reply threads (10-22 replies) under verified KOL comments
+    return 10 + (h % 13);
+  }
+  if (index < 12) {
+    // Active early community comments (4-9 replies)
+    return 4 + (h % 6);
+  }
+  return getViralReplyCountAt(idStr, index);
+}
 
 function detectTopic(postContext = {}) {
   if (postContext.topic && COMMENTS_BY_TOPIC[postContext.topic]) {
@@ -609,7 +1025,24 @@ export function isVanlocPost(postContext = {}, vanlocUserId = null) {
   return false;
 }
 
+export function hasPersistedBuffedComments(postContext = {}) {
+  return (
+    typeof postContext?.buffedCommentCount === "number" &&
+    postContext.buffedCommentCount > 0
+  );
+}
+
+export function isViralBuffedPost(postContext = {}, vanlocUserId = null) {
+  return (
+    hasPersistedBuffedComments(postContext) ||
+    isVanlocPost(postContext, vanlocUserId)
+  );
+}
+
 export function getPostBaseLikes(postId, postContext = {}, vanlocUserId = null) {
+  if (typeof postContext?.buffedLikes === "number" && postContext.buffedLikes > 0) {
+    return postContext.buffedLikes;
+  }
   if (isVirtualPostId(postId)) {
     return postContext?.baseLikes || getVirtualPostById(postId)?.baseLikes || 0;
   }
@@ -620,17 +1053,22 @@ export function getPostBaseLikes(postId, postContext = {}, vanlocUserId = null) 
 }
 
 export function getVirtualPostById(postId) {
-  const direct = VIRTUAL_POSTS.find((p) => p._id === postId);
+  if (!postId || typeof postId !== "string") return null;
+  const direct = VIRTUAL_POSTS_BY_ID.get(postId);
   if (direct) return direct;
-  if (typeof postId === "string" && postId.startsWith("vpost_ext_")) {
-    const rest = postId.slice("vpost_ext_".length);
+
+  if (postId.startsWith("vpost_u_") || postId.startsWith("vpost_ext_")) {
+    const prefix = postId.startsWith("vpost_u_") ? "vpost_u_" : "vpost_ext_";
+    const rest = postId.slice(prefix.length);
     const lastIdx = rest.lastIndexOf("_");
     if (lastIdx > 0) {
       const uid = rest.slice(0, lastIdx);
-      const idx = parseInt(rest.slice(lastIdx + 1), 10);
       const user = ALL_VIRTUAL_USERS_BY_KEY.get(uid.toLowerCase());
       if (user) {
-        const list = buildExtendedUserPosts(user);
+        const list = buildVirtualUserPosts(user);
+        const exact = list.find((p) => p._id === postId);
+        if (exact) return exact;
+        const idx = parseInt(rest.slice(lastIdx + 1), 10);
         return list[idx] || list[0] || null;
       }
     }
@@ -641,15 +1079,9 @@ export function getVirtualPostById(postId) {
 export function getVirtualPostsByUsername(identifier) {
   if (!identifier) return [];
   const lower = String(identifier).toLowerCase();
-  const direct = VIRTUAL_POSTS.filter(
-    (p) =>
-      p.author._id.toLowerCase() === lower ||
-      p.author.username.toLowerCase() === lower
-  );
-  if (direct.length > 0) return direct;
   const user = ALL_VIRTUAL_USERS_BY_KEY.get(lower);
-  if (user && user._id.startsWith("vuser_e")) {
-    return buildExtendedUserPosts(user);
+  if (user) {
+    return buildVirtualUserPosts(user);
   }
   return [];
 }
@@ -721,6 +1153,15 @@ function generateViralCommentText(idStr, index, topic) {
     : `${opener}, ${middle} ${ending}`;
 }
 
+function computeViralReplyCount(idStr, seedTopCount) {
+  const fullBlocks = Math.floor(seedTopCount / 20);
+  let seedReplyCount = fullBlocks * 11;
+  for (let i = fullBlocks * 20; i < seedTopCount; i++) {
+    seedReplyCount += getViralReplyCountAt(idStr, i);
+  }
+  return seedReplyCount;
+}
+
 /**
  * O(1) summary for post card counts (`seedTopCount`, `seedReplyCount`) without allocating 100k comment objects.
  */
@@ -730,13 +1171,19 @@ export function getSeedCommentSummaryForPost(
   vanlocUserId = null
 ) {
   const idStr = String(postId);
+  if (hasPersistedBuffedComments(postContext)) {
+    const seedTopCount = postContext.buffedCommentCount;
+    const seedReplyCount =
+      typeof postContext?.buffedReplyCount === "number" &&
+      postContext.buffedReplyCount >= 0
+        ? postContext.buffedReplyCount
+        : computeViralReplyCount(idStr, seedTopCount);
+    return { seedTopCount, seedReplyCount, isViral: true };
+  }
+
   if (isVanlocPost(postContext, vanlocUserId)) {
     const seedTopCount = getViralSeedTopCount(idStr);
-    const fullBlocks = Math.floor(seedTopCount / 20);
-    let seedReplyCount = fullBlocks * 11;
-    for (let i = fullBlocks * 20; i < seedTopCount; i++) {
-      seedReplyCount += getViralReplyCountAt(idStr, i);
-    }
+    const seedReplyCount = computeViralReplyCount(idStr, seedTopCount);
     return { seedTopCount, seedReplyCount, isViral: true };
   }
 
@@ -748,7 +1195,7 @@ export function getSeedCommentSummaryForPost(
 }
 
 /**
- * O(count) paginated seed comment generator supporting both small posts and 100k-comment viral posts cleanly.
+ * O(count) paginated seed comment generator supporting both small posts and high-volume viral posts cleanly.
  */
 export function getSeedCommentsSliceForPost(
   postId,
@@ -758,7 +1205,8 @@ export function getSeedCommentsSliceForPost(
   vanlocUserId = null
 ) {
   const idStr = String(postId);
-  if (!isVanlocPost(postContext, vanlocUserId)) {
+  const customBuff = hasPersistedBuffedComments(postContext);
+  if (!customBuff && !isVanlocPost(postContext, vanlocUserId)) {
     const { seedComments } = getSeedCommentsForPost(idStr, postContext);
     const sorted = [...seedComments].sort(
       (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
@@ -766,7 +1214,9 @@ export function getSeedCommentsSliceForPost(
     return sorted.slice(startIndex, startIndex + count);
   }
 
-  const seedTopCount = getViralSeedTopCount(idStr);
+  const seedTopCount = customBuff
+    ? postContext.buffedCommentCount
+    : getViralSeedTopCount(idStr);
   const start = Math.max(0, startIndex);
   const end = Math.min(seedTopCount, start + Math.max(0, count));
   if (start >= end) return [];
@@ -783,38 +1233,81 @@ export function getSeedCommentsSliceForPost(
   const result = [];
   for (let i = start; i < end; i++) {
     const cRng = createRng(`vl_cmt_${idStr}_${i}`);
+    const verifiedRank = getVerifiedSlotRank(i);
+    const verifiedSlot = verifiedRank !== -1;
     const userIdx = (idHash + i * 104729) % ALL_COMMENTERS.length;
-    const author = ALL_COMMENTERS[userIdx];
+    const author = verifiedSlot
+      ? VERIFIED_COMMENTERS[(idHash + verifiedRank * 5) % VERIFIED_COMMENTERS.length]
+      : ALL_COMMENTERS[userIdx];
     const commentId = `vcmt_${idStr}_${i}`;
-    const baseLikes = computeViralCommentBaseLikes(idStr, i, null);
+    const baseLikes = verifiedSlot
+      ? 920 + (hashString(`vl_vlike_${idStr}_${i}`) % 3400)
+      : computeViralCommentBaseLikes(idStr, i, null);
 
-    // Strictly monotonic descending timestamp for deterministic pagination across 100k rows
+    // Strictly monotonic descending timestamp for deterministic pagination across high-volume rows
     const baseSlotMs = topAnchorMs - 180000 - i * slotStep;
     const jitter = Math.floor(cRng() * 0.6 * slotStep);
     const createdAtMs = Math.round(baseSlotMs - jitter);
 
-    const replyNum = getViralReplyCountAt(idStr, i);
+    const replyNum = getViralThreadReplyCount(idStr, i, verifiedSlot);
     const replies = [];
+    let prevReplierUsername = author.username;
     for (let j = 0; j < replyNum; j++) {
       const replyId = `vcmt_${idStr}_${i}_r${j}`;
       const rRng = createRng(`vl_reply_${idStr}_${i}_${j}`);
-      const authorReplied = j === 0 && i < 20 && rRng() < 0.4 && postContext?.author?.username;
-      const replyUser = authorReplied
-        ? {
-            _id: postContext.author._id || author._id,
-            username: postContext.author.username,
-            fullName: postContext.author.fullName || postContext.author.username,
-            profilePicture: postContext.author.profilePicture || author.profilePicture,
-            checkMark: !!postContext.author.checkMark,
-          }
-        : ALL_COMMENTERS[(userIdx + (j + 1) * 3571) % ALL_COMMENTERS.length];
+      const authorReplied =
+        j === 0 &&
+        (verifiedSlot || (i < 20 && rRng() < 0.55)) &&
+        postContext?.author?.username;
+      const anotherVerifiedReplied =
+        !authorReplied &&
+        verifiedSlot &&
+        (j === 3 || j === 8) &&
+        rRng() < 0.75;
 
-      const replyBaseLikes = computeViralCommentBaseLikes(idStr, i, j);
-      const rawReplyText = pick(rRng, REALISTIC_REPLIES);
+      let replyUser;
+      if (authorReplied) {
+        replyUser = {
+          _id: postContext.author._id || author._id,
+          username: postContext.author.username,
+          fullName: postContext.author.fullName || postContext.author.username,
+          profilePicture:
+            postContext.author.profilePicture || author.profilePicture,
+          checkMark: !!postContext.author.checkMark,
+        };
+      } else if (anotherVerifiedReplied) {
+        replyUser =
+          VERIFIED_COMMENTERS[
+            (idHash + i * 5 + j * 3 + 1) % VERIFIED_COMMENTERS.length
+          ];
+      } else {
+        replyUser =
+          ALL_COMMENTERS[(userIdx + (j + 1) * 3571) % ALL_COMMENTERS.length];
+      }
+
+      const replyBaseLikes = authorReplied
+        ? 180 + (hashString(`vl_arlike_${idStr}_${i}_${j}`) % 750)
+        : anotherVerifiedReplied
+        ? 45 + (hashString(`vl_vrlike_${idStr}_${i}_${j}`) % 260)
+        : computeViralCommentBaseLikes(idStr, i, j);
+
+      const rawReplyText = authorReplied && verifiedSlot
+        ? pick(rRng, AUTHOR_TO_VERIFIED_REPLIES)
+        : pick(rRng, REALISTIC_REPLIES);
+
+      const mentionTarget =
+        j === 0
+          ? author.username
+          : j % 3 === 0 && prevReplierUsername !== replyUser.username
+          ? prevReplierUsername
+          : author.username;
+
       const replyText =
-        j === 0 && replyUser.username !== author.username
-          ? `@${author.username} ${rawReplyText}`
+        replyUser.username !== mentionTarget
+          ? `@${mentionTarget} ${rawReplyText}`
           : rawReplyText;
+
+      prevReplierUsername = replyUser.username;
 
       replies.push({
         _id: replyId,
@@ -839,9 +1332,15 @@ export function getSeedCommentsSliceForPost(
       });
     }
 
+    const verifiedTopicPool =
+      VERIFIED_COMMENTS_BY_TOPIC[topic] || VERIFIED_COMMENTS_BY_TOPIC.general;
+    const commentText = verifiedSlot
+      ? verifiedTopicPool[(idHash + i) % verifiedTopicPool.length]
+      : generateViralCommentText(idStr, i, topic);
+
     result.push({
       _id: commentId,
-      text: generateViralCommentText(idStr, i, topic),
+      text: commentText,
       author: {
         _id: author._id,
         username: author.username,

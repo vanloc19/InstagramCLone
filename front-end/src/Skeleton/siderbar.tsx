@@ -8,14 +8,14 @@ export const SiderBarSkeleton = ({
   return (
     <div
       aria-hidden="true"
-      className={`bg-[#0f0f0f] border-r border-[#222] flex flex-col w-full ${styles.sidebar}`}
+      className={`bg-[#0c1014] border-r border-[#262626] flex flex-col w-full ${styles.sidebar}`}
       style={
         preview
           ? { width: "100%", minWidth: 0, maxWidth: "100%", background: "#212328" }
           : {}
       }
     >
-      <div className="flex justify-between items-center px-4 py-3 border-b border-[#222]">
+      <div className={`flex justify-between items-center px-4 py-3 border-b border-[#262626] ${styles.sidebarHeader}`}>
         <div className="flex items-center">
           <div className="md:hidden w-9 h-9 rounded-full mr-3 ig-skeleton" />
           <div className="h-6 ig-skeleton rounded-md w-28" />
@@ -24,24 +24,32 @@ export const SiderBarSkeleton = ({
         <div className="w-9 h-9 rounded-full ig-skeleton" />
       </div>
 
-      <div className="px-4 py-3">
+      {!preview && <div className={styles.searchArea}>
         <div className={`relative flex items-center rounded-full px-3 py-2 ig-skeleton ${styles.searchInput}`}>
           <div className="h-4 w-4 mr-2 flex-shrink-0" />
           <input disabled tabIndex={-1} className="flex-1 bg-transparent text-sm outline-none" />
         </div>
-      </div>
+      </div>}
+
+      {!preview && <div className="flex items-start px-5 pt-2 pb-2.5 min-h-[144px] flex-shrink-0">
+        <div className="relative flex flex-col items-center w-[110px] pt-[40px]">
+          <div className="absolute top-1 left-1/2 -translate-x-1/2 w-[100px] h-[44px] rounded-[18px] ig-skeleton" />
+          <div className="w-[74px] h-[74px] rounded-full ig-skeleton" />
+          <div className="mt-1.5 h-3.5 w-20 rounded ig-skeleton" />
+        </div>
+      </div>}
 
       <div className={`flex flex-col flex-1 min-h-0 overflow-hidden ${styles.chatList}`}>
-        <div className="flex px-4 pb-2 flex-shrink-0">
-          {["Hộp thư", "Tin nhắn chờ"].map((label) => (
+        <div className={`flex px-4 pb-2 flex-shrink-0 ${styles.inboxTabs}`} hidden={preview}>
+          {["Tin nhắn", "Tạo nhóm"].map((label) => (
             <div key={label} className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-center ig-skeleton">
               <span className="invisible">{label}</span>
             </div>
           ))}
         </div>
         <div
-          className="flex-1 overflow-y-auto px-2 py-1"
-          style={{ scrollbarWidth: "thin", scrollbarColor: "#2e3138 transparent" }}
+          className="flex-1 overflow-y-auto py-1"
+          style={{ scrollbarWidth: "thin", scrollbarColor: "var(--ig-scroll-thumb) transparent" }}
         >
           {Array.from({ length: 7 }).map((_, index) => (
             <ChatItemSkeleton key={index} />
@@ -54,10 +62,10 @@ export const SiderBarSkeleton = ({
 
 export const ChatItemSkeleton = () => {
   return (
-    <div className="flex items-center p-2 rounded-lg mb-1">
+    <div className={`${styles.chatRow} flex items-center`}>
       <div className="w-12 h-12 rounded-full mr-3 flex-shrink-0 ig-skeleton" />
       <div className="flex-1 min-w-0">
-        <div className="flex items-center h-6 mb-0.5">
+        <div className="flex items-center h-5 mb-0.5">
           <div className="h-3.5 ig-skeleton rounded w-24" />
         </div>
         <div className="flex items-center justify-between h-5">

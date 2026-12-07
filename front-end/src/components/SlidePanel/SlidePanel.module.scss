@@ -18,7 +18,7 @@
   top: 0;
   left: 70px;
   height: 100vh;
-  background-color: #0a0a0a;
+  background-color: var(--ig-primary-background);
   transform: translateX(-100%);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 99;
@@ -51,10 +51,10 @@
   right: 15px;
   width: 32px;
   height: 32px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--ig-hover-overlay);
   border: none;
   border-radius: 50%;
-  color: #fff;
+  color: var(--ig-primary-text);
   font-size: 18px;
   font-weight: bold;
   cursor: pointer;
@@ -95,11 +95,11 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #555;
+    background: var(--ig-scroll-thumb);
     border-radius: 3px;
 
     &:hover {
-      background: #777;
+      background: var(--ig-stroke);
     }
   }
 }

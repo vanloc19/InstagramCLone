@@ -18,6 +18,15 @@ const messageSchema = new mongoose.Schema({
     required: false, // Cho phép gửi media không cần message text
     default: '',
   },
+  call: {
+    type: new mongoose.Schema({
+      id: { type: String, required: true },
+      type: { type: String, enum: ['audio', 'video'], required: true },
+      status: { type: String, enum: ['completed', 'missed', 'declined', 'cancelled'], required: true },
+      durationSeconds: { type: Number, min: 0, max: 86400, required: true, validate: Number.isInteger },
+    }, { _id: false }),
+    default: undefined,
+  },
   replyTo: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Message',
@@ -33,8 +42,20 @@ const messageSchema = new mongoose.Schema({
     default: null,
   },
   mediaType: {
-    type: String, // 'image' | 'video'
-    enum: [null, 'image', 'video'],
+    type: String, // 'image' | 'video' | 'audio'
+    enum: [null, 'image', 'video', 'audio'],
+    default: null,
+  },
+  deletedFor: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  }],
+  isRecalled: {
+    type: Boolean,
+    default: false,
+  },
+  recalledAt: {
+    type: Date,
     default: null,
   },
 }, { timestamps: true });
@@ -42,6 +63,7 @@ const messageSchema = new mongoose.Schema({
 messageSchema.index({ senderId: 1, receiverId: 1, createdAt: -1 });
 messageSchema.index({ receiverId: 1, senderId: 1, createdAt: -1 });
 messageSchema.index({ replyTo: 1 }); // Index cho reply
+messageSchema.index({ 'call.id': 1 }, { unique: true, sparse: true });
 
 const Message = mongoose.model('Message', messageSchema);
 export default Message;

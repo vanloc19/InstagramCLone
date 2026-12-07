@@ -94,27 +94,6 @@ export const CallProvider: React.FC<CallProviderProps> = ({
       peerConnection.current = null;
     }
 
-    // 🔥 Dọn triệt để: tìm mọi stream có thể vẫn đang mở và tắt track của chúng
-    navigator.mediaDevices.enumerateDevices().then((devices) => {
-      devices.forEach((device) => {
-        if (device.kind === "audioinput" || device.kind === "videoinput") {
-          navigator.mediaDevices
-            .getUserMedia({
-              audio: device.kind === "audioinput",
-              video: device.kind === "videoinput",
-            })
-            .then((stream) => {
-              stream.getTracks().forEach((track) => {
-                track.stop(); // Tắt track ẩn còn sót
-              });
-            })
-            .catch((err) => {
-              console.warn("Không thể lấy stream để dọn dẹp thêm:", err);
-            });
-        }
-      });
-    });
-
     // Reset lại các state
     setInCall(false);
     setActiveCallUserId(null);

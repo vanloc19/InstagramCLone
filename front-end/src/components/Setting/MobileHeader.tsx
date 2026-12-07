@@ -21,7 +21,7 @@ export default function MobileHeader({
   handleBack,
 }: MobileHeaderProps) {
   return (
-    <div className="flex items-center justify-between p-4 border-b border-[#333] md:hidden">
+    <div className="flex items-center justify-between p-4 border-b border-[#262626] md:hidden">
       {/* Left: Back */}
       <div className="text-white">
         <button onClick={handleBack} className="text-white cursor-pointer">

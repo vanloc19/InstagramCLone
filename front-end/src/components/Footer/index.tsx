@@ -1,20 +1,21 @@
-"use client"; // Thêm dòng này để sử dụng hook usePathname
+"use client";
 
 import React from "react";
 import styles from "./Footer.module.scss";
-import { usePathname } from "next/navigation"; // Import usePathname
+import { usePathname } from "next/navigation";
 
 interface FooterProps {
   type?: "login" | "home";
 }
 
 const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
-  const pathname = usePathname(); // Lấy pathname hiện tại
+  const pathname = usePathname();
 
-  // Nếu URL chứa "call-modal" hoặc "post", không hiển thị Footer
   if (
     pathname &&
-    (pathname.includes("call-modal") || pathname.includes("post"))
+    (pathname.includes("call-modal") ||
+      pathname.includes("post") ||
+      pathname.startsWith("/reels"))
   ) {
     return null;
   }
@@ -34,32 +35,21 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
     "Tải thông tin người liên hệ lên & người không phải người dùng",
   ];
 
-  // Chọn class theo type
   const containerClass =
     type === "login" ? styles.container : styles["container-home"];
 
   return (
-    <footer
-      className={`flex flex-col justify-center items-center text-xs text-center py-4 px-4 ${containerClass}`}
-    >
-      <div className="flex flex-wrap justify-center gap-4 mb-4">
+    <footer className={containerClass}>
+      <nav className={styles.linksList} aria-label="Liên kết chân trang">
         {footerLinks.map((link, index) => (
-          <a
-            key={index}
-            href="#" // Bạn có thể thay đổi href này cho phù hợp
-            className="hover:underline"
-            style={{ color: "#a9a9a9" }}
-          >
+          <a key={index} href="#" className={styles.linkItem}>
             {link}
           </a>
         ))}
-      </div>
-      <div
-        className="flex justify-center items-center gap-2"
-        style={{ color: "#a9a9a9" }}
-      >
+      </nav>
+      <div className={styles.metaRow}>
         <span>Tiếng Việt</span>
-        <span>© 2025 Instagram from Meta</span> {/* Cập nhật năm nếu cần */}
+        <span>© 2026 Instagram from Meta</span>
       </div>
     </footer>
   );

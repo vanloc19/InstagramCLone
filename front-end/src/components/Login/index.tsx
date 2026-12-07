@@ -21,10 +21,8 @@ export default function LoginComponent() {
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);
-        console.error("Lỗi đăng nhập:", err.message);
       } else {
         setError("Đã xảy ra lỗi khi đăng nhập. Vui lòng thử lại.");
-        console.error("Lỗi không xác định:", err);
       }
     }
   };

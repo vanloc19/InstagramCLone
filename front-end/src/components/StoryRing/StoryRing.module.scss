@@ -1,26 +1,102 @@
-.storyCircle {
-  transition: stroke 0.3s ease, opacity 0.3s ease;
+.ringOuter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
-  &.viewed {
-    stroke: rgba(255, 255, 255, 0.24);
+  &:active {
+    transform: scale(0.95);
   }
 }
 
-.storyCircle.dashAnimation {
-  animation: dashAnimation 1.1s ease-out;
+.ringGradient {
+  background:
+    radial-gradient(circle at 20% 90%, #ffe600 0%, rgba(255, 230, 0, 0) 48%),
+    linear-gradient(42deg, #ff9900 10%, #ff0069 52%, #d300c5 92%);
+}
 
-  &.viewed {
-    animation: dashAnimation 1.1s ease-out;
+.ringViewed {
+  background: #3b3e45;
+}
+
+.ringGap {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 9999px;
+  background-color: var(--ig-primary-background, #0c1014);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sizeSmall {
+  padding: 2px;
+
+  .ringGap {
+    padding: 2px;
+  }
+
+  &.ringViewed {
+    padding: 1.25px;
+
+    .ringGap {
+      padding: 2.75px;
+    }
   }
 }
 
-@keyframes dashAnimation {
-  0% {
-    stroke-dasharray: 0 220;
-    opacity: 1;
+.sizeMedium {
+  padding: 3px;
+
+  .ringGap {
+    padding: 2.5px;
   }
-  100% {
-    stroke-dasharray: 220 0;
-    opacity: 0.9;
+
+  &.ringViewed {
+    padding: 1.5px;
+
+    .ringGap {
+      padding: 4px;
+    }
+  }
+}
+
+.sizeLarge {
+  padding: 3px;
+
+  .ringGap {
+    padding: 3px;
+  }
+
+  &.ringViewed {
+    padding: 1.5px;
+
+    .ringGap {
+      padding: 4.5px;
+    }
+  }
+}
+
+.sizeProfile {
+  padding: 3.5px;
+
+  .ringGap {
+    padding: 3.5px;
+  }
+
+  &.ringViewed {
+    padding: 1.5px;
+
+    .ringGap {
+      padding: 5.5px;
+    }
   }
 }

@@ -1,9 +1,17 @@
 "use client";
 
-import React, { createContext, useState, ReactNode, useEffect } from "react";
+import React, {
+  createContext,
+  useState,
+  useCallback,
+  ReactNode,
+  useEffect,
+} from "react";
 import { Post } from "@/types/home.type";
 import { socketService } from "@/server/socket";
 import { useUser } from "@/app/hooks/useUser";
+
+export const POST_CREATED_EVENT = "ig-post-created";
 
 type PostContextType = {
   selectedPost: Post | null;
@@ -13,6 +21,7 @@ type PostContextType = {
   handlePostClick: (postId?: string, username?: string) => Promise<void>;
   posts: Post[];
   setPosts: React.Dispatch<React.SetStateAction<Post[]>>;
+  prependPost: (post: Post) => void;
   handleLikeRealtime: (postId: string, isLike: boolean) => void;
 };
 
@@ -26,6 +35,14 @@ export function PostProvider({ children }: { children: ReactNode }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const { user } = useUser();
 
+  const prependPost = useCallback((incoming: Post) => {
+    if (!incoming?._id) return;
+    setPosts((prev) => {
+      if (prev.some((p) => p._id === incoming._id)) return prev;
+      return [incoming, ...prev];
+    });
+  }, []);
+
   async function handlePostClick(postId?: string) {
     if (!postId) {
       setSelectedPost(null);
@@ -37,8 +54,7 @@ export function PostProvider({ children }: { children: ReactNode }) {
       const postData = await getPostById(postId);
       setSelectedPost(postData);
       setIsModalOpen(true);
-    } catch (error) {
-      console.error("Lỗi khi lấy chi tiết bài đăng:", error);
+    } catch {
       setSelectedPost(null);
       setIsModalOpen(false);
     }
@@ -118,13 +134,34 @@ export function PostProvider({ children }: { children: ReactNode }) {
       );
     };
 
+    const handleSocketPostCreated = (data: {
+      post: Record<string, unknown>;
+    }) => {
+      const created = data?.post as unknown as Post | undefined;
+      if (created?._id) {
+        prependPost(created);
+      }
+    };
+
+    const handleLocalPostCreated = (evt: Event) => {
+      const created = (evt as CustomEvent<Post>).detail;
+      if (created?._id) {
+        prependPost(created);
+      }
+    };
+
     socketService.onPostLiked(handlePostLiked);
     socketService.onCommentCreated(handleCommentCreated);
+    socketService.onPostCreated(handleSocketPostCreated);
+    window.addEventListener(POST_CREATED_EVENT, handleLocalPostCreated);
+
     return () => {
       socketService.offPostLiked(handlePostLiked);
       socketService.offCommentCreated(handleCommentCreated);
+      socketService.offPostCreated(handleSocketPostCreated);
+      window.removeEventListener(POST_CREATED_EVENT, handleLocalPostCreated);
     };
-  }, [user?._id]);
+  }, [user?._id, prependPost]);
 
   return (
     <PostContext.Provider
@@ -136,6 +173,7 @@ export function PostProvider({ children }: { children: ReactNode }) {
         handlePostClick,
         posts,
         setPosts,
+        prependPost,
         handleLikeRealtime,
       }}
     >

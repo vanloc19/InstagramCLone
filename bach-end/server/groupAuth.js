@@ -7,7 +7,7 @@ export function validId(value) {
   if (typeof value !== 'string' || !/^[a-f\d]{24}$/i.test(value)) throw groupError(400, 'ID không hợp lệ');
   return value.toLowerCase();
 }
-export const memberView = user => ({ _id: String(user._id), username: user.username, profilePicture: user.profilePicture });
+export const memberView = user => ({ _id: String(user._id), username: user.username, fullName: user.fullName || '', profilePicture: user.profilePicture });
 export const groupRoom = id => `group:user:${id}`;
 export const rejectReservedRoom = ([event, room]) => ['joinUserRoom', 'userOnline'].includes(event) && String(room).startsWith('group:');
 let groupIO;
@@ -18,7 +18,7 @@ export function emitGroupUsers(ids, event, payload) {
 }
 export async function requireGroupMember(groupId, userId) {
   validId(groupId);
-  const group = await Group.findById(groupId).populate('members', 'username profilePicture');
+  const group = await Group.findById(groupId).populate('members', 'username fullName profilePicture');
   if (!group) throw groupError(404, 'Không tìm thấy nhóm');
   if (!group.members.some(member => String(member._id ?? member) === String(userId))) throw groupError(403, 'Bạn không phải thành viên nhóm');
   return group;

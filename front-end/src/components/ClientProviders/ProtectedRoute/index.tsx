@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, Suspense } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { checkAuth } from "@/server/auth";
 import type { User } from "@/types/auth.type";
 import LoadingSpinner from "@/components/Loading/Loading";
 
 function ProtectedContent({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const isPublicPostRoute = Boolean(pathname && pathname.startsWith("/post/"));
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!isPublicPostRoute);
   const router = useRouter();
 
   // Optimistic auth unlock before first paint when token already exists locally
@@ -18,10 +20,19 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
       const urlParams = new URLSearchParams(window.location.search);
       const urlToken = urlParams.get("token");
       const cookieSet = urlParams.get("cookieSet");
+      const urlId = urlParams.get("id");
+      const urlUsername = urlParams.get("username");
 
       if (token || (urlToken && cookieSet === "true")) {
-        if (urlToken) {
+        if (urlToken && cookieSet === "true") {
           localStorage.setItem("authToken", urlToken);
+          if (urlId) {
+            localStorage.setItem("id", urlId);
+          }
+          if (urlUsername) {
+            localStorage.setItem("username", urlUsername);
+          }
+          window.history.replaceState({}, "", window.location.pathname);
         }
         setIsAuthenticated(true);
         setLoading(false);
@@ -42,15 +53,18 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
           setIsAuthenticated(false);
           localStorage.removeItem("authToken");
           localStorage.removeItem("cached_user_profile");
-          router.replace("/accounts/login");
+          if (!isPublicPostRoute) {
+            router.replace("/accounts/login");
+          }
         }
-      } catch (error) {
+      } catch {
         if (cancelled) return;
-        console.error("❌ Lỗi kiểm tra xác thực:", error);
         setIsAuthenticated(false);
         localStorage.removeItem("authToken");
         localStorage.removeItem("cached_user_profile");
-        router.replace("/accounts/login");
+        if (!isPublicPostRoute) {
+          router.replace("/accounts/login");
+        }
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -62,7 +76,11 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, isPublicPostRoute]);
+
+  if (isPublicPostRoute) {
+    return <>{children}</>;
+  }
 
   if (loading && isAuthenticated === null) {
     return <LoadingSpinner />;

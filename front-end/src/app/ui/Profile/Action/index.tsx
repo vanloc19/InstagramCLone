@@ -1,13 +1,12 @@
 "use client";
-import React, { useEffect } from "react";
-import { Settings } from "lucide-react";
+
+import React, { useEffect, useState } from "react";
+import { UserPlus } from "lucide-react";
 import { User } from "@/types/user.type";
 import IsProfile from "@/components/isProfile";
 import styles from "../Infor/Infor.module.scss";
 import Link from "next/link";
 import { useChatRedirect } from "@/app/hooks/useChatRedirect";
-
-// Redux imports
 import { useSelector, useDispatch } from "react-redux";
 import type { RootState, AppDispatch } from "@/store/index";
 import {
@@ -17,24 +16,37 @@ import {
   UserActionState,
 } from "@/store/followUnfollow";
 
-export default function Action({ user }: { user: User }) {
+export default function Action({
+  user,
+  showDiscover = false,
+  onToggleDiscover,
+}: {
+  user: User;
+  showDiscover?: boolean;
+  onToggleDiscover?: () => void;
+}) {
   const dispatch = useDispatch<AppDispatch>();
   const redirectToChat = useChatRedirect();
+  const [copiedToast, setCopiedToast] = useState(false);
 
   const userIdForAction = user._id;
 
   useEffect(() => {
-    const currentUserId = localStorage.getItem("id");
-
-    const isFollowing = user.followers?.includes(currentUserId ?? "");
+    if (!userIdForAction) return;
+    const currentUserId =
+      typeof window !== "undefined" ? localStorage.getItem("id") : null;
+    const isFollowing =
+      typeof user.isFollowing === "boolean"
+        ? user.isFollowing
+        : Boolean(user.followers?.includes(currentUserId ?? ""));
 
     dispatch(
       initializeFollowStatusForUser({
         userId: userIdForAction,
-        isFollowing: isFollowing,
+        isFollowing,
       })
     );
-  }, [dispatch, userIdForAction, user.followers]);
+  }, [dispatch, userIdForAction, user.followers, user.isFollowing]);
 
   const actionStateForThisUser = useSelector(
     (state: RootState) =>
@@ -46,22 +58,30 @@ export default function Action({ user }: { user: User }) {
       } as UserActionState)
   );
 
-  useEffect(() => {
-    if (userIdForAction) {
-      dispatch(
-        initializeFollowStatusForUser({
-          userId: userIdForAction,
-          isFollowing: !!user.following,
-        })
-      );
-    }
-  }, [dispatch, userIdForAction, user.following]);
-
   const displayAsFollowing = actionStateForThisUser.isFollowing;
 
   const handleToggleFollow = async () => {
     if (!userIdForAction || actionStateForThisUser.status === "loading") return;
     await dispatch(toggleFollowState(userIdForAction));
+  };
+
+  const handleShareProfile = async () => {
+    if (typeof window === "undefined") return;
+    const profileUrl = `${window.location.origin}/${encodeURIComponent(user.username)}`;
+    try {
+      if (navigator.share && window.innerWidth <= 768) {
+        await navigator.share({
+          title: user.fullName?.trim() || user.username,
+          url: profileUrl,
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(profileUrl);
+    } catch {
+      // Fallback copy handled silently
+    }
+    setCopiedToast(true);
+    window.setTimeout(() => setCopiedToast(false), 1800);
   };
 
   let followButtonText = "Theo dõi";
@@ -77,6 +97,20 @@ export default function Action({ user }: { user: User }) {
     buttonClasses += ` ${styles.disabled}`;
   }
 
+  const discoverBtn = onToggleDiscover ? (
+    <button
+      type="button"
+      onClick={onToggleDiscover}
+      aria-label="Khám phá mọi người"
+      aria-pressed={showDiscover}
+      className={`${styles.discoverToggleBtn} ${
+        showDiscover ? styles.discoverToggleActive : ""
+      }`}
+    >
+      <UserPlus size={17} strokeWidth={2} />
+    </button>
+  ) : null;
+
   return (
     <IsProfile
       profileId={user.username}
@@ -84,6 +118,7 @@ export default function Action({ user }: { user: User }) {
         <div className={styles.action_btn_wrapper}>
           <div className={styles.action_btn}>
             <button
+              type="button"
               className={buttonClasses}
               onClick={handleToggleFollow}
               disabled={actionStateForThisUser.status === "loading"}
@@ -91,6 +126,7 @@ export default function Action({ user }: { user: User }) {
               {followButtonText}
             </button>
             <button
+              type="button"
               className={styles.viewArchive}
               onClick={() => redirectToChat(user)}
             >
@@ -99,31 +135,15 @@ export default function Action({ user }: { user: User }) {
           </div>
           {actionStateForThisUser.status === "error" &&
             actionStateForThisUser.error && (
-              <div
-                className={styles.errorMessageContainer}
-                style={{ width: "100%", marginTop: "10px" }}
-              >
-                <p
-                  style={{
-                    color: "red",
-                    fontSize: "0.9em",
-                    textAlign: "center",
-                    margin: 0,
-                  }}
-                >
+              <div className="w-full mt-2 text-center">
+                <p className="text-[#ed4956] text-xs m-0">
                   {actionStateForThisUser.error}
                   <button
+                    type="button"
                     onClick={() =>
                       dispatch(resetUserActionState(userIdForAction))
                     }
-                    style={{
-                      marginLeft: "8px",
-                      background: "none",
-                      border: "1px solid grey",
-                      padding: "2px 5px",
-                      cursor: "pointer",
-                      fontSize: "0.8em",
-                    }}
+                    className="ml-2 px-1.5 py-0.5 rounded border border-[#5e646d] text-[#f5f5f5] cursor-pointer"
                   >
                     Bỏ qua
                   </button>
@@ -134,11 +154,17 @@ export default function Action({ user }: { user: User }) {
       }
     >
       <div className={styles.action_btn}>
-        <button className={styles.edit}>Chỉnh sửa trang cá nhân</button>
-        <button className={styles.viewArchive}>Xem kho lưu trữ</button>
-        <Link href="/setting" className={styles.settingIcon}>
-          <Settings size={24} />
+        <Link href="/setting" className={styles.edit}>
+          Chỉnh sửa
         </Link>
+        <button
+          type="button"
+          onClick={() => void handleShareProfile()}
+          className={styles.viewArchive}
+        >
+          {copiedToast ? "Đã sao chép!" : "Chia sẻ trang..."}
+        </button>
+        {discoverBtn}
       </div>
     </IsProfile>
   );

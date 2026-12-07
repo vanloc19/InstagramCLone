@@ -1,75 +1,32 @@
-import { useEffect, useState, useCallback } from "react";
-import { useDispatch } from "react-redux";
-import { checkOnline } from "@/store/messengerSlice";
-import { AppDispatch } from "@/store/index";
+import { useEffect, useCallback } from "react";
+import { usePresenceStore } from "@/store/presenceStore";
 import type { User } from "@/types/user.type";
 
-type UserStatusMap = {
-  [userId: string]: "online" | "offline";
+type PresenceCandidate = Partial<User> & {
+  _id: string;
+  isOnline?: boolean;
 };
 
-export const useCheckOnline = (users: User[]) => {
-  const [userStatuses, setUserStatuses] = useState<UserStatusMap>({});
-  const [isLoading, setIsLoading] = useState(false);
-  const dispatch = useDispatch<AppDispatch>();
-
-  const checkUsersStatus = useCallback(
-    async (userList: User[]) => {
-      if (userList.length === 0) return;
-
-      setIsLoading(true);
-      const statusMap: UserStatusMap = {};
-
-      for (const user of userList) {
-        try {
-          const result = await dispatch(checkOnline(user._id)).unwrap();
-          statusMap[user._id] = result.status;
-        } catch {
-          statusMap[user._id] = "offline";
-        }
-      }
-
-      setUserStatuses(statusMap);
-      setIsLoading(false);
-    },
-    [dispatch]
-  );
-
-  const checkSingleUserStatus = async (userId: string) => {
-    try {
-      const result = await dispatch(checkOnline(userId)).unwrap();
-      setUserStatuses((prev) => ({
-        ...prev,
-        [userId]: result.status,
-      }));
-      return result.status;
-    } catch {
-      setUserStatuses((prev) => ({
-        ...prev,
-        [userId]: "offline",
-      }));
-      return "offline";
-    }
-  };
-
-  const isUserOnline = (userId: string) => {
-    return userStatuses[userId] === "online";
-  };
-
-  const getUserStatus = (userId: string) => {
-    return userStatuses[userId] || "offline";
-  };
+export const useCheckOnline = (users: PresenceCandidate[] = []) => {
+  const onlineIds = usePresenceStore((state) => state.onlineIds);
+  const lastSeenById = usePresenceStore((state) => state.lastSeenById);
+  const seedFromUsers = usePresenceStore((state) => state.seedFromUsers);
 
   useEffect(() => {
-    checkUsersStatus(users);
-  }, [users, checkUsersStatus]);
+    if (users.length > 0) {
+      seedFromUsers(users);
+    }
+  }, [users, seedFromUsers]);
 
-  return {
-    userStatuses,
-    isLoading,
-    checkUsersStatus,
-    checkSingleUserStatus,
-    isUserOnline,
-    getUserStatus,
-  };
+  const isUserOnline = useCallback(
+    (userId: string) => Boolean(userId && onlineIds[userId]),
+    [onlineIds]
+  );
+
+  const getUserLastSeen = useCallback(
+    (userId: string) => (userId ? lastSeenById[userId] : undefined),
+    [lastSeenById]
+  );
+
+  return { onlineUsers: onlineIds, isUserOnline, getUserLastSeen };
 };

@@ -21,8 +21,10 @@ import { X } from "lucide-react";
 import CommentInput from "../CommentInput";
 import { CommentWithReplies } from "@/components/CommentWithReplies";
 import { ReplyData } from "@/components/CommentItem";
+import { flattenReplies } from "@/utils/commentUtils";
 import { useSearchParams } from "next/navigation";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import { useVirtualizer } from "@/app/hooks/useVirtualizer";
 
 const CommentSkeleton = ({ withReply = false }: { withReply?: boolean }) => (
   <div
@@ -70,11 +72,13 @@ export default function Comment({
   onReplySelect,
   onClose,
   animationClass = "",
+  variant = "default",
 }: {
   post: Post;
   onReplySelect?: (replyData: ReplyData) => void;
   onClose?: () => void;
   animationClass?: string;
+  variant?: "default" | "reels";
 }) {
   const dispatch = useDispatch<AppDispatch>();
 
@@ -82,6 +86,9 @@ export default function Comment({
   const commentsListRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
   const commentId = searchParams?.get("commentId");
+  const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const scrolledTargetKeyRef = useRef<string | null>(null);
+  const autoLoadPagesRef = useRef(0);
 
   const rawComments = useSelector(
     (state: RootState) => state.comments.commentsByItem[post._id] || []
@@ -113,44 +120,71 @@ export default function Comment({
     });
   }, [rawComments]);
 
-  const handleReply = (replyData: ReplyData) => {
-    if (onReplySelect) {
-      onReplySelect(replyData);
-    } else {
-      setReplyTo(replyData);
-    }
-  };
+  const handleReply = useCallback(
+    (replyData: ReplyData) => {
+      if (onReplySelect) {
+        onReplySelect(replyData);
+      } else {
+        setReplyTo(replyData);
+      }
+    },
+    [onReplySelect]
+  );
 
-  const handleReplyCancel = () => {
+  const handleReplyCancel = useCallback(() => {
     setReplyTo(null);
-  };
+  }, []);
 
   const handleCommentsClick = (e: React.MouseEvent) => {
     e.stopPropagation();
   };
 
-  const handleScroll = useCallback(() => {
-    if (!commentsListRef.current || !metrics?.hasMore || loadingMore) return;
-
-    const { scrollTop, scrollHeight, clientHeight } = commentsListRef.current;
-    const scrollPercentage = (scrollTop + clientHeight) / scrollHeight;
-
-    if (scrollPercentage > 0.78) {
-      const itemType = post.type as "post" | "reel" | "image";
-      dispatch(
-        loadMoreComments({
-          itemId: post._id,
-          itemType,
-          limit: 15,
-        })
-      );
-    }
+  const handleLoadMore = useCallback(() => {
+    if (!metrics?.hasMore || loadingMore) return;
+    const itemType = post.type as "post" | "reel" | "image";
+    dispatch(
+      loadMoreComments({
+        itemId: post._id,
+        itemType,
+        limit: 15,
+      })
+    );
   }, [dispatch, post._id, post.type, metrics?.hasMore, loadingMore]);
+
+  const {
+    containerRef: virtualListRef,
+    measureRef,
+    getItemOffset,
+    startIndex,
+    endIndex,
+    offsetY,
+    totalHeight,
+  } = useVirtualizer({
+    count: comments.length,
+    estimatedItemHeight: variant === "reels" ? 70 : 96,
+    overscan: 5,
+    scrollMode: "container",
+    scrollContainerRef: commentsListRef,
+    resetKey: post._id,
+    onNearEnd: handleLoadMore,
+    nearEndThreshold: 260,
+    hasMore: Boolean(metrics?.hasMore),
+    loading: loadingMore,
+    requireScrollAfterFetch: true,
+  });
+
+  const visibleComments = useMemo(
+    () =>
+      endIndex >= startIndex ? comments.slice(startIndex, endIndex + 1) : [],
+    [comments, startIndex, endIndex]
+  );
 
   useEffect(() => {
     const itemType = post.type as "post" | "reel" | "image";
     const currentUserId =
-      typeof window !== "undefined" ? localStorage.getItem("id") ?? undefined : undefined;
+      typeof window !== "undefined"
+        ? localStorage.getItem("id") ?? undefined
+        : undefined;
 
     dispatch(setActiveItem({ id: post._id, type: itemType }));
 
@@ -159,6 +193,7 @@ export default function Comment({
         itemId: post._id,
         itemType,
         limit: 15,
+        focusCommentId: commentId || undefined,
       })
     );
 
@@ -239,17 +274,101 @@ export default function Comment({
       socketService.offCommentLiked(onCommentLiked);
       dispatch(clearActiveItem());
     };
-  }, [dispatch, post._id, post.type]);
+  }, [dispatch, post._id, post.type, commentId]);
+
+  useEffect(() => {
+    scrolledTargetKeyRef.current = null;
+    autoLoadPagesRef.current = 0;
+    setActiveHighlightId(commentId || null);
+  }, [commentId, post._id]);
 
   useEffect(() => {
     if (!commentId || !commentsListRef.current) return;
-    const el = commentsListRef.current.querySelector(
-      `[data-comment-id='${commentId}'], [data-reply-id='${commentId}']`
-    );
-    if (el) {
+    const targetKey = `${post._id}:${commentId}`;
+    if (scrolledTargetKeyRef.current === targetKey) return;
+
+    const findElement = () => {
+      const container = commentsListRef.current;
+      if (!container) return null;
+      const escaped = commentId.replace(/["'\\]/g, "\\$&");
+      return container.querySelector<HTMLElement>(
+        `[data-comment-id="${escaped}"], [data-reply-id="${escaped}"]`
+      );
+    };
+
+    const finishScroll = (el: HTMLElement) => {
+      scrolledTargetKeyRef.current = targetKey;
+      setActiveHighlightId(commentId);
       el.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+
+    const existingEl = findElement();
+    if (existingEl) {
+      finishScroll(existingEl);
+      return;
     }
-  }, [commentId, rawComments]);
+
+    const targetIndex = comments.findIndex(
+      (c) =>
+        String(c._id) === String(commentId) ||
+        flattenReplies(c).some((r) => String(r._id) === String(commentId))
+    );
+
+    if (targetIndex >= 0) {
+      // Jump virtualized list near the parent comment so it mounts & auto-expands replies
+      commentsListRef.current.scrollTop = Math.max(
+        0,
+        getItemOffset(targetIndex) - 48
+      );
+      let attempts = 0;
+      const pollTimer = setInterval(() => {
+        attempts += 1;
+        const mounted = findElement();
+        if (mounted) {
+          clearInterval(pollTimer);
+          finishScroll(mounted);
+        } else if (attempts >= 20) {
+          clearInterval(pollTimer);
+        }
+      }, 80);
+      return () => {
+        clearInterval(pollTimer);
+      };
+    }
+
+    // Fallback if backend didn't pin it and target is on a later page
+    if (
+      metrics?.focusedCommentFound !== false &&
+      !loading &&
+      !loadingMore &&
+      metrics?.hasMore &&
+      autoLoadPagesRef.current < 4
+    ) {
+      autoLoadPagesRef.current += 1;
+      handleLoadMore();
+    }
+  }, [
+    commentId,
+    post._id,
+    comments,
+    getItemOffset,
+    loading,
+    loadingMore,
+    metrics?.hasMore,
+    metrics?.focusedCommentFound,
+    handleLoadMore,
+  ]);
+
+  const targetMissing = Boolean(
+    commentId &&
+      !loading &&
+      metrics?.focusedCommentFound === false &&
+      !comments.some(
+        (c) =>
+          String(c._id) === String(commentId) ||
+          flattenReplies(c).some((r) => String(r._id) === String(commentId))
+      )
+  );
 
   const commentsContent = (
     <>
@@ -261,14 +380,62 @@ export default function Comment({
         </div>
       ) : comments && comments.length > 0 ? (
         <div className={styles.commentsList} style={{ paddingRight: "4px" }}>
-          {comments.map((comment, index) => (
-            <CommentWithReplies
-              key={`${comment._id}-${index}`}
-              comment={comment}
-              itemId={post._id}
-              onReply={handleReply}
-            />
-          ))}
+          {targetMissing && (
+            <div
+              style={{
+                marginBottom: "12px",
+                padding: "8px 12px",
+                borderRadius: "10px",
+                background: "rgba(255, 255, 255, 0.06)",
+                border: "1px solid rgba(255, 255, 255, 0.1)",
+                color: "#a8a8a8",
+                fontSize: "12.5px",
+                lineHeight: "17px",
+              }}
+            >
+              Bình luận từ thông báo này có thể đã bị xóa hoặc không còn tồn tại.
+            </div>
+          )}
+          <div
+            ref={virtualListRef}
+            style={{
+              height: totalHeight,
+              position: "relative",
+              width: "100%",
+              overflowAnchor: "none",
+            }}
+          >
+            <div
+              style={{
+                transform: `translate3d(0, ${offsetY}px, 0)`,
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                willChange: "transform",
+              }}
+            >
+              {visibleComments.map((comment, i) => {
+                const actualIndex = startIndex + i;
+                return (
+                  <div
+                    key={comment._id || actualIndex}
+                    data-v-index={actualIndex}
+                    ref={measureRef}
+                  >
+                    <CommentWithReplies
+                      comment={comment}
+                      itemId={post._id}
+                      onReply={handleReply}
+                      variant={variant}
+                      highlightCommentId={commentId}
+                      activeHighlightId={activeHighlightId}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
           {loadingMore && (
             <div style={{ padding: "8px 0" }}>
@@ -298,13 +465,13 @@ export default function Comment({
             justifyContent: "space-between",
             alignItems: "center",
             padding: "16px",
-            borderBottom: "1px solid rgba(255,255,255,0.1)",
+            borderBottom: "1px solid var(--ig-separator, #262626)",
           }}
         >
           <h3
             style={{
               margin: 0,
-              color: "#ffffff",
+              color: "var(--ig-primary-text, #f5f5f5)",
               fontSize: "18px",
               fontWeight: "600",
               textAlign: "center",
@@ -316,10 +483,11 @@ export default function Comment({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng bình luận"
             style={{
               background: "none",
               border: "none",
-              color: "#ffffff",
+              color: "var(--ig-primary-text, #f5f5f5)",
               cursor: "pointer",
               borderRadius: "50%",
               display: "flex",
@@ -334,7 +502,6 @@ export default function Comment({
         <div
           className={styles.commentsSection}
           ref={commentsListRef}
-          onScroll={handleScroll}
         >
           {commentsContent}
         </div>
@@ -351,7 +518,6 @@ export default function Comment({
     <div
       className={styles.commentsSection}
       ref={commentsListRef}
-      onScroll={handleScroll}
     >
       {commentsContent}
     </div>

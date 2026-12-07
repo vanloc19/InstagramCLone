@@ -1,46 +1,602 @@
-import { Crop, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
-import { useState } from "react";
-import Cropper from "react-easy-crop";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  Layers,
+  Plus,
+  RotateCcw,
+  X,
+  ZoomIn,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UploadPostProps } from "..";
 import styles from "./CropStep.module.scss";
+
+type AspectKey = "original" | "1:1" | "4:5" | "16:9" | "9:16";
+
+function AspectIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <polyline points="15 3 21 3 21 9" />
+      <polyline points="9 21 3 21 3 15" />
+    </svg>
+  );
+}
+
+function RatioShapeIcon({ kind }: { kind: AspectKey }) {
+  if (kind === "original")
+    return <ImageIcon size={18} strokeWidth={1.8} aria-hidden="true" />;
+  if (kind === "1:1") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+      </svg>
+    );
+  }
+  if (kind === "4:5") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <rect x="6" y="3" width="12" height="18" rx="3" />
+      </svg>
+    );
+  }
+  if (kind === "9:16") {
+    return (
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        aria-hidden="true"
+      >
+        <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <rect x="3" y="6" width="18" height="12" rx="3" />
+    </svg>
+  );
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function rubberBand(value: number, limit: number): number {
+  if (value > limit) {
+    return limit + (value - limit) * 0.36;
+  }
+  if (value < -limit) {
+    return -limit - (-limit - value) * 0.36;
+  }
+  return value;
+}
 
 export default function CropStep({
   mediaType,
   mediaPreview,
+  mediaPreviews = [],
+  mediaTypes = [],
+  currentIndex = 0,
+  onSelectIndex,
+  onAddMoreFiles,
+  onRemoveMedia,
+  onReorderMedia,
+  maxItems = 10,
   crop,
-  croppedAreaPixels,
-}: Pick<UploadPostProps, "mediaType" | "mediaPreview" | "crop" | "croppedAreaPixels">) {
-  const [originalAspect, setOriginalAspect] = useState(1);
-  const [showRatios, setShowRatios] = useState(false);
-  const [isInteracting, setIsInteracting] = useState(false);
+  includeVerticalRatio = false,
+}: Pick<
+  UploadPostProps,
+  | "mediaType"
+  | "mediaPreview"
+  | "mediaPreviews"
+  | "mediaTypes"
+  | "currentIndex"
+  | "onSelectIndex"
+  | "onAddMoreFiles"
+  | "onRemoveMedia"
+  | "onReorderMedia"
+  | "maxItems"
+  | "crop"
+  | "croppedAreaPixels"
+> & { includeVerticalRatio?: boolean }) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const addMoreInputRef = useRef<HTMLInputElement>(null);
+  const galleryTrackRef = useRef<HTMLDivElement>(null);
+  const thumbRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const suppressThumbClickRef = useRef(false);
+
+  const [galleryCanScrollLeft, setGalleryCanScrollLeft] = useState(false);
+  const [galleryCanScrollRight, setGalleryCanScrollRight] = useState(false);
+  const [draggingThumbIndex, setDraggingThumbIndex] = useState<number | null>(
+    null
+  );
+  const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
+  const [dragThumbDeltaX, setDragThumbDeltaX] = useState(0);
+
+  const [stageSize, setStageSize] = useState({ width: 580, height: 580 });
+  const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+  const [openTool, setOpenTool] = useState<"ratio" | "zoom" | "gallery" | null>(
+    null
+  );
+  const [isDragging, setIsDragging] = useState(false);
+  const [isZooming, setIsZooming] = useState(false);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(
+    null
+  );
+
+  const pointerStartRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
+
+  // Measure parent stage live so 1:1 crop frame fills 100% of parent container
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setStageSize({ width: rect.width, height: rect.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Hydrate naturalSize immediately if the image is already cached/decoded on mount
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      setNaturalSize({
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      });
+    }
+  }, [mediaPreview]);
+
+  const isImageReady = naturalSize.width > 0 && naturalSize.height > 0;
+
+  const naturalAspect = isImageReady
+    ? naturalSize.width / naturalSize.height
+    : 1;
+
+  const activeAspectKey: AspectKey = crop?.aspectKey || "1:1";
+  const targetAspect = useMemo(() => {
+    if (activeAspectKey === "original") return naturalAspect;
+    if (activeAspectKey === "9:16") return 9 / 16;
+    if (activeAspectKey === "4:5") return 4 / 5;
+    if (activeAspectKey === "16:9") return 16 / 9;
+    return 1;
+  }, [activeAspectKey, naturalAspect]);
+
+  // Crop viewport fills the maximum inscribed rectangle inside parent stage (100% full on 1:1!)
+  const { frameW, frameH } = useMemo(() => {
+    const { width: sw, height: sh } = stageSize;
+    if (sw <= 0 || sh <= 0) return { frameW: 580, frameH: 580 };
+    if (sw / sh > targetAspect) {
+      return { frameW: sh * targetAspect, frameH: sh };
+    }
+    return { frameW: sw, frameH: sw / targetAspect };
+  }, [stageSize, targetAspect]);
+
+  const zoom = crop?.zoom ?? 1;
+
+  // Image covers 100% of the active crop viewport edge-to-edge at zoom=1
+  const { baseScale, renderW, renderH, maxX, maxY } = useMemo(() => {
+    if (naturalSize.width <= 0 || naturalSize.height <= 0) {
+      return {
+        baseScale: 1,
+        renderW: frameW,
+        renderH: frameH,
+        maxX: 0,
+        maxY: 0,
+      };
+    }
+    const bs = Math.max(
+      frameW / naturalSize.width,
+      frameH / naturalSize.height
+    );
+    const rw = naturalSize.width * bs * zoom;
+    const rh = naturalSize.height * bs * zoom;
+    return {
+      baseScale: bs,
+      renderW: rw,
+      renderH: rh,
+      maxX: Math.max(0, (rw - frameW) / 2),
+      maxY: Math.max(0, (rh - frameH) / 2),
+    };
+  }, [naturalSize, frameW, frameH, zoom]);
+
+  const rawCropX = crop?.crop.x ?? 0;
+  const rawCropY = crop?.crop.y ?? 0;
+  const clampedCropX = isImageReady ? clamp(rawCropX, -maxX, maxX) : rawCropX;
+  const clampedCropY = isImageReady ? clamp(rawCropY, -maxY, maxY) : rawCropY;
+
+  const displayX = dragOffset ? dragOffset.x : clampedCropX;
+  const displayY = dragOffset ? dragOffset.y : clampedCropY;
+
+  // Sync pixel-accurate crop rectangle whenever geometry / pan / zoom / aspect settles
+  const lastPixelKeyRef = useRef("");
+  const setCroppedAreaPixels = crop?.setCroppedAreaPixels;
+  useEffect(() => {
+    if (
+      !setCroppedAreaPixels ||
+      mediaType !== "image" ||
+      naturalSize.width <= 0 ||
+      naturalSize.height <= 0 ||
+      baseScale <= 0
+    ) {
+      return;
+    }
+    const totalScale = baseScale * zoom;
+    const imgLeft = (frameW - renderW) / 2 + clampedCropX;
+    const imgTop = (frameH - renderH) / 2 + clampedCropY;
+
+    const x = clamp(Math.round(-imgLeft / totalScale), 0, naturalSize.width - 1);
+    const y = clamp(Math.round(-imgTop / totalScale), 0, naturalSize.height - 1);
+    const width = clamp(
+      Math.round(frameW / totalScale),
+      1,
+      naturalSize.width - x
+    );
+    const height = clamp(
+      Math.round(frameH / totalScale),
+      1,
+      naturalSize.height - y
+    );
+
+    const key = `${x},${y},${width},${height}`;
+    if (key !== lastPixelKeyRef.current) {
+      lastPixelKeyRef.current = key;
+      setCroppedAreaPixels({ x, y, width, height });
+    }
+  }, [
+    setCroppedAreaPixels,
+    mediaType,
+    naturalSize,
+    baseScale,
+    zoom,
+    frameW,
+    frameH,
+    renderW,
+    renderH,
+    clampedCropX,
+    clampedCropY,
+  ]);
+
+  // Keep persisted pan clamped when aspect ratio or zoom decreases (only after image dimensions load)
+  const setCropFn = crop?.setCrop;
+  useEffect(() => {
+    if (!setCropFn || isDragging || !isImageReady) return;
+    if (
+      Math.abs(rawCropX - clampedCropX) > 0.5 ||
+      Math.abs(rawCropY - clampedCropY) > 0.5
+    ) {
+      setCropFn({ x: clampedCropX, y: clampedCropY });
+    }
+  }, [
+    setCropFn,
+    isDragging,
+    isImageReady,
+    rawCropX,
+    rawCropY,
+    clampedCropX,
+    clampedCropY,
+  ]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (mediaType !== "image" || !crop || e.button !== 0) return;
+    if (openTool) setOpenTool(null);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointerStartRef.current = {
+      pointerId: e.pointerId,
+      clientX: e.clientX,
+      clientY: e.clientY,
+      originX: clampedCropX,
+      originY: clampedCropY,
+    };
+    setIsDragging(true);
+    setDragOffset({ x: clampedCropX, y: clampedCropY });
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (!start || start.pointerId !== e.pointerId) return;
+    const dx = e.clientX - start.clientX;
+    const dy = e.clientY - start.clientY;
+    const nextX = rubberBand(start.originX + dx, maxX);
+    const nextY = rubberBand(start.originY + dy, maxY);
+    setDragOffset({ x: nextX, y: nextY });
+  };
+
+  const finishDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const start = pointerStartRef.current;
+      if (!start || start.pointerId !== e.pointerId) return;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore if already released
+      }
+      const dx = e.clientX - start.clientX;
+      const dy = e.clientY - start.clientY;
+      const snappedX = clamp(start.originX + dx, -maxX, maxX);
+      const snappedY = clamp(start.originY + dy, -maxY, maxY);
+      pointerStartRef.current = null;
+      setIsDragging(false);
+      setDragOffset(null);
+      crop?.setCrop({ x: snappedX, y: snappedY });
+    },
+    [crop, maxX, maxY]
+  );
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (mediaType !== "image" || !crop) return;
+    e.preventDefault();
+    const nextZoom = clamp(Number((zoom - e.deltaY * 0.0018).toFixed(3)), 1, 3);
+    crop.setZoom(nextZoom);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (mediaType !== "image" || !crop) return;
+    const step = 12;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      crop.setCrop({ x: clamp(clampedCropX - step, -maxX, maxX), y: clampedCropY });
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      crop.setCrop({ x: clamp(clampedCropX + step, -maxX, maxX), y: clampedCropY });
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      crop.setCrop({ x: clampedCropX, y: clamp(clampedCropY - step, -maxY, maxY) });
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      crop.setCrop({ x: clampedCropX, y: clamp(clampedCropY + step, -maxY, maxY) });
+    }
+  };
+
+  const ratioOptions: { key: AspectKey; label: string; value: number }[] = [
+    ...(includeVerticalRatio
+      ? [{ key: "9:16" as const, label: "9:16", value: 9 / 16 }]
+      : []),
+    { key: "original", label: "Gốc", value: naturalAspect },
+    { key: "1:1", label: "1:1", value: 1 },
+    { key: "4:5", label: "4:5", value: 4 / 5 },
+    { key: "16:9", label: "16:9", value: 16 / 9 },
+  ];
+
+  const isInteracting = isDragging || isZooming;
+  const isModified = Boolean(
+    crop &&
+      (zoom > 1.01 ||
+        Math.abs(clampedCropX) > 1 ||
+        Math.abs(clampedCropY) > 1)
+  );
+
+  const zoomPercent = ((zoom - 1) / 2) * 100;
+  const hasMultiple = mediaPreviews.length > 1;
+  const canAddMore = mediaPreviews.length < maxItems;
+
+  const updateGalleryScrollState = useCallback(() => {
+    const el = galleryTrackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    setGalleryCanScrollLeft(el.scrollLeft > 4);
+    setGalleryCanScrollRight(el.scrollLeft < maxScroll - 4);
+  }, []);
+
+  useEffect(() => {
+    if (openTool !== "gallery") return;
+    const id = window.requestAnimationFrame(updateGalleryScrollState);
+    const el = galleryTrackRef.current;
+    if (!el) return () => window.cancelAnimationFrame(id);
+    const ro = new ResizeObserver(updateGalleryScrollState);
+    ro.observe(el);
+    return () => {
+      window.cancelAnimationFrame(id);
+      ro.disconnect();
+    };
+  }, [openTool, mediaPreviews.length, updateGalleryScrollState]);
+
+  const scrollGalleryBy = (delta: number) => {
+    const el = galleryTrackRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: "smooth" });
+  };
+
+  const handleThumbPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    fromIndex: number
+  ) => {
+    if (e.button !== 0 || !hasMultiple || !onReorderMedia) return;
+    // Ignore pointer down on remove button
+    if ((e.target as HTMLElement).closest("button[data-remove-thumb='true']")) {
+      return;
+    }
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let moved = false;
+    let latestTarget = fromIndex;
+
+    const handleMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved) {
+        moved = true;
+        setDraggingThumbIndex(fromIndex);
+        setDropTargetIndex(fromIndex);
+      }
+
+      setDragThumbDeltaX(dx);
+
+      // Gentle edge auto-scroll inside gallery track while dragging
+      const track = galleryTrackRef.current;
+      if (track) {
+        const trackRect = track.getBoundingClientRect();
+        if (ev.clientX < trackRect.left + 32) {
+          track.scrollLeft -= 8;
+        } else if (ev.clientX > trackRect.right - 32) {
+          track.scrollLeft += 8;
+        }
+      }
+
+      // Compute nearest thumbnail index by horizontal center
+      let nearestIdx = fromIndex;
+      let minDist = Infinity;
+      for (let i = 0; i < mediaPreviews.length; i += 1) {
+        const node = thumbRefs.current[i];
+        if (!node) continue;
+        const rect = node.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const dist = Math.abs(ev.clientX - centerX);
+        if (dist < minDist) {
+          minDist = dist;
+          nearestIdx = i;
+        }
+      }
+      latestTarget = nearestIdx;
+      setDropTargetIndex(nearestIdx);
+    };
+
+    const handleUp = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleUp);
+
+      if (moved) {
+        suppressThumbClickRef.current = true;
+        window.setTimeout(() => {
+          suppressThumbClickRef.current = false;
+        }, 60);
+        if (latestTarget !== fromIndex) {
+          onReorderMedia(fromIndex, latestTarget);
+        }
+      }
+
+      setDraggingThumbIndex(null);
+      setDropTargetIndex(null);
+      setDragThumbDeltaX(0);
+    };
+
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleUp);
+  };
 
   return (
-    <div className={`${styles.cropContent} ${isInteracting ? styles.interacting : ""}`}>
-      <div className={styles.cropImageContainer}>
+    <div
+      className={`${styles.cropContent} ${isInteracting ? styles.interacting : ""}`}
+      onMouseDown={() => {
+        if (openTool) setOpenTool(null);
+      }}
+    >
+      <div ref={stageRef} className={styles.cropImageContainer}>
         {mediaType === "image" && mediaPreview && crop && (
-          <Cropper
-            image={mediaPreview}
-            crop={crop.crop}
-            zoom={crop.zoom}
-            aspect={crop.aspect || originalAspect}
-            minZoom={1}
-            maxZoom={3}
-            restrictPosition
-            showGrid
-            keyboardStep={10}
-            initialCroppedAreaPixels={croppedAreaPixels || undefined}
-            onCropChange={crop.setCrop}
-            onZoomChange={crop.setZoom}
-            onCropComplete={(_, pixels) => crop.setCroppedAreaPixels(pixels)}
-            onMediaLoaded={({ naturalWidth, naturalHeight }) => {
-              const ratio = naturalWidth / naturalHeight;
-              setOriginalAspect(ratio);
-              if (!crop.aspect) crop.setAspect(ratio);
+          <div
+            className={`${styles.cropViewport} ${
+              isDragging ? styles.cropViewportDragging : ""
+            }`}
+            style={{
+              width: `${frameW}px`,
+              height: `${frameH}px`,
             }}
-            onInteractionStart={() => setIsInteracting(true)}
-            onInteractionEnd={() => setIsInteracting(false)}
-          />
+            tabIndex={0}
+            role="application"
+            aria-label="Kéo để căn chỉnh ảnh trong khung cắt"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+            onWheel={handleWheel}
+            onKeyDown={handleKeyDown}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={imgRef}
+              src={mediaPreview}
+              alt="Xem trước vùng cắt"
+              draggable={false}
+              className={`${styles.cropImg} ${
+                isDragging || !isImageReady ? styles.cropImgDragging : ""
+              }`}
+              style={{
+                width: `${renderW}px`,
+                height: `${renderH}px`,
+                transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
+              }}
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setNaturalSize({
+                    width: img.naturalWidth,
+                    height: img.naturalHeight,
+                  });
+                }
+              }}
+            />
+
+            {/* Crisp Instagram 3x3 rule-of-thirds grid — fades in smoothly while dragging/zooming */}
+            <div
+              className={`${styles.cropGrid} ${
+                isInteracting ? styles.cropGridVisible : ""
+              }`}
+              aria-hidden="true"
+            >
+              <span className={styles.gridV1} />
+              <span className={styles.gridV2} />
+              <span className={styles.gridH1} />
+              <span className={styles.gridH2} />
+            </div>
+          </div>
         )}
+
         {mediaType === "video" && mediaPreview && (
           <video
             className={styles.cropVideo}
@@ -52,79 +608,340 @@ export default function CropStep({
             playsInline
           />
         )}
-      </div>
-      {mediaType === "image" && crop && (
-        <div className={styles.cropTools}>
-          <div className={styles.ratioControl}>
-            <button
-              type="button"
-              className={styles.cropTool}
-              aria-label="Tỷ lệ khung hình"
-              aria-expanded={showRatios}
-              aria-controls="crop-ratios"
-              onClick={() => setShowRatios(!showRatios)}
-            >
-              <Crop size={20} />
-            </button>
-            {showRatios && (
-              <div
-                id="crop-ratios"
-                className={styles.ratioPopover}
-                role="group"
-                aria-label="Tỷ lệ khung hình"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") {
-                    setShowRatios(false);
-                    event.currentTarget.parentElement?.querySelector("button")?.focus();
-                  }
-                }}
-              >
-                {[["Gốc", originalAspect], ["1:1", 1], ["4:5", 4 / 5], ["16:9", 16 / 9]].map(([label, value]) => (
-                  <button
-                    key={label}
-                    type="button"
-                    aria-pressed={Math.abs(crop.aspect - Number(value)) < 0.0001}
-                    onClick={() => {
-                      crop.setAspect(Number(value));
-                      setShowRatios(false);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          <label className={styles.zoomControl}>
-            <ZoomOut size={18} aria-hidden="true" />
-            <input
-              type="range"
-              aria-label="Thu phóng ảnh"
-              min={1}
-              max={3}
-              step={0.01}
-              value={crop.zoom}
-              aria-valuetext={`${Math.round(crop.zoom * 100)}%`}
-              onChange={(event) => crop.setZoom(Number(event.target.value))}
-              onPointerDown={() => setIsInteracting(true)}
-              onPointerUp={() => setIsInteracting(false)}
-              onBlur={() => setIsInteracting(false)}
-            />
-            <ZoomIn size={18} aria-hidden="true" />
-          </label>
+
+        {/* Multi-media carousel prev/next arrows */}
+        {hasMultiple && currentIndex > 0 && (
           <button
             type="button"
-            className={styles.cropTool}
-            aria-label="Đặt lại vị trí và thu phóng"
-            onClick={() => {
-              crop.setCrop({ x: 0, y: 0 });
-              crop.setZoom(1);
-            }}
+            className={`${styles.slideNavBtn} ${styles.slideNavPrev}`}
+            aria-label="Ảnh trước"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => onSelectIndex?.(currentIndex - 1)}
           >
-            <RotateCcw size={20} />
+            <ChevronLeft size={18} strokeWidth={2.4} />
           </button>
+        )}
+        {hasMultiple && currentIndex < mediaPreviews.length - 1 && (
+          <button
+            type="button"
+            className={`${styles.slideNavBtn} ${styles.slideNavNext}`}
+            aria-label="Ảnh tiếp theo"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={() => onSelectIndex?.(currentIndex + 1)}
+          >
+            <ChevronRight size={18} strokeWidth={2.4} />
+          </button>
+        )}
+
+        {/* Bottom pagination dots when multiple media */}
+        {hasMultiple && (
+          <div
+            className={styles.slideDots}
+            aria-label={`Ảnh ${currentIndex + 1} trên ${mediaPreviews.length}`}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            {mediaPreviews.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`${styles.slideDot} ${
+                  idx === currentIndex ? styles.slideDotActive : ""
+                }`}
+                aria-label={`Chuyển đến ảnh ${idx + 1}`}
+                onClick={() => onSelectIndex?.(idx)}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Official Instagram floating corner controls over preview */}
+        <div
+          className={styles.floatingControls}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <div className={styles.leftControls}>
+            {mediaType === "image" && crop && (
+              <>
+                <div className={styles.toolAnchor}>
+                  {openTool === "ratio" && (
+                    <div
+                      id="crop-ratios"
+                      className={styles.ratioPopover}
+                      role="group"
+                      aria-label="Tỷ lệ khung hình"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") setOpenTool(null);
+                      }}
+                    >
+                      {ratioOptions.map((opt) => {
+                        const active = activeAspectKey === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            aria-pressed={active}
+                            className={active ? styles.ratioActive : ""}
+                            onClick={() => {
+                              crop.setAspect(opt.value, opt.key);
+                              crop.setCrop({ x: 0, y: 0 });
+                              setOpenTool(null);
+                            }}
+                          >
+                            <span>{opt.label}</span>
+                            <RatioShapeIcon kind={opt.key} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`${styles.floatBtn} ${
+                      openTool === "ratio" ? styles.floatBtnActive : ""
+                    }`}
+                    aria-label="Tỷ lệ khung hình"
+                    aria-expanded={openTool === "ratio"}
+                    aria-controls="crop-ratios"
+                    onClick={() =>
+                      setOpenTool((prev) => (prev === "ratio" ? null : "ratio"))
+                    }
+                  >
+                    <AspectIcon />
+                  </button>
+                </div>
+
+                <div className={styles.toolAnchor}>
+                  {openTool === "zoom" && (
+                    <div
+                      id="crop-zoom"
+                      className={styles.zoomPopover}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") setOpenTool(null);
+                      }}
+                    >
+                      <input
+                        type="range"
+                        aria-label="Thu phóng ảnh"
+                        min={1}
+                        max={3}
+                        step={0.01}
+                        value={zoom}
+                        aria-valuetext={`${Math.round(zoom * 100)}%`}
+                        style={
+                          {
+                            "--fill-pct": `${zoomPercent}%`,
+                          } as React.CSSProperties
+                        }
+                        onChange={(event) =>
+                          crop.setZoom(Number(event.target.value))
+                        }
+                        onPointerDown={() => setIsZooming(true)}
+                        onPointerUp={() => setIsZooming(false)}
+                        onBlur={() => setIsZooming(false)}
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className={`${styles.floatBtn} ${
+                      openTool === "zoom" ? styles.floatBtnActive : ""
+                    }`}
+                    aria-label="Thu phóng"
+                    aria-expanded={openTool === "zoom"}
+                    aria-controls="crop-zoom"
+                    onClick={() =>
+                      setOpenTool((prev) => (prev === "zoom" ? null : "zoom"))
+                    }
+                  >
+                    <ZoomIn size={17} strokeWidth={2.1} />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className={styles.rightControls}>
+            {isModified && crop && (
+              <button
+                type="button"
+                className={styles.floatBtn}
+                aria-label="Đặt lại vị trí và thu phóng"
+                title="Đặt lại vị trí và thu phóng"
+                onClick={() => {
+                  crop.setCrop({ x: 0, y: 0 });
+                  crop.setZoom(1);
+                }}
+              >
+                <RotateCcw size={16} strokeWidth={2.1} />
+              </button>
+            )}
+
+            <div className={styles.toolAnchor}>
+              {openTool === "gallery" && (
+                <div
+                  id="crop-gallery-tray"
+                  className={styles.galleryPopover}
+                  style={{ maxWidth: `${Math.max(240, stageSize.width - 28)}px` }}
+                  role="region"
+                  aria-label="Quản lý danh sách ảnh"
+                >
+                  <div
+                    className={`${styles.galleryTrackShell} ${
+                      galleryCanScrollLeft ? styles.galleryFadeLeft : ""
+                    } ${galleryCanScrollRight ? styles.galleryFadeRight : ""}`}
+                  >
+                    <div
+                      ref={galleryTrackRef}
+                      className={styles.galleryTrack}
+                      onScroll={updateGalleryScrollState}
+                    >
+                      {mediaPreviews.map((src, idx) => {
+                        const isActive = idx === currentIndex;
+                        const isDraggingThis = draggingThumbIndex === idx;
+                        const isDropTarget =
+                          draggingThumbIndex !== null &&
+                          dropTargetIndex === idx &&
+                          draggingThumbIndex !== idx;
+                        return (
+                          <div
+                            key={`${idx}-${src.slice(0, 32)}`}
+                            ref={(el) => {
+                              thumbRefs.current[idx] = el;
+                            }}
+                            data-thumb-index={idx}
+                            onPointerDown={(e) => handleThumbPointerDown(e, idx)}
+                            className={`${styles.galleryThumbWrap} ${
+                              isActive ? styles.galleryThumbActive : ""
+                            } ${
+                              isDraggingThis ? styles.galleryThumbDragging : ""
+                            } ${
+                              isDropTarget ? styles.galleryThumbDropTarget : ""
+                            }`}
+                            style={
+                              isDraggingThis
+                                ? {
+                                    transform: `translate3d(${dragThumbDeltaX}px, 0, 0) scale(1.06)`,
+                                  }
+                                : undefined
+                            }
+                            title={
+                              hasMultiple
+                                ? "Nhấn để chọn hoặc kéo thả để đổi vị trí"
+                                : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              className={styles.galleryThumbBtn}
+                              onClick={() => {
+                                if (suppressThumbClickRef.current) return;
+                                onSelectIndex?.(idx);
+                              }}
+                              aria-label={`Chọn ảnh ${idx + 1}`}
+                              aria-pressed={isActive}
+                            >
+                              {mediaTypes[idx] === "video" ? (
+                                <video
+                                  src={src}
+                                  muted
+                                  playsInline
+                                  preload="metadata"
+                                />
+                              ) : (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={src}
+                                  alt={`Ảnh ${idx + 1}`}
+                                  draggable={false}
+                                />
+                              )}
+                            </button>
+                            {hasMultiple && isActive && (
+                              <button
+                                type="button"
+                                data-remove-thumb="true"
+                                className={styles.galleryRemoveBtn}
+                                aria-label={`Xóa ảnh ${idx + 1}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onRemoveMedia?.(idx);
+                                }}
+                              >
+                                <X size={12} strokeWidth={2.6} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {galleryCanScrollLeft && (
+                      <button
+                        type="button"
+                        className={`${styles.galleryScrollBtn} ${styles.galleryScrollPrev}`}
+                        aria-label="Cuộn khay ảnh sang trái"
+                        onClick={() => scrollGalleryBy(-140)}
+                      >
+                        <ChevronLeft size={16} strokeWidth={2.6} />
+                      </button>
+                    )}
+
+                    {galleryCanScrollRight && (
+                      <button
+                        type="button"
+                        className={`${styles.galleryScrollBtn} ${styles.galleryScrollNext}`}
+                        aria-label="Cuộn khay ảnh sang phải"
+                        onClick={() => scrollGalleryBy(140)}
+                      >
+                        <ChevronRight size={16} strokeWidth={2.6} />
+                      </button>
+                    )}
+                  </div>
+
+                  {canAddMore && (
+                    <button
+                      type="button"
+                      className={styles.galleryAddTile}
+                      aria-label="Thêm ảnh hoặc video"
+                      onClick={() => addMoreInputRef.current?.click()}
+                    >
+                      <Plus size={26} strokeWidth={1.75} />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <input
+                ref={addMoreInputRef}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                className="hidden"
+                aria-label="Chọn thêm ảnh hoặc video"
+                onChange={(e) => {
+                  onAddMoreFiles?.(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+
+              <button
+                type="button"
+                className={`${styles.floatBtn} ${
+                  openTool === "gallery" ? styles.floatBtnActive : ""
+                }`}
+                aria-label="Thêm hoặc quản lý nhiều ảnh"
+                aria-expanded={openTool === "gallery"}
+                aria-controls="crop-gallery-tray"
+                onClick={() =>
+                  setOpenTool((prev) => (prev === "gallery" ? null : "gallery"))
+                }
+              >
+                <Layers size={16} strokeWidth={2.1} />
+              </button>
+            </div>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

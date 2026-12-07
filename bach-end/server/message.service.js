@@ -1,8 +1,10 @@
 // server/message.service.js
+import mongoose from 'mongoose';
 import Message from '../models/messenger.model.js';
 import User from '../models/user.model.js';
+import ChatPreference from '../models/chatPreference.model.js';
 import { uploadImage, uploadVideo } from '../utils/cloudinaryUpload.js';
-import upload from '../helper/cloudinary.js';
+import { handleComposer } from './composer.service.js';
 import fs from 'fs';
 
 export const handleMessages = (socket, io, onlineUsers) => {
@@ -12,23 +14,13 @@ export const handleMessages = (socket, io, onlineUsers) => {
     socket.join(userId.toString());
   });
 
-  socket.on('sendMessage', async (data) => {
-    /**
-     * data = {
-     *   senderId,
-     *   receiverId,
-     *   message,
-     *   tempId,
-     *   replyTo (optional)
-     *   media (base64 hoặc url, optional)
-     *   mediaType (optional)
-     * }
-     */
+  const sendMessage = async (data, composer) => {
+    let persistedResponse;
     try {
-      let mediaUrl = null;
-      let mediaType = null;
-      // Nếu client gửi media dạng base64 (image/video)
-      if (data.media && data.mediaType) {
+      let mediaUrl = composer?.mediaUrl ?? null;
+      let mediaType = composer ? data.mediaType : null;
+      // Legacy upload behavior remains unchanged.
+      if (!composer && data.media && data.mediaType) {
         const buffer = Buffer.from(data.media.split(',')[1], 'base64');
         const ext = data.mediaType === 'image' ? '.jpg' : '.mp4';
         const tempPath = `temp/mess_${Date.now()}${ext}`;
@@ -46,6 +38,33 @@ export const handleMessages = (socket, io, onlineUsers) => {
       const isSelfChat =
         data.senderId?.toString() === data.receiverId?.toString();
 
+      if (!isSelfChat && mongoose.connection.readyState === 1) {
+        const blockRecord = await ChatPreference.findOne({
+          blocked: true,
+          $or: [
+            { ownerId: data.senderId, targetUserId: data.receiverId },
+            { ownerId: data.receiverId, targetUserId: data.senderId },
+          ],
+        }).lean();
+        if (blockRecord) {
+          const msg =
+            String(blockRecord.ownerId) === String(data.senderId)
+              ? 'Bạn đã chặn người dùng này. Hãy bỏ chặn để tiếp tục nhắn tin.'
+              : 'Bạn không thể gửi tin nhắn cho người dùng này.';
+          if (composer) {
+            const err = new Error(msg);
+            err.status = 403;
+            throw err;
+          }
+          socket.emit('errorMessage', {
+            tempId: data.tempId,
+            message: msg,
+            retryable: false,
+          });
+          return;
+        }
+      }
+
       // Lưu tin nhắn vào DB, thêm replyTo nếu có
       const newMessage = await Message.create({
         senderId: data.senderId,
@@ -57,13 +76,19 @@ export const handleMessages = (socket, io, onlineUsers) => {
         isRead: isSelfChat,
       });
 
+      if (composer) persistedResponse = {
+        _id: newMessage._id, message: newMessage.message, senderId: newMessage.senderId,
+        receiverId: newMessage.receiverId, createdAt: newMessage.createdAt, isRead: newMessage.isRead,
+        author: composer.author, replyTo: composer.reply, mediaUrl, mediaType, tempId: data.tempId,
+      };
+
       // Lấy thông tin người gửi để gửi về client
-      const author = await User.findById(data.senderId)
+      const author = composer?.author ?? await User.findById(data.senderId)
         .select('username fullName checkMark profilePicture lastActive lastOnline');
 
-      // Nếu có replyTo, populate thông tin tin nhắn được reply
-      let replyToMessage = null;
-      if (data.replyTo) {
+      // Composer preloads reply authorization and response data before persistence.
+      let replyToMessage = composer?.reply ?? null;
+      if (!composer && data.replyTo) {
         replyToMessage = await Message.findById(data.replyTo)
           .populate('senderId', 'username fullName checkMark profilePicture')
           .populate('receiverId', 'username fullName checkMark profilePicture');
@@ -90,6 +115,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
         tempId: data.tempId || undefined // Thêm tempId để FE thay thế message tạm
       };
 
+      if (composer) persistedResponse = response;
       // Gửi tin nhắn cho người nhận thông qua phòng
       socket.to(data.receiverId.toString()).emit('receiveMessage', response);
 
@@ -131,7 +157,7 @@ export const handleMessages = (socket, io, onlineUsers) => {
         socket.to(data.senderId.toString()).emit('updateRecentChat', senderRecentChat);
       } else {
         // Lấy thông tin người nhận
-        const receiver = await User.findById(data.receiverId)
+        const receiver = composer?.receiver ?? await User.findById(data.receiverId)
           .select('username profilePicture checkMark lastActive lastOnline');
 
         if (receiver) {
@@ -160,7 +186,15 @@ export const handleMessages = (socket, io, onlineUsers) => {
         }
       }
 
+      return response;
     } catch (error) {
+      if (composer) {
+        if (persistedResponse) {
+          console.error('Composer post-persistence notification failed:', error);
+          return persistedResponse;
+        }
+        throw error;
+      }
       console.error('Lỗi khi gửi tin nhắn qua socket:', error);
       socket.emit('errorMessage', {
         tempId: data.tempId,
@@ -168,7 +202,9 @@ export const handleMessages = (socket, io, onlineUsers) => {
         retryable: true
       });
     }
-  });
+  };
+  socket.on('sendMessage', data => sendMessage(data));
+  handleComposer(socket, sendMessage);
 
   // Đánh dấu tin nhắn đã đọc
   socket.on('markMessageRead', async (data) => {

@@ -1,10 +1,79 @@
 .container {
-  @media (max-width: 1050px) {
-    margin-bottom: 40px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  background-color: var(--ig-primary-background);
+  padding: 20px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--ig-secondary-text);
+  font-size: 12px;
+  line-height: 1.5;
+
+  @media (max-width: 640px) {
+    padding: 16px 12px 20px;
+    font-size: 11px;
   }
 }
+
 .container-home {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 16px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--ig-secondary-text);
+  font-size: 12px;
+
   @media (max-width: 768px) {
     display: none;
   }
+}
+
+.linksList {
+  width: 100%;
+  max-width: 960px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 8px;
+  margin-bottom: 14px;
+
+  @media (max-width: 640px) {
+    column-gap: 12px;
+    row-gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  @media (max-width: 360px) {
+    column-gap: 10px;
+    row-gap: 5px;
+  }
+}
+
+.linkItem {
+  color: var(--ig-secondary-text);
+  text-decoration: none;
+  word-break: break-word;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 4px;
+  color: var(--ig-secondary-text);
 }

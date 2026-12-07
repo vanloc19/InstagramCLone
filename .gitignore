@@ -23,7 +23,8 @@ logs/
 temp/
 uploads/
 
-# Local deployment state and OS files
+# Local deployment state, guides and OS files
 .vercel/
+DEPLOY_CLOUDFLARE_RENDER.md
 .DS_Store
 Thumbs.db

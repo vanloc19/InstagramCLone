@@ -3,132 +3,581 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  height: min(76dvh, 760px);
   width: 100%;
-  background: #080a0d;
-  color: #fff;
+  background: var(--ig-elevated-background);
+  color: var(--ig-primary-text);
+  position: relative;
 }
 
 .cropImageContainer {
   position: relative;
   flex: 1;
   min-height: 0;
+  width: 100%;
   overflow: hidden;
+  background: #1a1d21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
-  :global(.reactEasyCrop_CropArea):focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: -4px;
-  }
+/* Full-bleed elastic crop frame — fills 100% of parent stage on 1:1 */
+.cropViewport {
+  position: relative;
+  overflow: hidden;
+  background: #23272c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 280ms cubic-bezier(0.22, 1, 0.36, 1);
 
-  :global(.reactEasyCrop_CropArea) {
-    border: 1px solid rgba(255, 255, 255, 0.85);
-    color: rgba(255, 255, 255, 0.45);
-  }
-
-  :global(.reactEasyCrop_CropAreaGrid)::before,
-  :global(.reactEasyCrop_CropAreaGrid)::after {
-    opacity: 0.6;
-    transition: opacity 120ms ease;
+  &:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: -3px;
   }
 }
 
-.interacting .cropImageContainer {
-  :global(.reactEasyCrop_CropAreaGrid)::before,
-  :global(.reactEasyCrop_CropAreaGrid)::after {
-    opacity: 1;
-  }
+.cropViewportDragging {
+  cursor: grabbing;
+}
+
+.cropImg {
+  display: block;
+  flex-shrink: 0;
+  max-width: none;
+  max-height: none;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, width, height;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Disable transform transition during active pointer drag for 0ms lag; spring kicks in on release */
+.cropImgDragging {
+  transition: none;
+}
+
+/* Official Instagram 3x3 rule-of-thirds overlay grid */
+.cropGrid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.cropGridVisible {
+  opacity: 1;
+}
+
+.gridV1,
+.gridV2 {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.gridV1 {
+  left: 33.3333%;
+}
+
+.gridV2 {
+  left: 66.6667%;
+}
+
+.gridH1,
+.gridH2 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.35);
+}
+
+.gridH1 {
+  top: 33.3333%;
+}
+
+.gridH2 {
+  top: 66.6667%;
 }
 
 .cropVideo {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  background: #000000;
 }
 
-.cropTools {
+/* Official Instagram floating bottom corner controls */
+.floatingControls {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 12;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 12px 16px;
-  flex-shrink: 0;
-  background: #11151b;
-  border-top: 1px solid #2c3037;
+  justify-content: space-between;
+  pointer-events: none;
+}
 
-  button, input {
-    &:focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: 3px;
+.leftControls,
+.rightControls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.toolAnchor {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.floatBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(26, 26, 26, 0.82);
+  backdrop-filter: blur(8px);
+  color: #f5f5f5;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+
+  &:hover {
+    background: rgba(26, 26, 26, 0.96);
+  }
+
+  &:active {
+    transform: scale(0.94);
+  }
+}
+
+.floatBtnActive {
+  background: #f5f5f5;
+  color: #0c1014;
+
+  &:hover {
+    background: #ffffff;
+  }
+}
+
+.ratioPopover {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  width: 118px;
+  border-radius: 10px;
+  background: rgba(26, 26, 26, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  animation: popoverUp 160ms cubic-bezier(0.16, 1, 0.3, 1);
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: #a8a8a8;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 120ms ease, background-color 120ms ease;
+
+    &:last-child {
+      border-bottom: 0;
+    }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: #f5f5f5;
     }
   }
 }
 
-.cropTool {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid #454b55;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  cursor: pointer;
-
-  &:hover { background: rgba(255, 255, 255, 0.16); }
+.ratioActive {
+  color: #ffffff !important;
+  font-weight: 600 !important;
 }
 
-.ratioControl { position: relative; }
-
-.ratioPopover {
+.zoomPopover {
   position: absolute;
-  z-index: 2;
   bottom: calc(100% + 12px);
   left: 0;
-  min-width: 130px;
-  padding: 6px;
-  border-radius: 12px;
-  border: 1px solid #606672;
-  background: rgba(24, 28, 36, 0.94);
-  backdrop-filter: blur(16px);
-  animation: appear 140ms ease-out;
+  width: 148px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: rgba(26, 26, 26, 0.88);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  animation: popoverUp 160ms cubic-bezier(0.16, 1, 0.3, 1);
 
-  button {
-    display: block;
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
     width: 100%;
-    padding: 10px 16px;
-    border: 0;
-    border-radius: 6px;
-    color: inherit;
-    background: none;
-    text-align: left;
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(
+      to right,
+      #ffffff 0%,
+      #ffffff var(--fill-pct, 0%),
+      rgba(255, 255, 255, 0.28) var(--fill-pct, 0%),
+      rgba(255, 255, 255, 0.28) 100%
+    );
+    outline: none;
     cursor: pointer;
 
-    &:hover, &[aria-pressed="true"] { background: #424852; }
+    &::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
+
+    &::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: 0;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+      cursor: pointer;
+    }
   }
 }
 
-.zoomControl {
+.slideNavBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 11;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(26, 26, 26, 0.78);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  transition: background-color 140ms ease, transform 120ms ease;
+
+  &:hover {
+    background: rgba(26, 26, 26, 0.96);
+  }
+
+  &:active {
+    transform: translateY(-50%) scale(0.94);
+  }
+}
+
+.slideNavPrev {
+  left: 14px;
+}
+
+.slideNavNext {
+  right: 14px;
+}
+
+.slideDots {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slideDot {
+  width: 6px;
+  height: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.slideDotActive {
+  background: #4a5df9;
+  transform: scale(1.15);
+}
+
+.galleryPopover {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  right: 0;
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(26, 26, 26, 0.88);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.6);
+  max-width: min(392px, calc(100vw - 64px));
+  animation: popoverUp 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.galleryTrackShell {
+  position: relative;
+  flex: 1;
   min-width: 0;
-  width: min(280px, 50vw);
+  max-width: 266px;
+  overflow: hidden;
+  border-radius: 8px;
 
-  input { width: 100%; min-width: 0; accent-color: #fff; cursor: pointer; }
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 28px;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  &::before {
+    left: 0;
+    background: linear-gradient(
+      to right,
+      rgba(20, 20, 22, 0.85),
+      rgba(20, 20, 22, 0)
+    );
+  }
+
+  &::after {
+    right: 0;
+    background: linear-gradient(
+      to left,
+      rgba(20, 20, 22, 0.85),
+      rgba(20, 20, 22, 0)
+    );
+  }
 }
 
-@keyframes appear {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+.galleryFadeLeft::before {
+  opacity: 1;
 }
 
-@media (max-width: 768px) {
-  .cropContent { height: auto; }
-  .cropTools { gap: 8px; }
+.galleryFadeRight::after {
+  opacity: 1;
+}
+
+.galleryTrack {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.galleryScrollBtn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 4;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1c1e21;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 120ms ease, background-color 140ms ease;
+
+  &:hover {
+    background: #ffffff;
+  }
+
+  &:active {
+    transform: translateY(-50%) scale(0.92);
+  }
+}
+
+.galleryScrollPrev {
+  left: 6px;
+}
+
+.galleryScrollNext {
+  right: 6px;
+}
+
+.galleryThumbWrap {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  opacity: 0.62;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: opacity 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+
+  &:hover {
+    opacity: 0.92;
+  }
+}
+
+.galleryThumbActive {
+  opacity: 1;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+.galleryThumbDragging {
+  opacity: 0.96;
+  cursor: grabbing;
+  z-index: 6;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), 0 0 0 2px #4a5df9;
+  transition: none;
+}
+
+.galleryThumbDropTarget {
+  opacity: 1;
+  box-shadow: 0 0 0 2px #4a5df9;
+  transform: scale(0.95);
+}
+
+.galleryThumbBtn {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: #14171a;
+  cursor: inherit;
+  display: block;
+
+  img,
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    pointer-events: none;
+  }
+}
+
+.galleryRemoveBtn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(12, 16, 20, 0.82);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 140ms ease;
+
+  &:hover {
+    background: #000000;
+  }
+}
+
+.galleryAddTile {
+  width: 86px;
+  height: 86px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5f5f5;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+}
+
+@keyframes popoverUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ratioPopover { animation: none; }
-  .cropImageContainer :global(.reactEasyCrop_CropAreaGrid)::before,
-  .cropImageContainer :global(.reactEasyCrop_CropAreaGrid)::after { transition: none; }
+  .ratioPopover,
+  .zoomPopover,
+  .galleryPopover {
+    animation: none;
+  }
+
+  .cropViewport,
+  .cropImg,
+  .cropGrid,
+  .floatBtn,
+  .slideNavBtn,
+  .slideDot {
+    transition: none;
+  }
 }

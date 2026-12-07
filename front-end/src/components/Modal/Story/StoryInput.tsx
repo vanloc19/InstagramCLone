@@ -1,6 +1,5 @@
 import { SendHorizontal } from "lucide-react";
 import { GoHeart, GoHeartFill } from "react-icons/go";
-import { useState } from "react";
 import styles from "@/components/Modal/Story/StoryModal.module.scss";
 
 export default function InputStory({
@@ -8,53 +7,54 @@ export default function InputStory({
   setMessage,
   handleSendMessage,
   handleKeyPress,
+  isLiked = false,
+  onHeartClick,
+  placeholder = "Gửi tin nhắn...",
+  sending = false,
 }: {
   message: string;
   setMessage: (value: string) => void;
   handleSendMessage: () => void;
   handleKeyPress: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  isLiked?: boolean;
+  onHeartClick?: () => void;
+  placeholder?: string;
+  sending?: boolean;
 }) {
-  const [isLiked, setIsLiked] = useState(false);
-
-  const handleHeartClick = () => {
-    setIsLiked(!isLiked);
-  };
-
   return (
-    <div className="flex items-center w-full bg-transparent gap-3">
+    <div className="flex items-center w-full min-w-0 bg-transparent gap-2.5">
       <input
         type="text"
         value={message}
         onChange={(e) => setMessage(e.target.value)}
-        onKeyPress={handleKeyPress}
-        placeholder="Gửi tin nhắn..."
-        className={`flex-1 bg-[#1a1a1a] rounded-full px-4 py-2 focus:outline-none border border-[#333] text-white placeholder-gray-500 ${styles.input}`}
+        onKeyDown={handleKeyPress}
+        placeholder={placeholder}
+        className={`flex-1 min-w-0 w-full bg-black/35 backdrop-blur-md rounded-full px-4 py-2 text-sm focus:outline-none border border-white/30 focus:border-white/55 text-[#f8f9f9] placeholder-white/75 ${styles.input}`}
       />
-      {isLiked ? (
-        <GoHeartFill
-          className="h-6 w-6 text-red-500 cursor-pointer flex-shrink-0 transition-colors"
-          onClick={handleHeartClick}
-        />
-      ) : (
-        <GoHeart
-          className="h-6 w-6 text-white cursor-pointer flex-shrink-0 transition-colors"
-          onClick={handleHeartClick}
-        />
-      )}
       <button
-        className="text-gray-400 hover:text-gray-200 flex-shrink-0"
-        onClick={handleSendMessage}
+        type="button"
+        onClick={onHeartClick}
+        aria-label="Thả tim tin"
+        className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/10 transition-transform active:scale-90 shrink-0 cursor-pointer"
       >
-        <div className="flex items-center justify-center h-8 w-8">
-          {message ? (
-            <SendHorizontal className="h-5 w-5 text-blue-500" />
-          ) : (
-            <SendHorizontal
-              className="h-5 w-5 text-white"
-              style={{ cursor: "pointer" }}
-            />
-          )}
-        </div>
+        {isLiked ? (
+          <GoHeartFill className="h-6 w-6 text-[#ff3040] transition-transform scale-110" />
+        ) : (
+          <GoHeart className="h-6 w-6 text-[#f5f5f5]" />
+        )}
+      </button>
+      <button
+        type="button"
+        disabled={sending}
+        onClick={handleSendMessage}
+        aria-label="Gửi tin nhắn"
+        className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-white/10 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+      >
+        <SendHorizontal
+          className={`h-5 w-5 ${
+            message.trim() ? "text-[#708dff]" : "text-[#f5f5f5]"
+          }`}
+        />
       </button>
     </div>
   );

@@ -1,53 +1,60 @@
 import Image from "next/image";
 import { useState } from "react";
 import styles from "./CaptionStep.module.scss";
-import { UploadPostProps } from "..";
+import type { UploadPostProps } from "..";
 import { useUser } from "@/app/hooks/useUser";
-
 import {
   MapPin,
   UserPlus,
+  ChevronLeft,
   ChevronRight,
   Smile,
   Accessibility,
-} from "lucide-react"; // Import Lucide icons
+} from "lucide-react";
 
 export default function CaptionStep({
   mediaType,
   mediaPreview,
-  filter,
+  mediaPreviews = [],
+  currentIndex = 0,
+  onSelectIndex,
   username,
   caption,
   setCaption,
   croppedMediaPreview,
+  editedMediaPreview,
 }: Pick<
   UploadPostProps,
   | "mediaType"
   | "mediaPreview"
-  | "filter"
+  | "mediaPreviews"
+  | "currentIndex"
+  | "onSelectIndex"
+  | "edit"
   | "username"
   | "caption"
   | "setCaption"
   | "handleSubmit"
   | "isUploading"
-> & { croppedMediaPreview?: string | null }) {
+  | "croppedMediaPreview"
+  | "editedMediaPreview"
+>) {
   const [isFacebookShareEnabled, setIsFacebookShareEnabled] = useState(true);
   const { user } = useUser();
 
-  console.log(user);
+  const finalPreview = editedMediaPreview || croppedMediaPreview || mediaPreview || "";
+  const displayUsername = username || user?.username || "Người dùng";
 
   return (
     <div className={styles.captionContent}>
       <div className={styles.captionImageContainer}>
-        {mediaType === "image" && (croppedMediaPreview || mediaPreview) && (
+        {mediaType === "image" && finalPreview && (
           <div className={styles.captionImageWrapper}>
-            <Image
-              src={(croppedMediaPreview || mediaPreview) ?? ""}
-              alt="Preview"
-              fill
-              className={`${styles.captionImage} ${
-                filter?.selected ? styles[filter.selected.toLowerCase()] : ""
-              }`}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={finalPreview}
+              alt="Xem trước bài viết"
+              className={styles.captionImage}
             />
           </div>
         )}
@@ -57,28 +64,69 @@ export default function CaptionStep({
               src={mediaPreview}
               controls
               className={styles.captionImage}
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                borderRadius: 8,
-              }}
+              playsInline
             />
+          </div>
+        )}
+
+        {mediaPreviews.length > 1 && currentIndex > 0 && (
+          <button
+            type="button"
+            className={`${styles.slideNavBtn} ${styles.slideNavPrev}`}
+            aria-label="Ảnh trước"
+            onClick={() => onSelectIndex?.(currentIndex - 1)}
+          >
+            <ChevronLeft size={18} strokeWidth={2.4} />
+          </button>
+        )}
+        {mediaPreviews.length > 1 && currentIndex < mediaPreviews.length - 1 && (
+          <button
+            type="button"
+            className={`${styles.slideNavBtn} ${styles.slideNavNext}`}
+            aria-label="Ảnh tiếp theo"
+            onClick={() => onSelectIndex?.(currentIndex + 1)}
+          >
+            <ChevronRight size={18} strokeWidth={2.4} />
+          </button>
+        )}
+        {mediaPreviews.length > 1 && (
+          <div className={styles.slideDots}>
+            {mediaPreviews.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                className={`${styles.slideDot} ${
+                  idx === currentIndex ? styles.slideDotActive : ""
+                }`}
+                aria-label={`Ảnh ${idx + 1}`}
+                onClick={() => onSelectIndex?.(idx)}
+              />
+            ))}
           </div>
         )}
       </div>
       <div className={styles.captionPanel}>
         <div className={styles.captionUserInfo}>
           <div className={styles.captionAvatar}>
-            <Image
-              src={user?.profilePicture || ""}
-              alt="avatar"
-              width={32}
-              height={32}
-              className={styles.captionAvatarImage}
-            />
+            {user?.profilePicture ? (
+              <Image
+                src={user.profilePicture}
+                alt="avatar"
+                width={32}
+                height={32}
+                unoptimized={
+                  user.profilePicture.startsWith("data:") ||
+                  user.profilePicture.startsWith("blob:")
+                }
+                className={styles.captionAvatarImage}
+              />
+            ) : (
+              <span className={styles.captionAvatarFallback}>
+                {displayUsername.charAt(0).toUpperCase()}
+              </span>
+            )}
           </div>
-          <span className={styles.captionUsername}>{username}</span>
+          <span className={styles.captionUsername}>{displayUsername}</span>
         </div>
         <textarea
           value={caption}
@@ -108,18 +156,32 @@ export default function CaptionStep({
           <div className={styles.shareOption}>
             <div
               className={
-                styles.shareOptionInfo + " flex items-center space-x-0.5"
+                styles.shareOptionInfo + " flex items-center space-x-2"
               }
             >
-              <Image
-                src="https://thumbs.dreamstime.com/b/default-avatar-profile-icon-vector-social-media-user-portrait-176256935.jpg"
-                alt="Facebook"
-                width={36}
-                height={36}
-                className={`${styles.shareIcon} rounded-full`}
-              />
+              <div className={styles.shareAvatarWrap}>
+                {user?.profilePicture ? (
+                  <Image
+                    src={user.profilePicture}
+                    alt={user?.fullName || displayUsername}
+                    width={36}
+                    height={36}
+                    unoptimized={
+                      user.profilePicture.startsWith("data:") ||
+                      user.profilePicture.startsWith("blob:")
+                    }
+                    className={styles.shareIcon}
+                  />
+                ) : (
+                  <span className={styles.captionAvatarFallback}>
+                    {displayUsername.charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </div>
               <div className="flex flex-col">
-                <span className="font-medium">Tô Văn Lộc</span>
+                <span className="font-medium">
+                  {user?.fullName || displayUsername}
+                </span>
                 <span className="text-sm text-gray-500">
                   Facebook • Tùy chỉnh
                 </span>

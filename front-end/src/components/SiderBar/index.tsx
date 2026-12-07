@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useNavItems } from "@/app/hooks/useNavItems";
+import { useUser } from "@/app/hooks/useUser";
 import styles from "./SiderBar.module.scss";
 import MoreMenu from "@/components/SeeMore";
 import UploadPost from "../Modal/Post/UpLoadPost";
@@ -68,6 +69,7 @@ function SiderBarComponent() {
   const pathname = usePathname();
   const router = useRouter();
   const dispatch = useAppDispatch();
+  const { user } = useUser();
   const availableUsers = useAppSelector(
     (state) => state.messenger.availableUsers
   );
@@ -78,6 +80,7 @@ function SiderBarComponent() {
   const [isUploadPostOpen, setIsUploadPostOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
@@ -136,27 +139,75 @@ function SiderBarComponent() {
     };
   }, []);
 
-  // Computed synchronously on render - zero mount resize jump!
+  // Collapse desktop sidebar to 72px icon-rail on Reels, Explore, Profile, Setting, Messages, and Post detail
+  const isHomeRoute = !pathname || pathname === "/";
   const collapsed =
-    pathname === "/setting" ||
-    Boolean(pathname?.startsWith("/messages")) ||
+    !isHomeRoute ||
     isSearchOpen ||
     isNotificationOpen;
-
-  const handleSearchClick = useCallback(() => {
-    setIsNotificationOpen(false);
-    setIsSearchOpen((prev) => !prev);
-  }, []);
-
-  const handleNotificationClick = useCallback(() => {
-    setIsSearchOpen(false);
-    setIsNotificationOpen((prev) => !prev);
-  }, []);
 
   const handleClosePanels = useCallback(() => {
     setIsSearchOpen(false);
     setIsNotificationOpen(false);
   }, []);
+
+  const requireAuthOrRedirect = useCallback(() => {
+    const hasLocalAuth =
+      typeof window !== "undefined" &&
+      Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+    if (!user?._id && !hasLocalAuth) {
+      handleClosePanels();
+      setIsMoreMenuOpen(false);
+      setIsUploadPostOpen(false);
+      if (typeof window !== "undefined") {
+        window.location.assign("/accounts/login");
+      } else {
+        router.push("/accounts/login");
+      }
+      return false;
+    }
+    return true;
+  }, [user?._id, handleClosePanels, router]);
+
+  useEffect(() => {
+    const checkViewport = () => {
+      const mobile = window.innerWidth <= 768;
+      setIsMobileViewport(mobile);
+      if (mobile) {
+        setIsSearchOpen(false);
+      }
+    };
+    checkViewport();
+    window.addEventListener("resize", checkViewport, { passive: true });
+    return () => window.removeEventListener("resize", checkViewport);
+  }, []);
+
+  useEffect(() => {
+    const onOpenCreate = () => {
+      if (!requireAuthOrRedirect()) return;
+      handleClosePanels();
+      setIsUploadPostOpen(true);
+    };
+    window.addEventListener("ig:open-create-post", onOpenCreate);
+    return () => window.removeEventListener("ig:open-create-post", onOpenCreate);
+  }, [requireAuthOrRedirect, handleClosePanels]);
+
+  const handleSearchClick = useCallback(() => {
+    if (!requireAuthOrRedirect()) return;
+    if (typeof window !== "undefined" && window.innerWidth <= 768) {
+      handleClosePanels();
+      router.push("/explore");
+      return;
+    }
+    setIsNotificationOpen(false);
+    setIsSearchOpen((prev) => !prev);
+  }, [requireAuthOrRedirect, handleClosePanels, router]);
+
+  const handleNotificationClick = useCallback(() => {
+    if (!requireAuthOrRedirect()) return;
+    setIsSearchOpen(false);
+    setIsNotificationOpen((prev) => !prev);
+  }, [requireAuthOrRedirect]);
 
   const actionStates = useMemo(
     () => ({
@@ -164,6 +215,7 @@ function SiderBarComponent() {
         isOpen: isMoreMenuOpen,
         setIsOpen: setIsMoreMenuOpen,
         customAction: () => {
+          if (!requireAuthOrRedirect()) return;
           handleClosePanels();
           setIsMoreMenuOpen((prev) => !prev);
         },
@@ -172,6 +224,7 @@ function SiderBarComponent() {
         isOpen: isUploadPostOpen,
         setIsOpen: setIsUploadPostOpen,
         customAction: () => {
+          if (!requireAuthOrRedirect()) return;
           handleClosePanels();
           setIsUploadPostOpen(true);
         },
@@ -195,6 +248,7 @@ function SiderBarComponent() {
       handleSearchClick,
       handleNotificationClick,
       handleClosePanels,
+      requireAuthOrRedirect,
     ]
   );
 
@@ -236,6 +290,7 @@ function SiderBarComponent() {
   return (
     <>
       <aside
+        data-primary-nav="true"
         className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""}`}
       >
         <div className={styles.logo}>
@@ -249,7 +304,9 @@ function SiderBarComponent() {
           {displayedMainItems.map((item) => {
             const isActive =
               item.active ||
-              (item.label === "Tìm kiếm" && isSearchOpen) ||
+              (item.label === "Tìm kiếm" &&
+                (isSearchOpen ||
+                  (isMobileViewport && Boolean(pathname?.startsWith("/explore"))))) ||
               (item.label === "Thông báo" && isNotificationOpen);
             const icon =
               isActive && item.ActiveIcon ? item.ActiveIcon : item.icon;
@@ -258,7 +315,13 @@ function SiderBarComponent() {
               <Link
                 href={getAbsolutePath(item.href)}
                 key={item.label}
-                onClick={() => {
+                onClick={(e) => {
+                  if (getAbsolutePath(item.href) === "/accounts/login") {
+                    e.preventDefault();
+                    handleClosePanels();
+                    window.location.assign("/accounts/login");
+                    return;
+                  }
                   handleClosePanels();
                   if (item.onClick) item.onClick();
                 }}
@@ -271,10 +334,15 @@ function SiderBarComponent() {
                   <>
                     {typeof item.icon === "string" ? (
                       <Image
+                        key={item.icon}
                         src={item.icon}
                         alt="Avatar"
                         width={28}
                         height={28}
+                        unoptimized={
+                          item.icon.startsWith("data:") ||
+                          item.icon.startsWith("blob:")
+                        }
                         className="rounded-full object-cover"
                       />
                     ) : (
@@ -292,7 +360,9 @@ function SiderBarComponent() {
             ) : (
               <div
                 key={item.label}
-                className={styles.navItemContainer}
+                className={`${styles.navItemContainer} ${
+                  item.className ? styles[item.className] : ""
+                }`}
                 style={{ position: "relative" }}
               >
                 <button
@@ -352,22 +422,22 @@ function SiderBarComponent() {
         onClose={() => setIsSearchOpen(false)}
         type="search"
       >
-        <div className="flex flex-col h-full p-4 text-white">
+        <div className="flex flex-col h-full p-4 text-[#f5f5f5]">
           <h2 className="text-xl font-bold mb-4">Tìm kiếm</h2>
-          <div className="relative flex items-center bg-[#1e1f24] border border-[#30323a] rounded-full px-3.5 h-10 mb-4 focus-within:border-[#4b4f5c]">
-            <Search className="w-4 h-4 text-zinc-400 mr-2 flex-shrink-0" />
+          <div className="relative flex items-center bg-[#25292e] border border-transparent rounded-full px-3.5 h-10 mb-4 focus-within:border-[#5e646d]">
+            <Search className="w-4 h-4 text-[#a8a8a8] mr-2 flex-shrink-0" />
             <input
               type="text"
               placeholder="Tìm tên người dùng hoặc chính bạn..."
               value={searchKeyword}
               onChange={(e) => setSearchKeyword(e.target.value)}
-              className="flex-1 bg-transparent text-white text-sm placeholder-zinc-400 outline-none"
+              className="flex-1 bg-transparent text-[#f8f9f9] text-sm placeholder-[#a2aab4] outline-none"
             />
             {searchKeyword && (
               <button
                 type="button"
                 onClick={() => setSearchKeyword("")}
-                className="ml-1.5 text-zinc-400 hover:text-white"
+                className="ml-1.5 text-[#a8a8a8] hover:text-[#f5f5f5]"
                 aria-label="Xóa tìm kiếm"
               >
                 <X className="w-4 h-4" />
@@ -383,14 +453,14 @@ function SiderBarComponent() {
                 return (
                   <div
                     key={u._id}
-                    className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+                    className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
                     onClick={() => {
                       setIsSearchOpen(false);
                       router.push(`/${u.username}`);
                     }}
                   >
                     <div className="flex items-center gap-3 min-w-0 flex-1">
-                      <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 flex-shrink-0">
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-[#25292e] flex-shrink-0">
                         {u.profilePicture ? (
                           <Image
                             src={u.profilePicture}
@@ -400,21 +470,21 @@ function SiderBarComponent() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center text-sm font-semibold">
+                          <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[#f5f5f5]">
                             {u.username.charAt(0).toUpperCase()}
                           </div>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-white truncate">
+                        <p className="text-sm font-semibold text-[#f5f5f5] truncate">
                           {u.username}
                           {isSelf && (
-                            <span className="ml-1.5 text-xs font-normal text-blue-400">
+                            <span className="ml-1.5 text-xs font-normal text-[#708dff]">
                               (Bạn)
                             </span>
                           )}
                         </p>
-                        <p className="text-xs text-zinc-400 truncate">
+                        <p className="text-xs text-[#a8a8a8] truncate">
                           {u.fullName || u.username}
                         </p>
                       </div>
@@ -426,7 +496,7 @@ function SiderBarComponent() {
                         setIsSearchOpen(false);
                         router.push(`/messages?id=${u._id}`);
                       }}
-                      className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#262626] hover:bg-[#363636] text-white flex-shrink-0"
+                      className="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-[#25292e] hover:bg-[#363c44] text-white flex-shrink-0"
                     >
                       Nhắn tin
                     </button>
@@ -434,7 +504,7 @@ function SiderBarComponent() {
                 );
               })
             ) : (
-              <p className="text-sm text-zinc-400 text-center py-8">
+              <p className="text-sm text-[#a8a8a8] text-center py-8">
                 Không tìm thấy người dùng phù hợp
               </p>
             )}
@@ -447,7 +517,7 @@ function SiderBarComponent() {
         onClose={() => setIsNotificationOpen(false)}
         type="notification"
       >
-        <Notification />
+        <Notification onClose={() => setIsNotificationOpen(false)} />
       </SlidePanel>
     </>
   );

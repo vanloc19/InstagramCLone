@@ -1,74 +1,44 @@
 .container {
   width: 100%;
-  max-width: 935px;
-  margin: 30px auto;
-  padding: 0 20px;
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: 36px 32px 72px;
   color: #f5f5f5;
-
-  @media (max-width: 480px) {
-    margin: 15px auto;
-    padding: 0 15px;
-  }
 }
 
 .content {
-  display: flex;
-  flex-direction: column;
   width: 100%;
 }
 
 .header {
   display: flex;
-  margin-bottom: 44px;
-  padding-bottom: 20px;
+  align-items: center;
+  gap: 54px;
+  max-width: 780px;
+  margin: 0 auto 28px;
+  min-height: 168px;
+}
 
-  @media (max-width: 735px) {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-  }
+.ownerAvatarWrap {
+  position: relative;
+  flex-shrink: 0;
+}
 
-  @media (max-width: 480px) {
-    flex-direction: row;
-    align-items: flex-start;
-    text-align: left;
-    margin-bottom: 20px;
-    padding-bottom: 0;
-  }
+.avatarPlusBadge {
+  display: none;
+}
+
+.avatar,
+.hasStories {
+  flex: 0 0 164px;
+  width: 164px;
+  height: 164px;
+  position: relative;
+  border-radius: 50%;
 }
 
 .avatar {
   cursor: pointer;
-  margin-right: 30px;
-  flex-shrink: 0;
-  width: 150px;
-  height: 150px;
-  border-radius: 50%;
-  position: relative;
-
-  @media (max-width: 735px) {
-    margin-right: 0;
-  }
-
-  @media (max-width: 480px) {
-    width: 70px;
-    height: 70px;
-    margin-right: 12px;
-    margin-bottom: 0;
-    margin-top: 5px;
-  }
-}
-.hasStories {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  position: relative;
-
-  .fullName {
-    width: 100%;
-    // text-align: center;
-  }
 }
 
 .avatarImage {
@@ -76,19 +46,112 @@
   object-fit: cover;
   width: 100%;
   height: 100%;
+  display: block;
+}
+
+.hasStories {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1 / 1;
 }
 
 .fullName {
   display: none;
+}
 
-  @media (max-width: 480px) {
-    display: block;
-    font-size: 14px;
+.mobileBioSection {
+  display: none;
+}
+
+.handlePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #1b1e23;
+  color: #f5f5f5;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  width: fit-content;
+}
+
+.mobileBioText {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 18px;
+  color: #f5f5f5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mobileWebsiteLink {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #708dff;
+  text-decoration: none;
+}
+
+.actions {
+  max-width: 780px;
+  margin: 0 auto 28px;
+}
+
+@media (max-width: 768px) {
+  .container {
     width: 100%;
-    margin-top: 15px;
+    max-width: 100vw;
+    overflow-x: clip;
+    box-sizing: border-box;
+    padding: 0 0 calc(68px + env(safe-area-inset-bottom, 0px));
+  }
 
-    h3 {
-      min-width: 100px;
-    }
+  .content {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .header {
+    padding: 10px 16px 8px;
+    gap: 18px;
+    align-items: center;
+    margin: 0 auto;
+    min-height: 88px;
+  }
+
+  .avatar,
+  .hasStories {
+    flex: 0 0 78px;
+    width: 78px;
+    height: 78px;
+  }
+
+  .avatarPlusBadge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2.5px solid #0c1014;
+    background: #ffffff;
+    color: #0c1014;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .mobileBioSection {
+    display: flex;
+    flex-direction: column;
+    padding: 4px 16px 12px;
+  }
+
+  .actions {
+    margin: 2px 16px 16px;
   }
 }

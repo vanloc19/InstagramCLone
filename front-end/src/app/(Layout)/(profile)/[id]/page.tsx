@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getUser } from "@/server/user";
-import { GetUserResponse } from "@/types/user.type";
+import { GetUserResponse, User } from "@/types/user.type";
 import Profile from "@/app/ui/Profile/index";
 import { ProfileSkeleton } from "@/Skeleton";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import { USER_UPDATED_EVENT } from "@/contexts/UserContext";
 
 const profileCache = new Map<string, GetUserResponse["user"]>();
 
@@ -20,6 +21,26 @@ export default function ProfileUserId() {
   const [loading, setLoading] = useState<boolean>(!cachedUser);
   const [error, setError] = useState<string | null>(null);
   const showSkeleton = useDelayedLoading(loading && !user, 220);
+
+  // Keep module-level profileCache fresh whenever current user updates avatar/profile without reload
+  useEffect(() => {
+    const onUserUpdated = (evt: Event) => {
+      const updated = (evt as CustomEvent<User>).detail;
+      if (!updated) return;
+      const keys = [updated.username, updated._id, updated.id].filter(Boolean);
+      keys.forEach((k) => {
+        const existing = profileCache.get(k);
+        if (existing) {
+          profileCache.set(k, { ...existing, ...updated });
+        }
+      });
+      if (keys.includes(rawId)) {
+        setUser((prev) => (prev ? { ...prev, ...updated } : prev));
+      }
+    };
+    window.addEventListener(USER_UPDATED_EVENT, onUserUpdated);
+    return () => window.removeEventListener(USER_UPDATED_EVENT, onUserUpdated);
+  }, [rawId]);
 
   useEffect(() => {
     if (!rawId) return;
@@ -49,9 +70,8 @@ export default function ProfileUserId() {
           setUser(response.user);
           setError(null);
         }
-      } catch (err) {
+      } catch {
         if (cancelled) return;
-        console.error("Lỗi khi lấy thông tin người dùng:", err);
         if (!profileCache.get(rawId)) {
           setError("Không thể tải thông tin người dùng");
         }
@@ -69,30 +89,30 @@ export default function ProfileUserId() {
   }, [rawId]);
 
   return (
-    <div className="min-h-[100dvh] w-full bg-black max-[768px]:bg-[#0d1015]">
+    <div className="min-h-[100dvh] w-full bg-[#0c1014]">
       {loading && !user ? (
         showSkeleton ? (
           <ProfileSkeleton />
         ) : null
       ) : error && !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-red-500">Lỗi</h1>
-          <p>{error}</p>
+          <h1 className="text-2xl font-bold text-[#ed4956]">Lỗi</h1>
+          <p className="text-[#a8a8a8]">{error}</p>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+            className="mt-4 px-4 py-2 bg-[#4a5df9] text-white rounded-lg hover:bg-[#4150f7]"
           >
             Về trang chủ
           </button>
         </div>
       ) : !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold">Không tìm thấy người dùng</h1>
+          <h1 className="text-2xl font-bold text-[#f5f5f5]">Không tìm thấy người dùng</h1>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="mt-4 px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+            className="mt-4 px-4 py-2 bg-[#4a5df9] text-white rounded-lg hover:bg-[#4150f7]"
           >
             Về trang chủ
           </button>

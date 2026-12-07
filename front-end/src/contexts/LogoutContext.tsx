@@ -4,7 +4,9 @@ import React, { createContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logout } from "@/server/auth";
 import { socketService } from "@/server/socket";
-import { clearGroupCache } from '@/store/groups';
+import { resetInbox } from '@/store/inbox';
+import { store } from '@/store';
+import { resetMessagesState } from '@/store/messengerSlice';
 
 // Tạo type cho context
 export type LogoutContextType = {
@@ -39,7 +41,8 @@ export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
       // Gọi hàm logout từ server
       await logout();
       socketService.disconnect();
-      clearGroupCache();
+      resetInbox();
+      store.dispatch(resetMessagesState());
 
       // Xóa dữ liệu lưu trữ cục bộ
       localStorage.clear();
@@ -53,8 +56,7 @@ export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
 
       // Chuyển hướng đến trang đã chỉ định
       router.push(redirectPath);
-    } catch (error) {
-      console.error("Đăng xuất thất bại:", error);
+    } catch {
       setLogoutError("Đã xảy ra lỗi khi đăng xuất. Vui lòng thử lại.");
     } finally {
       setIsLoggingOut(false);
