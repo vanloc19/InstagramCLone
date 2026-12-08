@@ -57,11 +57,7 @@ export default function Register({
           </Link>
         </div>
 
-        <div className={styles.metaEyebrow}>
-          <span>Instagram-clone · Dự án demo học tập</span>
-        </div>
-
-        <h1 className={styles.heading}>Bắt đầu trên Instagram-clone</h1>
+        <h1 className={styles.heading}>Bắt đầu trên Instagram</h1>
         <p className={styles.subtitle}>
           Tạo tài khoản trải nghiệm để chia sẻ ảnh, video, Reels và nhắn tin
           cùng bạn bè trên Instagram-clone.
