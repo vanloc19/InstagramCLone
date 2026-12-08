@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Clapperboard, X } from "lucide-react";
@@ -16,6 +17,7 @@ import Comment from "@/app/ui/Comment";
 import CommentInput from "@/app/ui/CommentInput";
 import { POST_CREATED_EVENT } from "@/contexts/PostContext";
 import { socketService } from "@/server/socket";
+import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import {
   IgBookmarkIcon,
   IgChevronDownIcon,
@@ -941,6 +943,8 @@ export default function ReelsView({
     ? reels.find((r) => r._id === commentReelId) || null
     : null;
 
+  useBodyScrollLock(isMobile && Boolean(activeCommentReel));
+
   if (loading) {
     return (
       <div className={styles.reelsPage} aria-label="Đang tải thước phim">
@@ -1082,20 +1086,32 @@ export default function ReelsView({
       </div>
 
       {/* Desktop: non-blocking compact Comments Popover (scrolling/switching reels auto-closes)
-          Mobile: reuse Post's shared mobile bottom-sheet Comment + CommentInput directly */}
+          Mobile: portal to document.body so fixed .reelsPage (bottom: 60px; overflow: hidden) never clips CommentInput */}
       {activeCommentReel &&
         (isMobile ? (
-          <div
-            className={styles.commentsBackdrop}
-            onClick={() => setCommentReelId(null)}
-          >
-            <Comment
-              post={activeCommentReel}
-              onClose={() => setCommentReelId(null)}
-              animationClass="slideIn"
-              variant="reels"
-            />
-          </div>
+          typeof window !== "undefined"
+            ? createPortal(
+                <>
+                  <div
+                    onClick={() => setCommentReelId(null)}
+                    style={{
+                      position: "fixed",
+                      inset: 0,
+                      height: "100lvh",
+                      backgroundColor: "rgba(12, 16, 20, 0.88)",
+                      zIndex: 9999,
+                    }}
+                  />
+                  <Comment
+                    post={activeCommentReel}
+                    onClose={() => setCommentReelId(null)}
+                    animationClass="slideIn"
+                    variant="reels"
+                  />
+                </>,
+                document.body
+              )
+            : null
         ) : (
           <div className={styles.commentsBackdrop}>
             <div

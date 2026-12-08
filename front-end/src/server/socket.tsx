@@ -61,6 +61,7 @@ export type MessagesStatusUpdateData = {
 // --- Socket Initialization ---
 const API_URL = process.env.NEXT_PUBLIC_SOCKET_URL;
 let socket: Socket | null = null;
+let lastSocketAuthToken: string | null = null;
 
 export const socketService = {
   // initSocket remains mostly the same, responsible for the actual connection attempt.
@@ -70,12 +71,36 @@ export const socketService = {
       return null;
     }
     if (!socket) {
+      lastSocketAuthToken =
+        typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
       socket = io(API_URL, {
         transports: ["websocket"],
-        auth: (callback) => callback({ token: typeof window !== "undefined" ? localStorage.getItem("authToken") : null }),
+        auth: (callback) => {
+          const token =
+            typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
+          lastSocketAuthToken = token;
+          callback({ token });
+        },
       });
     }
     return socket;
+  },
+
+  // Re-handshake with fresh JWT when user logs in via client-side navigation (so incoming calls work immediately without F5)
+  ensureAuthenticatedSocket: (): Socket | null => {
+    const currentSocket = socketService.initSocket();
+    if (!currentSocket || typeof window === "undefined") return currentSocket;
+    const currentToken = localStorage.getItem("authToken");
+    if (currentToken && currentToken !== lastSocketAuthToken) {
+      lastSocketAuthToken = currentToken;
+      if (currentSocket.connected) {
+        currentSocket.disconnect();
+      }
+      currentSocket.connect();
+    } else if (!currentSocket.connected && !currentSocket.active) {
+      currentSocket.connect();
+    }
+    return currentSocket;
   },
 
   // MODIFIED: getSocket now returns Socket or throws an error.

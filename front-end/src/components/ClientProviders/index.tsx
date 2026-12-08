@@ -9,30 +9,36 @@ import LoadingBar from "@/components/Loading/LoadingBar";
 import IOSDetector from "@/components/ClientProviders/IOSDetector";
 import { StoryProvider } from "@/contexts/StoryContext";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useUser } from "@/app/hooks/useUser";
 import CallProvider from "./CallProvider";
 import InboxSync from './InboxSync';
+
+function AuthenticatedCallProvider() {
+  const { user } = useUser();
+  const pathname = usePathname();
+  const [storedUserId, setStoredUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncId = () => {
+      if (typeof window === "undefined") return;
+      setStoredUserId(localStorage.getItem("id"));
+    };
+    syncId();
+    window.addEventListener("storage", syncId);
+    return () => window.removeEventListener("storage", syncId);
+  }, [pathname, user?._id, user?.id]);
+
+  const activeUserId = user?._id || user?.id || storedUserId;
+  if (!activeUserId) return null;
+  return <CallProvider userId={activeUserId} />;
+}
 
 export default function ClientProviders({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [userId, setUserId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const getUserId = () => {
-      const storedUserId = localStorage.getItem("id");
-      if (storedUserId) {
-        return storedUserId;
-      }
-    };
-
-    const currentUserId = getUserId();
-    if (currentUserId) {
-      setUserId(currentUserId);
-    }
-  }, []);
-
   return (
     <ProtectedRoute>
       <Provider store={store}>
@@ -41,7 +47,7 @@ export default function ClientProviders({
             <LoadingBar />
             <IOSDetector />
             <InboxSync />
-            {userId && <CallProvider userId={userId} />}
+            <AuthenticatedCallProvider />
             {children}
           </StoryProvider>
         </GlobalProvider>

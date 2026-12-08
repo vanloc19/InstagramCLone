@@ -76,9 +76,15 @@ export default function CallProvider({ userId }: { userId: string }) {
   useEffect(() => {
     if (!userId || window.location.pathname.includes('call-modal')) return;
     initTabAlertAudioUnlock();
-    const socket = socketService.initSocket();
+    const socket = socketService.ensureAuthenticatedSocket();
     if (!socket) return;
-    socketService.registerUser(userId);
+    const registerOnConnect = () => {
+      socketService.registerUser(userId);
+    };
+    if (socket.connected) {
+      registerOnConnect();
+    }
+    socket.on('connect', registerOnConnect);
     const receive = (data: Invitation) => {
       if (!data.callerId || !['audio', 'video'].includes(data.callType)) return;
       if (data.directCallId && current.current?.directCallId === data.directCallId) return;
@@ -142,6 +148,7 @@ export default function CallProvider({ userId }: { userId: string }) {
     return () => {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
+      socket.off('connect', registerOnConnect);
       socket.off('incomingCall', direct); socket.off('group:call-incoming', group);
       socket.off('callEnded', ended); socket.off('group:call-ended', groupEnded);
       socket.off('callHandledElsewhere', handledElsewhere);

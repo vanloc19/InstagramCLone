@@ -105,8 +105,10 @@ export default function Comment({
     const syncViewport = () => {
       const keyboardOpen = window.innerHeight - vv.height > 110;
       if (keyboardOpen) {
+        // Keep the sheet strictly inside the visible area above the iOS/Android keyboard
+        const sheetHeight = Math.max(240, Math.round(vv.height));
         setMobileViewportBox({
-          height: Math.max(260, Math.round(vv.height)),
+          height: sheetHeight,
           offsetTop: Math.max(0, Math.round(vv.offsetTop)),
           keyboardOpen: true,
         });

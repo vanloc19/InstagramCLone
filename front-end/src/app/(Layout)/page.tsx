@@ -6,6 +6,7 @@ import HomeUi from "../ui/Home";
 import styles from "./Home.module.scss";
 import { getHomePosts } from "@/server/home";
 import { useNavItems } from "@/app/hooks/useNavItems";
+import { useUnreadNotifications } from "@/app/hooks/useUnreadNotifications";
 import StoryUserHome from "@/components/StoryUserHome";
 import { usePostContext } from "@/contexts/PostContext";
 import Suggestions from "@/components/Suggestions";
@@ -102,6 +103,7 @@ export default function Home() {
 
   const navItems = useNavItems(actionStates);
   const notificationItem = navItems.find((item) => item.label === "Thông báo");
+  const hasUnreadNotifications = useUnreadNotifications();
 
   // Load posts đầu tiên (guarded against StrictMode duplicate mount fetch)
   const initialFetchingRef = useRef(false);
@@ -332,9 +334,27 @@ export default function Home() {
                 title={notificationItem.label}
                 aria-label={notificationItem.label}
               >
-                {notificationItem.active
-                  ? notificationItem.ActiveIcon
-                  : notificationItem.icon}
+                <span style={{ position: "relative", display: "inline-flex" }}>
+                  {notificationItem.active
+                    ? notificationItem.ActiveIcon
+                    : notificationItem.icon}
+                  {hasUnreadNotifications && !isNotificationsOpen && (
+                    <span
+                      aria-label="Có thông báo mới"
+                      style={{
+                        position: "absolute",
+                        top: -1,
+                        right: -2,
+                        width: 9,
+                        height: 9,
+                        borderRadius: "50%",
+                        backgroundColor: "#ff3040",
+                        border: "1.5px solid var(--ig-primary-background, #0c1014)",
+                        pointerEvents: "none",
+                      }}
+                    />
+                  )}
+                </span>
               </button>
             )}
           </div>
@@ -416,7 +436,8 @@ export default function Home() {
               style={{
                 position: "fixed",
                 inset: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.84)",
+                height: "100lvh",
+                backgroundColor: "rgba(12, 16, 20, 0.94)",
                 zIndex: 9999,
                 opacity: mobileOverlayAnimationClass === "fadeIn" ? 1 : 0,
                 transition: "opacity 0.25s ease-in-out",

@@ -14,6 +14,7 @@ import { useHandleUserClick } from "../../utils/useHandleUserClick";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { NotificationListSkeleton } from "@/Skeleton";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import { notifyNotificationsRead } from "@/app/hooks/useUnreadNotifications";
 
 type FilterTab = "all" | "like" | "comment" | "follow";
 
@@ -188,6 +189,7 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
           const list = data as NotificationType[];
           setNotifications(list);
           if (list.some((n) => !n.isRead)) {
+            notifyNotificationsRead();
             markNotificationsAsRead()
               .then(() => {
                 if (!ignore) {
@@ -197,6 +199,8 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                 }
               })
               .catch(() => {});
+          } else {
+            notifyNotificationsRead();
           }
         }
       })

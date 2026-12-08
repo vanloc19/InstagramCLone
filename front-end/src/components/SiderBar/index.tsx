@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { useNavItems } from "@/app/hooks/useNavItems";
+import { useUnreadNotifications } from "@/app/hooks/useUnreadNotifications";
 import { useUser } from "@/app/hooks/useUser";
 import styles from "./SiderBar.module.scss";
 import MoreMenu from "@/components/SeeMore";
@@ -70,6 +71,7 @@ function SiderBarComponent() {
   const router = useRouter();
   const dispatch = useAppDispatch();
   const { user } = useUser();
+  const hasUnreadNotifications = useUnreadNotifications();
   const availableUsers = useAppSelector(
     (state) => state.messenger.availableUsers
   );
@@ -355,7 +357,17 @@ function SiderBarComponent() {
                   </>
                 ) : (
                   <>
-                    <span className={styles.iconBox}>{icon}</span>
+                    <span className={styles.iconBox}>
+                    {icon}
+                    {item.label === "Thông báo" &&
+                      hasUnreadNotifications &&
+                      !isNotificationOpen && (
+                        <span
+                          className={styles.notificationDot}
+                          aria-label="Có thông báo mới"
+                        />
+                      )}
+                  </span>
                     <span className={styles.navLabel}>{item.label}</span>
                   </>
                 )}
@@ -376,7 +388,17 @@ function SiderBarComponent() {
                   } ${item.className ? styles[item.className] : ""}`}
                   title={collapsed ? item.label : undefined}
                 >
-                  <span className={styles.iconBox}>{icon}</span>
+                  <span className={styles.iconBox}>
+                    {icon}
+                    {item.label === "Thông báo" &&
+                      hasUnreadNotifications &&
+                      !isNotificationOpen && (
+                        <span
+                          className={styles.notificationDot}
+                          aria-label="Có thông báo mới"
+                        />
+                      )}
+                  </span>
                   <span className={styles.navLabel}>{item.label}</span>
                 </button>
               </div>

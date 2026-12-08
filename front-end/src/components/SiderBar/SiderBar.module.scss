@@ -219,6 +219,7 @@
 }
 
 .iconBox {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -250,6 +251,18 @@
       height: 19px;
     }
   }
+}
+
+.notificationDot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #ff3040;
+  border: 1.5px solid var(--ig-primary-background, #0c1014);
+  pointer-events: none;
 }
 
 .navLabel {
