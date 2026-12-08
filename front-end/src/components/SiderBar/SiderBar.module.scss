@@ -44,8 +44,8 @@
     right: 0;
     z-index: 950;
     flex-direction: row;
-    align-items: center;
-    padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
+    align-items: stretch;
+    padding: 0 0 env(safe-area-inset-bottom, 0px) 0;
     border-right: none;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background-color: var(--ig-primary-background, #0c1014);
@@ -160,11 +160,11 @@
 
   @media (max-width: 768px) {
     flex-direction: row;
-    flex: initial;
-    height: auto;
+    flex: 1 1 100%;
+    height: 100%;
     width: 100%;
-    justify-content: space-evenly;
-    align-items: center;
+    justify-content: stretch;
+    align-items: stretch;
     margin: 0;
     padding: 0;
     gap: 0;
@@ -221,8 +221,15 @@
   }
 
   @media (max-width: 768px) {
-    width: auto;
-    padding: 8px 14px !important;
+    flex: 1 1 0%;
+    width: 100%;
+    height: 100%;
+    min-height: 52px;
+    justify-content: center;
+    align-items: center;
+    padding: 0 !important;
+    border-radius: 0;
+    -webkit-tap-highlight-color: transparent;
   }
 }
 
@@ -388,7 +395,11 @@
 
   @media (max-width: 768px) {
     height: calc(52px + env(safe-area-inset-bottom, 0px));
-    padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
+    padding: 0 0 env(safe-area-inset-bottom, 0px) 0;
+
+    .navItem {
+      padding: 0 !important;
+    }
   }
 }
 

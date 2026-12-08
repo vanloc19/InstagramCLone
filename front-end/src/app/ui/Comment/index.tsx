@@ -88,50 +88,32 @@ export default function Comment({
   const searchParams = useSearchParams();
   const commentId = searchParams?.get("commentId");
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
-  const [mobileKeyboardState, setMobileKeyboardState] = useState<{
-    open: boolean;
-    vvOffsetTop: number;
-    vvBottomY: number;
-    restingTop: number;
-    restingHeight: number;
+  const [mobileViewportBox, setMobileViewportBox] = useState<{
+    height: number;
+    offsetTop: number;
+    keyboardOpen: boolean;
   } | null>(null);
-  const restingViewportHeightRef = useRef<number>(0);
   const scrolledTargetKeyRef = useRef<string | null>(null);
   const autoLoadPagesRef = useRef(0);
 
-  // TikTok-style mobile keyboard docking: keep the comment sheet visually locked below the video
-  // even when iOS Safari scrolls visualViewport, and float ONLY the footer composer dock flush above the keyboard.
+  // Sync mobile comment sheet with iOS Safari / Android visualViewport so opening the virtual keyboard
+  // docks the comment composer flush above the keyboard with zero background video peeking through.
   useEffect(() => {
     if (!onClose || typeof window === "undefined") return;
     const vv = window.visualViewport;
     if (!vv) return;
 
-    restingViewportHeightRef.current = Math.max(
-      window.innerHeight,
-      Math.round(vv.height)
-    );
-
     const syncViewport = () => {
-      const restingH = Math.max(restingViewportHeightRef.current, window.innerHeight);
-      const keyboardOpen = restingH - vv.height > 110;
+      const keyboardOpen = window.innerHeight - vv.height > 110;
       if (keyboardOpen) {
-        const restingHeight = commentId
-          ? Math.min(Math.round(restingH * 0.88), 760)
-          : Math.min(Math.round(restingH * 0.72), 640);
-        const restingTop = Math.max(72, restingH - restingHeight);
-        setMobileKeyboardState({
-          open: true,
-          vvOffsetTop: Math.max(0, Math.round(vv.offsetTop)),
-          vvBottomY: Math.round(vv.offsetTop + vv.height),
-          restingTop,
-          restingHeight,
+        const sheetHeight = Math.max(240, Math.round(vv.height));
+        setMobileViewportBox({
+          height: sheetHeight,
+          offsetTop: Math.max(0, Math.round(vv.offsetTop)),
+          keyboardOpen: true,
         });
       } else {
-        restingViewportHeightRef.current = Math.max(
-          window.innerHeight,
-          Math.round(vv.height)
-        );
-        setMobileKeyboardState(null);
+        setMobileViewportBox(null);
       }
     };
 
@@ -142,7 +124,7 @@ export default function Comment({
       vv.removeEventListener("resize", syncViewport);
       vv.removeEventListener("scroll", syncViewport);
     };
-  }, [onClose, commentId]);
+  }, [onClose]);
 
   const rawComments = useSelector(
     (state: RootState) => state.comments.commentsByItem[post._id] || []
@@ -542,46 +524,27 @@ export default function Comment({
   );
 
   if (onClose) {
-    const isKeyboardDocked = Boolean(mobileKeyboardState?.open);
-    const mobileSheetStyle: React.CSSProperties | undefined = isKeyboardDocked &&
-      mobileKeyboardState
-      ? {
-          top: `${mobileKeyboardState.vvOffsetTop + mobileKeyboardState.restingTop}px`,
-          bottom: "auto",
-          height: `${mobileKeyboardState.restingHeight}px`,
-          maxHeight: `${mobileKeyboardState.restingHeight}px`,
-          transform: "none",
-          transition: "none",
-        }
-      : commentId
-      ? {
-          height: "min(90lvh, 760px)",
-          maxHeight: "92lvh",
-        }
-      : undefined;
-
-    const mobileDockStyle: React.CSSProperties | undefined =
-      isKeyboardDocked && mobileKeyboardState
+    const mobileSheetStyle: React.CSSProperties | undefined =
+      mobileViewportBox?.keyboardOpen
         ? {
-            top: `${mobileKeyboardState.vvBottomY}px`,
+            top: `${mobileViewportBox.offsetTop}px`,
             bottom: "auto",
-            transform: "translateY(-100%)",
+            height: `${mobileViewportBox.height}px`,
+            maxHeight: `${mobileViewportBox.height}px`,
+            borderTopLeftRadius: 0,
+            borderTopRightRadius: 0,
+            transition: "none",
+          }
+        : commentId
+        ? {
+            height: "min(92dvh, 780px)",
+            maxHeight: "94dvh",
           }
         : undefined;
 
-    const dismissMobileKeyboard = (e: React.MouseEvent) => {
-      e.stopPropagation();
-      const activeEl = document.activeElement as HTMLElement | null;
-      if (activeEl && typeof activeEl.blur === "function") {
-        activeEl.blur();
-      }
-    };
-
     return (
       <div
-        className={`${styles.commentsSectionMobile} ${styles[animationClass]} ${
-          isKeyboardDocked ? styles.commentsSectionMobileKeyboardOpen : ""
-        }`}
+        className={`${styles.commentsSectionMobile} ${styles[animationClass]}`}
         style={mobileSheetStyle}
         onClick={handleCommentsClick}
       >
@@ -632,25 +595,11 @@ export default function Comment({
         >
           {commentsContent}
         </div>
-        {isKeyboardDocked && (
-          <div
-            className={styles.mobileComposerScrim}
-            onClick={dismissMobileKeyboard}
-            aria-hidden="true"
-          />
-        )}
-        <div
-          className={`${styles.mobileComposerDock} ${
-            isKeyboardDocked ? styles.mobileComposerDockFloating : ""
-          }`}
-          style={mobileDockStyle}
-        >
+        <div className={styles.mobileComposerDock}>
           <CommentInput
             post={post}
             replyTo={replyTo}
             onReplyCancel={handleReplyCancel}
-            variant={variant}
-            mobileSheet
           />
         </div>
       </div>
