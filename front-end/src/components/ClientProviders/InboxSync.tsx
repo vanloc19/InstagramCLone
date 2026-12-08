@@ -32,7 +32,7 @@ export default function InboxSync() {
     initTabAlertAudioUnlock();
     const socket = socketService.getSocket();
     const active = () => localStorage.getItem('id') === owner && useInboxStore.getState().owner === owner;
-    const message = (raw: MessageData & { tempId?: string; mediaUrl?: string; mediaType?: Message['mediaType'] }) => {
+    const message = (raw: MessageData & { tempId?: string; mediaUrl?: string; mediaType?: Message['mediaType']; storyReply?: Message['storyReply'] }) => {
       if (!active()) return;
       const senderId = getId(raw.senderId), receiverId = getId(raw.receiverId);
       if (!raw._id || !senderId || !receiverId || (senderId !== owner && receiverId !== owner)) return;
@@ -50,12 +50,17 @@ export default function InboxSync() {
         user: { ...previous?.user, ...identity, _id: partnerId, username: identity?.username || previous?.user.username || 'Người dùng',
           checkMark: !!(identity?.checkMark ?? previous?.user.checkMark), isOnline: !!previous?.user.isOnline,
           lastActive: String(identity?.lastActive || previous?.user.lastActive || ''), lastOnline: String(identity?.lastOnline || previous?.user.lastOnline || '') },
-        lastMessage: { _id: raw._id, message: raw.message || '', senderId, isOwnMessage: own, createdAt, isRead: own || !!raw.isRead, call: raw.call },
+        lastMessage: { _id: raw._id, message: raw.message || '', senderId, isOwnMessage: own, createdAt, isRead: own || !!raw.isRead, call: raw.call, storyReply: raw.storyReply },
       });
       if (!own && !seen) {
         const senderLabel = identity?.username || previous?.user.username || 'Người dùng';
+        const storyBody = raw.storyReply
+          ? raw.storyReply.reaction
+            ? `${senderLabel} đã thả tim tin của bạn`
+            : `${senderLabel} đã trả lời tin của bạn`
+          : `Bạn có tin nhắn mới từ ${senderLabel}`;
         triggerTabActivityAlert(`Tin nhắn từ ${senderLabel}`);
-        notify('Tin nhắn mới', { body: `Bạn có tin nhắn mới từ ${senderLabel}`, icon: '/favicon.ico' });
+        notify('Tin nhắn mới', { body: storyBody, icon: '/favicon.ico' });
       }
     };
     const updated = ({ group }: { group: GroupConversation }) => { if (active()) updateGroup(group); };

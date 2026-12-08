@@ -145,6 +145,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const { getSlideBackground } = useAdaptiveBackground(stories, current);
   const [message, setMessage] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const sendingRef = React.useRef(false);
+  const heartSendingRef = React.useRef<Record<string, boolean>>({});
   const [likedStories, setLikedStories] = React.useState<Record<string, boolean>>({});
   const [feedbackToast, setFeedbackToast] = React.useState<string | null>(null);
   const [tapPlayFeedback, setTapPlayFeedback] = React.useState<
@@ -249,24 +251,35 @@ const StoryUi: React.FC<StoryUiProps> = ({
   }, []);
 
   const handleSendMessage = async () => {
-    if (!message.trim() || !userId || !receiverId || sending) return;
+    const trimmed = message.trim();
+    if (!trimmed || !userId || !receiverId || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
+    setMessage("");
     try {
       const storyMedia = story?.mediaUrl
-        ? { mediaUrl: story.mediaUrl, mediaType: story.mediaType }
+        ? {
+            mediaUrl: story.mediaUrl,
+            mediaType: story.mediaType,
+            storyId: story._id,
+            authorId: author._id,
+            authorUsername: author.username,
+            reaction: false,
+          }
         : undefined;
       await sendMessageApi(
         receiverId,
-        message.trim(),
+        trimmed,
         undefined,
         undefined,
         storyMedia
       );
-      setMessage("");
       showFeedback("Đã gửi tin nhắn");
     } catch {
-      // Handle error
+      setMessage((prev) => prev || trimmed);
+      showFeedback("Không thể gửi tin nhắn lúc này");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
@@ -274,14 +287,25 @@ const StoryUi: React.FC<StoryUiProps> = ({
   // Thả tim Story -> gửi tin nhắn chứa ❤️ kèm video/ảnh Story đó qua Messenger
   const handleHeartStory = async () => {
     if (!story?._id) return;
-    const nextLiked = !likedStories[story._id];
-    setLikedStories((prev) => ({ ...prev, [story._id]: nextLiked }));
-    if (!nextLiked || !userId || !receiverId) return;
+    const storyId = story._id;
+    const nextLiked = !likedStories[storyId];
+    setLikedStories((prev) => ({ ...prev, [storyId]: nextLiked }));
+    if (!nextLiked || !userId || !receiverId || heartSendingRef.current[storyId]) {
+      return;
+    }
 
+    heartSendingRef.current[storyId] = true;
     showFeedback("Đã gửi ❤️ vào tin nhắn");
     try {
       const storyMedia = story.mediaUrl
-        ? { mediaUrl: story.mediaUrl, mediaType: story.mediaType }
+        ? {
+            mediaUrl: story.mediaUrl,
+            mediaType: story.mediaType,
+            storyId,
+            authorId: author._id,
+            authorUsername: author.username,
+            reaction: true,
+          }
         : undefined;
       await sendMessageApi(
         receiverId,
@@ -292,11 +316,17 @@ const StoryUi: React.FC<StoryUiProps> = ({
       );
     } catch {
       // Keep optimistic heart UI even if offline
+    } finally {
+      heartSendingRef.current[storyId] = false;
     }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") handleSendMessage();
+    if (e.key === "Enter" && !e.shiftKey) {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      void handleSendMessage();
+    }
   };
 
   React.useEffect(() => {
@@ -444,18 +474,28 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const landscapeStageStyle = React.useMemo<React.CSSProperties | undefined>(() => {
     if (!wideDesktop || !activeRatio) return undefined;
     const clampedRatio = Math.max(1.2, Math.min(2.15, activeRatio));
-    const maxCardWidth = canShowViewers
-      ? Math.min(740, Math.max(420, viewportWidth - 560))
-      : Math.min(820, Math.round(viewportWidth * 0.66), Math.max(420, viewportWidth - 140));
+    // Keep horizontal stories crisp inside a safe resolution-aware ceiling so low/mid-res videos never upscale & pixelate on large monitors
+    const viewportCap = canShowViewers
+      ? Math.min(620, Math.max(420, viewportWidth - 560))
+      : Math.min(680, Math.round(viewportWidth * 0.56), Math.max(420, viewportWidth - 160));
+    const nativeSafeWidth = activeDims?.w
+      ? Math.max(440, Math.round(activeDims.w))
+      : viewportCap;
+    const maxCardWidth = Math.min(viewportCap, nativeSafeWidth);
     const cardHeight = Math.min(860, Math.max(420, viewportHeight - 28));
     const availableMediaHeight = Math.max(240, cardHeight - 160);
-    const idealWidth = Math.round(availableMediaHeight * clampedRatio);
-    const cardWidth = Math.max(420, Math.min(idealWidth, maxCardWidth));
+    const nativeSafeHeight = activeDims?.h
+      ? Math.max(260, Math.round(activeDims.h * 1.05))
+      : availableMediaHeight;
+    const safeMediaHeight = Math.min(availableMediaHeight, nativeSafeHeight);
+    const idealWidth = Math.round(safeMediaHeight * clampedRatio);
+    const minCardWidth = Math.min(420, maxCardWidth);
+    const cardWidth = Math.max(minCardWidth, Math.min(idealWidth, maxCardWidth));
     return {
       width: `${cardWidth}px`,
       maxWidth: `${maxCardWidth}px`,
     };
-  }, [wideDesktop, activeRatio, canShowViewers, viewportWidth, viewportHeight]);
+  }, [wideDesktop, activeRatio, activeDims?.w, activeDims?.h, canShowViewers, viewportWidth, viewportHeight]);
 
   // Keep Swiper slide widths & translate offset strictly synchronized whenever the Story card resizes
   // (e.g. portrait -> landscape expansion or opening/closing desktop viewers panel) so adjacent slides never peek in.
@@ -1150,10 +1190,16 @@ const StoryUi: React.FC<StoryUiProps> = ({
                 - Wide desktop: clean bottom tier below the video (never obscures media)
                 - Portrait desktop & mobile: unchanged floating overlay inside the card */}
             {wideDesktop ? (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className={styles.wideBottomBar}
-              >
+              <>
+                {feedbackToast && (
+                  <div className="absolute bottom-[82px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                    {feedbackToast}
+                  </div>
+                )}
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className={styles.wideBottomBar}
+                >
                 {story?.caption && !story.captionPos && (
                   <div className={styles.wideCaptionText}>{story.caption}</div>
                 )}
@@ -1190,6 +1236,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                   </div>
                 </IsProfile>
               </div>
+              </>
             ) : (
               <>
                 {/* Caption overlay — positioned at exact user-dragged coordinates when set */}

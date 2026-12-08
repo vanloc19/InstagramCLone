@@ -46,6 +46,15 @@ const messageSchema = new mongoose.Schema({
     enum: [null, 'image', 'video', 'audio'],
     default: null,
   },
+  storyReply: {
+    type: new mongoose.Schema({
+      storyId: { type: String, default: '' },
+      authorId: { type: String, default: '' },
+      authorUsername: { type: String, default: '' },
+      reaction: { type: Boolean, default: false },
+    }, { _id: false }),
+    default: undefined,
+  },
   deletedFor: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',

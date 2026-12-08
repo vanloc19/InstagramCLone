@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Phone, PhoneOff, Video, UserRound, X } from "lucide-react";
 import type { GroupMember } from "@/server/groups";
+import { SkeletonBox } from "@/Skeleton";
 import styles from "./IncomingCall.module.scss";
 
 export default function IncomingCall({
@@ -24,8 +25,17 @@ export default function IncomingCall({
 }) {
   const title = useId();
   const ref = useRef<HTMLDivElement>(null);
+  const avatarImgRef = useRef<HTMLImageElement | null>(null);
+  const [avatarLoaded, setAvatarLoaded] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const displayName =
     caller.fullName?.trim() || caller.username || "Người dùng";
+
+  useEffect(() => {
+    setAvatarError(false);
+    const img = avatarImgRef.current;
+    setAvatarLoaded(Boolean(img && img.complete && img.naturalWidth > 0));
+  }, [caller.profilePicture]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -65,9 +75,26 @@ export default function IncomingCall({
 
         <div className={styles.identity}>
           <div className={styles.avatar}>
-            {caller.profilePicture ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={caller.profilePicture} alt={displayName} />
+            {caller.profilePicture && !avatarError ? (
+              <>
+                {!avatarLoaded && (
+                  <SkeletonBox className="absolute inset-0 w-full h-full rounded-full z-[1]" />
+                )}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  ref={avatarImgRef}
+                  src={caller.profilePicture}
+                  alt={displayName}
+                  onLoad={() => setAvatarLoaded(true)}
+                  onError={() => {
+                    setAvatarError(true);
+                    setAvatarLoaded(true);
+                  }}
+                  className={`transition-opacity duration-200 ${
+                    avatarLoaded ? "opacity-100" : "opacity-0"
+                  }`}
+                />
+              </>
             ) : (
               <UserRound size={26} />
             )}

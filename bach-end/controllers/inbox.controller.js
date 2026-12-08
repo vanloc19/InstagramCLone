@@ -92,6 +92,7 @@ export async function getInbox(req, res) {
         isOwnMessage: String(message.senderId) === String(owner),
         isRead: !!message.isRead,
         ...(message.call ? { call: message.call } : {}),
+        ...(message.storyReply ? { storyReply: message.storyReply } : {}),
       } } };
     }))).filter(Boolean);
     const last = page.at(-1);

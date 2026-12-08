@@ -94,6 +94,7 @@ export default function HighlightViewerModal({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const sendingReplyRef = useRef(false);
   const [likedSlides, setLikedSlides] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -327,18 +328,25 @@ export default function HighlightViewerModal({
     if (e) e.preventDefault();
     const trimmed = replyText.trim();
     const receiver = ownerId || ownerUsername;
-    if (!trimmed || !receiver || sendingReply) return;
+    if (!trimmed || !receiver || sendingReplyRef.current) return;
+    sendingReplyRef.current = true;
     setSendingReply(true);
+    setReplyText("");
     try {
       await sendMessageApi(receiver, trimmed, undefined, undefined, {
         mediaUrl: item.media,
         mediaType: item.mediaType === "video" ? "video" : "image",
+        storyId: item._id,
+        authorId: ownerId,
+        authorUsername: ownerUsername,
+        reaction: false,
       });
-      setReplyText("");
       showToast("Đã gửi tin nhắn trả lời");
     } catch {
+      setReplyText((prev) => prev || trimmed);
       showToast("Không thể gửi tin nhắn lúc này");
     } finally {
+      sendingReplyRef.current = false;
       setSendingReply(false);
     }
   };

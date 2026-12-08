@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import styles from "./CallModalUi.module.scss";
+import { SkeletonBox } from "@/Skeleton";
 
 export type CallEndedInfo = {
   title: string;
@@ -28,6 +29,7 @@ type CallModalUiProps = {
     username: string;
     fullName?: string;
   };
+  callerLoading?: boolean;
   handleEndCallLocal: () => void;
   handleCloseWindow?: () => void;
   handleCallBack?: () => void;
@@ -64,8 +66,57 @@ function formatClock(totalSeconds: number): string {
   return hrs > 0 ? `${pad(hrs)}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
 }
 
+function CallAvatar({
+  src,
+  alt,
+  sizes,
+  loading = false,
+}: {
+  src?: string;
+  alt: string;
+  sizes: string;
+  loading?: boolean;
+}) {
+  const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgLoaded(false);
+    setImgError(false);
+  }, [src]);
+
+  if (loading) {
+    return <SkeletonBox className="w-full h-full rounded-full" />;
+  }
+
+  const resolvedSrc = !imgError && src ? src : "/user.jpg";
+
+  return (
+    <>
+      {!imgLoaded && (
+        <SkeletonBox className="absolute inset-0 w-full h-full rounded-full z-[1]" />
+      )}
+      <Image
+        src={resolvedSrc}
+        alt={alt}
+        fill
+        sizes={sizes}
+        onLoad={() => setImgLoaded(true)}
+        onError={() => {
+          setImgError(true);
+          setImgLoaded(true);
+        }}
+        className={`object-cover transition-opacity duration-200 ${
+          imgLoaded ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </>
+  );
+}
+
 export default function CallModalUi({
   callerInfo,
+  callerLoading = false,
   handleEndCallLocal,
   handleCloseWindow,
   handleCallBack,
@@ -99,7 +150,6 @@ export default function CallModalUi({
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   const displayName = callerInfo.fullName?.trim() || callerInfo.username || "Người dùng";
-  const avatarSrc = callerInfo.profilePicture || "/user.jpg";
 
   const evaluateRemoteFit = useCallback(() => {
     if (isRemoteScreenSharing) {
@@ -217,15 +267,18 @@ export default function CallModalUi({
 
         <div className={styles.endedScreen}>
           <div className={styles.avatarRing}>
-            <Image
-              src={avatarSrc}
+            <CallAvatar
+              src={callerInfo.profilePicture}
               alt={displayName}
-              fill
               sizes="120px"
-              className="object-cover"
+              loading={callerLoading}
             />
           </div>
-          <h2 className={styles.fallbackName}>{displayName}</h2>
+          {callerLoading ? (
+            <SkeletonBox className="h-7 w-40 rounded-md" />
+          ) : (
+            <h2 className={styles.fallbackName}>{displayName}</h2>
+          )}
           <p className={styles.fallbackStatus} data-call-ended-title>
             {endedInfo.title}
           </p>
@@ -278,16 +331,19 @@ export default function CallModalUi({
       <div className={styles.topBar}>
         <div className={styles.peerBadge}>
           <div className={styles.peerAvatarSmall}>
-            <Image
-              src={avatarSrc}
+            <CallAvatar
+              src={callerInfo.profilePicture}
               alt={displayName}
-              fill
               sizes="38px"
-              className="object-cover"
+              loading={callerLoading}
             />
           </div>
           <div className={styles.peerMeta}>
-            <strong>{displayName}</strong>
+            {callerLoading ? (
+              <SkeletonBox className="h-4 w-24 rounded mb-1" />
+            ) : (
+              <strong>{displayName}</strong>
+            )}
             <span>{isConnected ? formatClock(elapsedSeconds) : callStatus}</span>
           </div>
         </div>
@@ -345,15 +401,18 @@ export default function CallModalUi({
         {!showRemoteStream && (
           <div className={styles.fallbackCenter}>
             <div className={styles.avatarRing}>
-              <Image
-                src={avatarSrc}
+              <CallAvatar
+                src={callerInfo.profilePicture}
                 alt={displayName}
-                fill
                 sizes="120px"
-                className="object-cover"
+                loading={callerLoading}
               />
             </div>
-            <h2 className={styles.fallbackName}>{displayName}</h2>
+            {callerLoading ? (
+              <SkeletonBox className="h-7 w-40 rounded-md" />
+            ) : (
+              <h2 className={styles.fallbackName}>{displayName}</h2>
+            )}
             <p className={styles.fallbackStatus}>
               {isConnected ? formatClock(elapsedSeconds) : callStatus}
             </p>

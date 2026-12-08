@@ -64,6 +64,7 @@ export const sendMessage = async (req, res) => {
       replyTo,
       mediaUrl: bodyMediaUrl,
       mediaType: bodyMediaType,
+      storyReply: rawStoryReply,
     } = req.body;
     const senderId = req.user._id;
     let mediaUrl =
@@ -74,6 +75,18 @@ export const sendMessage = async (req, res) => {
       bodyMediaType === 'video' || bodyMediaType === 'image'
         ? bodyMediaType
         : null;
+    let storyReply = undefined;
+    if (rawStoryReply && typeof rawStoryReply === 'object') {
+      storyReply = {
+        storyId: typeof rawStoryReply.storyId === 'string' ? rawStoryReply.storyId.trim() : '',
+        authorId: typeof rawStoryReply.authorId === 'string' ? rawStoryReply.authorId.trim() : '',
+        authorUsername:
+          typeof rawStoryReply.authorUsername === 'string'
+            ? rawStoryReply.authorUsername.trim()
+            : '',
+        reaction: Boolean(rawStoryReply.reaction),
+      };
+    }
 
     // Xử lý file upload nếu có
     if (req.file) {
@@ -142,6 +155,7 @@ export const sendMessage = async (req, res) => {
       replyTo: parentMessage ? parentMessage._id : undefined,
       mediaUrl,
       mediaType,
+      ...(storyReply ? { storyReply } : {}),
       isRead: isSelfChat,
       replyType // Thêm trường này để FE biết rõ loại reply
     });
@@ -150,8 +164,8 @@ export const sendMessage = async (req, res) => {
 
     // Populate để lấy thông tin đầy đủ
     const populatedMessage = await Message.findById(savedMessage._id)
-      .populate('senderId', 'username fullName checkMark')
-      .populate('receiverId', 'username fullName')
+      .populate('senderId', 'username fullName profilePicture checkMark lastActive lastOnline')
+      .populate('receiverId', 'username fullName profilePicture checkMark lastActive lastOnline')
       .populate({
         path: 'replyTo',
         populate: {
@@ -160,9 +174,37 @@ export const sendMessage = async (req, res) => {
         }
       });
 
+    const responseMessage = { ...populatedMessage.toObject(), replyType };
+
+    // Broadcast realtime ONCE so Story replies/reactions & REST messages appear instantly in Messenger without duplicate client emits
+    try {
+      const io = getIO();
+      if (io) {
+        const socketPayload = {
+          _id: populatedMessage._id,
+          message: populatedMessage.message,
+          senderId: populatedMessage.senderId,
+          receiverId: populatedMessage.receiverId,
+          createdAt: populatedMessage.createdAt,
+          isRead: populatedMessage.isRead,
+          author: populatedMessage.senderId,
+          replyTo: populatedMessage.replyTo || null,
+          mediaUrl: populatedMessage.mediaUrl,
+          mediaType: populatedMessage.mediaType,
+          ...(populatedMessage.storyReply ? { storyReply: populatedMessage.storyReply } : {}),
+        };
+        io.to(receiverId.toString()).emit('receiveMessage', socketPayload);
+        if (!isSelfChat) {
+          io.to(senderId.toString()).emit('receiveMessage', socketPayload);
+        }
+      }
+    } catch {
+      // Realtime broadcast is optional if socket server is not initialized
+    }
+
     // Đưa replyType vào response
     return res.status(201).json({
-      message: { ...populatedMessage.toObject(), replyType }
+      message: responseMessage
     });
   } catch (error) {
     console.error('Lỗi gửi tin nhắn:', error);
@@ -289,6 +331,7 @@ export const getMessages = async (req, res) => {
         message: msg.isRecalled ? '' : msg.message,
         mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
         mediaType: msg.isRecalled ? null : msg.mediaType,
+        ...(msg.storyReply ? { storyReply: msg.storyReply } : {}),
         isRecalled: Boolean(msg.isRecalled),
         recalledAt: msg.recalledAt || null,
         ...(msg.call ? { call: msg.call } : {}),
@@ -349,6 +392,7 @@ export const getMessagesWithPagination = async (req, res) => {
         message: msg.isRecalled ? '' : msg.message,
         mediaUrl: msg.isRecalled ? null : msg.mediaUrl,
         mediaType: msg.isRecalled ? null : msg.mediaType,
+        ...(msg.storyReply ? { storyReply: msg.storyReply } : {}),
         isRecalled: Boolean(msg.isRecalled),
         recalledAt: msg.recalledAt || null,
         isOwnMessage: msg.senderId._id.toString() === userId1,
@@ -560,6 +604,7 @@ export const getRecentChats = async (req, res) => {
           lastMessage: { $first: "$message" },
           isRecalled: { $first: "$isRecalled" },
           call: { $first: "$call" },
+          storyReply: { $first: "$storyReply" },
           senderId: { $first: "$senderId" },
           createdAt: { $first: "$createdAt" },
           isRead: { $first: "$isRead" }
@@ -597,6 +642,7 @@ export const getRecentChats = async (req, res) => {
             message: chat.isRecalled ? 'Tin nhắn đã được thu hồi' : chat.lastMessage,
             isRecalled: Boolean(chat.isRecalled),
             ...(chat.call ? { call: chat.call } : {}),
+            ...(chat.storyReply ? { storyReply: chat.storyReply } : {}),
             isOwnMessage: chat.senderId.equals(userId),
             createdAt: chat.createdAt,
             isRead: chat.isRead

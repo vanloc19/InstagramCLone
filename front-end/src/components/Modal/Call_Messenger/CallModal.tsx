@@ -53,8 +53,8 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   const initialType = params.get("callType");
   const role = params.get("role") || "caller";
 
-  const [micMuted, setMicMuted] = useState(false);
-  const [videoOff, setVideoOff] = useState(initialType !== "video");
+  const [micMuted, setMicMuted] = useState(true);
+  const [videoOff, setVideoOff] = useState(true);
   const [isRemoteVideoOff, setIsRemoteVideoOff] = useState(initialType !== "video");
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRemoteScreenSharing, setIsRemoteScreenSharing] = useState(false);
@@ -65,11 +65,12 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   const [endedInfo, setEndedInfo] = useState<CallEndedInfo | null>(null);
   const [restartingCall, setRestartingCall] = useState(false);
   const [callStatus, setCallStatus] = useState("Đang khởi tạo…");
+  const [callerLoading, setCallerLoading] = useState(true);
   const [callerInfo, setCallerInfo] = useState<{
     username: string;
     fullName?: string;
     profilePicture: string;
-  }>({ username: "Người dùng", fullName: "Người dùng", profilePicture: "/user.jpg" });
+  }>({ username: "", fullName: "", profilePicture: "" });
   const [showInvite, setShowInvite] = useState(false);
   const [promotion, setPromotion] = useState<{
     directCallId: string;
@@ -97,6 +98,8 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   elapsedRef.current = elapsedSeconds;
   const togglingVideo = useRef(false);
   const togglingScreen = useRef(false);
+  const userTouchedMic = useRef(false);
+  const userTouchedVideo = useRef(false);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const outgoingRingRef = useRef<HTMLAudioElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -407,17 +410,35 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         )
           throw new Error("Liên kết cuộc gọi không hợp lệ.");
 
+        setCallerLoading(true);
         void getUser(remoteUserId)
           .then((data) => {
+            if (owned.closed) return;
             if (data.user) {
               setCallerInfo({
                 username: data.user.username || "Người dùng",
                 fullName: data.user.fullName || data.user.username || "Người dùng",
                 profilePicture: data.user.profilePicture || "/user.jpg",
               });
+            } else {
+              setCallerInfo({
+                username: "Người dùng",
+                fullName: "Người dùng",
+                profilePicture: "/user.jpg",
+              });
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (owned.closed) return;
+            setCallerInfo({
+              username: "Người dùng",
+              fullName: "Người dùng",
+              profilePicture: "/user.jpg",
+            });
+          })
+          .finally(() => {
+            if (!owned.closed) setCallerLoading(false);
+          });
 
         const result = await callAck<{ ok: boolean; ready?: boolean }>(
           socket,
@@ -431,20 +452,85 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
 
         const local = new MediaStream();
         if (!owned.ownStream(local)) return;
-
-        const captureError = await startCallMedia(local, initialType === "video" ? "video" : "audio", () => owned.closed);
-        if (owned.closed) return;
-        setMediaError(captureError);
-        const hasAudio = local.getAudioTracks().length > 0;
-        const hasVideo = local.getVideoTracks().length > 0;
-        setMicMuted(!hasAudio);
-        setVideoOff(!hasVideo);
-        socket.emit("micStatusChanged", { ...payload, from: currentUserId, muted: !hasAudio });
-        socket.emit("videoStatusChanged", { ...payload, from: currentUserId, disabled: !hasVideo });
-
-        if (owned.closed) return;
         localStream.current = local;
-        if (localVideoRef.current) localVideoRef.current.srcObject = local;
+
+        // Bind mic/camera tracks seamlessly whenever browser permission resolves without blocking WebRTC connection
+        const handleCapturedTrack = (track: MediaStreamTrack) => {
+          if (owned.closed) {
+            track.stop();
+            return;
+          }
+          if (track.kind === "audio") {
+            if (userTouchedMic.current) {
+              track.stop();
+              local.removeTrack(track);
+              return;
+            }
+            setMicMuted(false);
+            setMediaError("");
+            socket.emit("micStatusChanged", { ...payload, from: currentUserId, muted: false });
+          } else if (track.kind === "video") {
+            if (userTouchedVideo.current || screenStream.current) {
+              track.stop();
+              local.removeTrack(track);
+              return;
+            }
+            if (localVideoRef.current) localVideoRef.current.srcObject = local;
+            setVideoOff(false);
+            setMediaError("");
+            socket.emit("videoStatusChanged", { ...payload, from: currentUserId, disabled: false });
+          }
+
+          if (peerConnection.current) {
+            enqueue(async (activePc) => {
+              const transceiver = activePc
+                .getTransceivers()
+                .find(
+                  (item) =>
+                    item.receiver.track.kind === track.kind ||
+                    item.sender.track?.kind === track.kind
+                );
+              if (transceiver) {
+                transceiver.direction = "sendrecv";
+                if (transceiver.sender.track !== track) {
+                  await transceiver.sender.replaceTrack(track);
+                }
+              }
+            });
+          }
+        };
+
+        // Request mic/camera concurrently in background so peers connect immediately after accepting the call
+        void startCallMedia(
+          local,
+          initialType === "video" ? "video" : "audio",
+          () => owned.closed,
+          handleCapturedTrack
+        ).then((captureError) => {
+          if (owned.closed) return;
+          const hasAudio = local.getAudioTracks().some((t) => t.enabled);
+          const hasVideo =
+            local.getVideoTracks().length > 0 || Boolean(screenStream.current);
+          if (!userTouchedMic.current) {
+            setMicMuted(!hasAudio);
+            socket.emit("micStatusChanged", {
+              ...payload,
+              from: currentUserId,
+              muted: !hasAudio,
+            });
+          }
+          if (!userTouchedVideo.current && !screenStream.current) {
+            setVideoOff(!hasVideo);
+            socket.emit("videoStatusChanged", {
+              ...payload,
+              from: currentUserId,
+              disabled: !hasVideo,
+            });
+          }
+          if (captureError && (!hasAudio || (initialType === "video" && !hasVideo))) {
+            setMediaError(captureError);
+          }
+        });
 
         const config: CreatePeerConnectionReturn = await createPeerConnection();
         if (!config) throw new Error("Không thể lấy cấu hình kết nối.");
@@ -497,6 +583,19 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
             setIsConnected(true);
             setCallStatus("Đã kết nối");
             tryPlayRemoteAudio();
+            const currentAudioActive = local.getAudioTracks().some((t) => t.enabled);
+            const currentVideoActive =
+              local.getVideoTracks().length > 0 || Boolean(screenStream.current);
+            socket.emit("micStatusChanged", {
+              ...payload,
+              from: currentUserId,
+              muted: !currentAudioActive,
+            });
+            socket.emit("videoStatusChanged", {
+              ...payload,
+              from: currentUserId,
+              disabled: !currentVideoActive,
+            });
             if (!reportedConnected) {
               reportedConnected = true;
               void callAck(socket, "direct:connected", payload).catch(fail);
@@ -736,6 +835,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
     const pc = peerConnection.current;
     const local = localStream.current;
     if (!owned || owned.closed || !local) return;
+    userTouchedMic.current = true;
 
     if (micMuted && local.getAudioTracks().length === 0) {
       try {
@@ -763,6 +863,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         }
         local.addTrack(track);
         setMicMuted(false);
+        setMediaError("");
         socketService.getSocket().emit("micStatusChanged", {
           directCallId,
           to: remoteUserId,
@@ -790,6 +891,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
     const pc = peerConnection.current;
     const local = localStream.current;
     if (!owned || owned.closed || !pc || !local || togglingVideo.current) return;
+    userTouchedVideo.current = true;
     togglingVideo.current = true;
     try {
       if (isScreenSharing) {
@@ -810,6 +912,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         local.addTrack(track);
         if (localVideoRef.current) localVideoRef.current.srcObject = local;
         setVideoOff(false);
+        setMediaError("");
         socketService.getSocket().emit("videoStatusChanged", {
           directCallId,
           to: remoteUserId,
@@ -924,6 +1027,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
       <CallModalUi
         onAddPeople={isConnected && !endedInfo ? () => setShowInvite(true) : undefined}
         callerInfo={callerInfo}
+        callerLoading={callerLoading}
         handleEndCallLocal={() =>
           endCall.current({
             notifyPeer: true,

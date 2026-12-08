@@ -249,6 +249,22 @@ export default function SiderBar({
         ? lastMessage.isOwnMessage
         : lastMessage.senderId === currentId;
 
+    if (!lastMessage.isRecalled && lastMessage.storyReply) {
+      const peerLabel = chat.user.nickname || chat.user.username || "Người dùng";
+      const storySummary = isOwn
+        ? lastMessage.storyReply.reaction
+          ? "Bạn đã thả tim tin"
+          : lastMessage.message
+          ? `Bạn đã trả lời tin: ${lastMessage.message}`
+          : "Bạn đã trả lời tin"
+        : lastMessage.storyReply.reaction
+        ? `${peerLabel} đã thả tim tin`
+        : `${peerLabel} đã trả lời tin`;
+      return storySummary.length > 34
+        ? `${storySummary.substring(0, 34)}...`
+        : storySummary;
+    }
+
     let messageText = lastMessage.isRecalled
       ? "Tin nhắn đã được thu hồi"
       : lastMessage.call

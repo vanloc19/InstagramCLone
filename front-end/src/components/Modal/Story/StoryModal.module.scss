@@ -87,7 +87,7 @@
   aspect-ratio: auto;
   height: min(860px, calc(100dvh - 28px));
   min-width: 0;
-  max-width: min(820px, calc(100vw - 140px));
+  max-width: min(680px, calc(100vw - 160px));
 
   @media (max-width: 768px) {
     width: 100vw !important;

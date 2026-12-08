@@ -5,7 +5,6 @@ import Image from "next/image";
 import { X, UserRound } from "lucide-react";
 import { deleteOwnNote, type NoteItem } from "@/server/notes";
 import { sendMessage as sendMessageApi } from "@/server/messenger";
-import { socketService } from "@/server/socket";
 import { formatMessageTime } from "./messageTime";
 import styles from "./Notes.module.scss";
 
@@ -71,15 +70,6 @@ export default function NoteViewerModal({
     try {
       const payloadText = `Đã trả lời ghi chú "${note.content}": ${trimmed}`;
       await sendMessageApi(note.author._id, payloadText);
-      try {
-        socketService.sendMessage({
-          senderId: currentUserId,
-          receiverId: note.author._id,
-          message: payloadText,
-        });
-      } catch {
-        // Realtime broadcast optional if socket disconnected
-      }
       setReplyText("");
       setSent(true);
       onRepliedPeer?.(note.author);

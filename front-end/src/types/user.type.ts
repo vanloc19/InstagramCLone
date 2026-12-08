@@ -54,8 +54,16 @@ export type CallRecord = {
   durationSeconds: number;
 };
 
+export type StoryReplyMeta = {
+  storyId?: string;
+  authorId?: string;
+  authorUsername?: string;
+  reaction?: boolean;
+};
+
 export interface Message {
   call?: CallRecord;
+  storyReply?: StoryReplyMeta | null;
   id: string;
   _id: string;
   content: string;

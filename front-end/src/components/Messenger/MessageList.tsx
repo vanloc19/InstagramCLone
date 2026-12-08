@@ -483,6 +483,21 @@ export default function MessageList({
                               isCurrentUser ? "items-end" : "items-start"
                             }`}
                           >
+                            {!msg.isRecalled && msg.storyReply && (
+                              <p
+                                className={`text-[12px] text-[#a8a8a8] font-medium px-1 ${
+                                  isCurrentUser ? "text-right" : "text-left"
+                                }`}
+                              >
+                                {isCurrentUser
+                                  ? msg.storyReply.reaction
+                                    ? "Bạn đã bày tỏ cảm xúc về tin"
+                                    : "Bạn đã trả lời tin"
+                                  : msg.storyReply.reaction
+                                  ? `${sender?.fullName?.trim() || sender?.username || "Người dùng"} đã thả tim tin của bạn`
+                                  : `${sender?.fullName?.trim() || sender?.username || "Người dùng"} đã trả lời tin`}
+                              </p>
+                            )}
                             {!msg.isRecalled && msg.mediaUrl && (
                               <div
                                 title={tooltipTime}

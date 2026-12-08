@@ -33,6 +33,7 @@ export type RecentChat = {
     createdAt: string;
     isRead: boolean;
     call?: Message['call'];
+    storyReply?: Message['storyReply'];
   };
 };
 
@@ -178,7 +179,14 @@ export const sendMessage = async (
   message: string,
   file?: File,
   replyTo?: string,
-  storyMedia?: { mediaUrl: string; mediaType: "image" | "video" }
+  storyMedia?: {
+    mediaUrl: string;
+    mediaType: "image" | "video";
+    storyId?: string;
+    authorId?: string;
+    authorUsername?: string;
+    reaction?: boolean;
+  }
 ): Promise<{ message: Message }> => {
   const token = getAuthToken();
   if (!token) throw new Error("Không có token xác thực");
@@ -221,6 +229,12 @@ export const sendMessage = async (
           ? {
               mediaUrl: storyMedia.mediaUrl,
               mediaType: storyMedia.mediaType,
+              storyReply: {
+                storyId: storyMedia.storyId || "",
+                authorId: storyMedia.authorId || "",
+                authorUsername: storyMedia.authorUsername || "",
+                reaction: Boolean(storyMedia.reaction),
+              },
             }
           : {}),
       }),
