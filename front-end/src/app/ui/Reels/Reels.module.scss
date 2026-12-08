@@ -535,20 +535,32 @@
 /* Mobile TikTok-style Full-Bleed Layout */
 @media (max-width: 768px) {
   .reelsPage {
+    --reel-h: calc(100dvh - 52px - env(safe-area-inset-bottom, 0px));
     position: fixed;
-    inset: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: auto;
     width: 100%;
-    height: 100%;
+    height: var(--reel-h);
+    min-height: var(--reel-h);
     padding: 0;
     margin: 0;
     background-color: #000000;
     overflow: hidden;
     touch-action: pan-y;
     overscroll-behavior: none;
+    transition: height 0.28s ease, min-height 0.28s ease;
+  }
+
+  .reelsPage.mobileNavHidden {
+    --reel-h: 100dvh;
   }
 
   .reelsScroller {
+    width: 100%;
     height: 100%;
+    min-height: 100%;
     padding: 0;
     margin: 0;
     touch-action: pan-y;
@@ -556,7 +568,9 @@
   }
 
   .reelSlide {
+    width: 100%;
     height: 100%;
+    min-height: 100%;
     padding: 0;
     margin: 0;
     overflow: hidden;
@@ -565,6 +579,7 @@
   .reelStage {
     width: 100%;
     height: 100%;
+    min-height: 100%;
     display: block;
     position: relative;
     overflow: hidden;
@@ -579,7 +594,9 @@
   .videoCard {
     width: 100%;
     height: 100%;
+    min-height: 100%;
     max-width: none;
+    max-height: none;
     aspect-ratio: auto;
     overflow: hidden;
   }
@@ -588,24 +605,45 @@
     position: relative;
     width: 100%;
     height: 100%;
+    min-height: 100%;
     border-radius: 0;
     box-shadow: none;
-
-    :global([class*="videoContainer"]),
-    :global([class*="videoContainer"]) video {
-      position: absolute;
-      inset: 0;
-      width: 100% !important;
-      height: 100% !important;
-      object-fit: cover !important;
-      border-radius: 0 !important;
-    }
 
     /* Move VideoPlayer's mute button to top-right on mobile so it never collides with TikTok action rail */
     :global(button[aria-label*="âm thanh"]) {
       top: 14px !important;
       right: 14px !important;
       bottom: auto !important;
+    }
+  }
+
+  .videoInner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 100%;
+
+    /* Target direct wrapper & media without relying on hashed CSS module class names in production */
+    > div {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+    }
+
+    video,
+    img {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      max-height: none !important;
+      object-fit: cover !important;
+      border-radius: 0 !important;
     }
   }
 
@@ -618,7 +656,7 @@
     right: 0;
     bottom: 0;
     z-index: 6;
-    padding: 48px 76px calc(70px + env(safe-area-inset-bottom, 0px)) 14px;
+    padding: 48px 76px 18px 14px;
     background: linear-gradient(
       to top,
       rgba(0, 0, 0, 0.78) 0%,
@@ -626,7 +664,6 @@
       transparent 100%
     );
     pointer-events: none;
-    transition: padding-bottom 0.28s ease;
 
     button,
     a {
@@ -649,12 +686,11 @@
   .actionRail {
     position: absolute;
     right: 10px;
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+    bottom: 18px;
     width: 52px;
     padding: 0;
     gap: 18px;
     z-index: 12;
-    transition: bottom 0.28s ease;
   }
 
   .reelsPage.mobileNavHidden {

@@ -282,6 +282,27 @@ function ReelSlideCard({
               playsInline
               objectFit="cover"
               showProgressBar={false}
+              containerStyle={
+                isMobile
+                  ? {
+                      width: "100%",
+                      height: "100%",
+                      minHeight: "100%",
+                      borderRadius: 0,
+                    }
+                  : undefined
+              }
+              style={
+                isMobile
+                  ? {
+                      width: "100%",
+                      height: "100%",
+                      minHeight: "100%",
+                      objectFit: "cover",
+                      borderRadius: 0,
+                    }
+                  : undefined
+              }
               onVideoElement={setVideoEl}
               onPlay={() => setIsVideoPlaying(true)}
               onPause={() => setIsVideoPlaying(false)}
@@ -436,6 +457,9 @@ export default function ReelsView({
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const commentPanelRef = useRef<HTMLDivElement>(null);
   const prevActiveIndexRef = useRef(0);
+  const activeIndexRef = useRef(0);
+  activeIndexRef.current = activeIndex;
+  const ignoreNavScrollUntilRef = useRef(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -986,6 +1010,10 @@ export default function ReelsView({
       rafId = requestAnimationFrame(() => {
         rafId = null;
         const currentTop = scroller.scrollTop;
+        if (Date.now() < ignoreNavScrollUntilRef.current) {
+          prevTop = currentTop;
+          return;
+        }
         if (currentTop <= 16) {
           emitVisibility(false);
           prevTop = currentTop;
@@ -1012,6 +1040,34 @@ export default function ReelsView({
       );
     };
   }, [isMobile, hasReelsList]);
+
+  // Keep the active Reel slide pinned cleanly at y=0 while .reelsPage height animates between (100dvh - 52px) and 100dvh
+  useEffect(() => {
+    if (!isMobile || !hasReelsList) return;
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    const idx = activeIndexRef.current;
+    if (idx <= 0) return;
+
+    ignoreNavScrollUntilRef.current = Date.now() + 340;
+    const startTime = performance.now();
+    let frameId: number | null = null;
+    const pinSlide = () => {
+      const targetSlide = slideRefs.current[activeIndexRef.current];
+      if (targetSlide && Math.abs(scroller.scrollTop - targetSlide.offsetTop) > 1) {
+        scroller.scrollTop = targetSlide.offsetTop;
+      }
+      if (performance.now() - startTime < 320) {
+        frameId = requestAnimationFrame(pinSlide);
+      } else {
+        frameId = null;
+      }
+    };
+    frameId = requestAnimationFrame(pinSlide);
+    return () => {
+      if (frameId !== null) cancelAnimationFrame(frameId);
+    };
+  }, [isMobile, hasReelsList, mobileNavHidden]);
 
   // Pause active Reels video cleanly while mobile comment drawer is open, and resume on close
   useEffect(() => {
