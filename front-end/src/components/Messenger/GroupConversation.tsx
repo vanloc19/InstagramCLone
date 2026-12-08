@@ -139,7 +139,8 @@ export default function GroupConversation({
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(!conversation);
-  const showChatSkeleton = loading && !messages?.length;
+  const showChatSkeleton =
+    loading && !messages?.length && Boolean(group?.lastMessage);
   const [sending, setSending] = useState(false);
   const [paging, setPaging] = useState(false);
   const [retry, setRetry] = useState(0);

@@ -8,6 +8,7 @@ import {
   fetchAvailableUsers,
   fetchMessages,
   setSelectedUser,
+  markConversationEmpty,
   setMessage,
   addMessage,
   removeDirectMessageLocal,
@@ -84,6 +85,16 @@ export default function MessengerComponent({
   const updateRecentChat = useRecentChatsStore((s) => s.updateRecentChat);
   const recentChats = useRecentChatsStore((s) => s.recentChats);
   const inboxReady = useInboxStore((s) => s.ready);
+  const inboxHasMore = useInboxStore((s) => s.hasMore);
+  const inboxError = useInboxStore((s) => s.error);
+  const inboxRecipients = useInboxStore((s) => s.recipients);
+
+  const isKnownEmptyConversation = (targetId: string) =>
+    inboxRecipients.some((r) => r._id === targetId) ||
+    (inboxReady &&
+      !inboxHasMore &&
+      !inboxError &&
+      !recentChats.some((c) => c.user?._id === targetId));
 
   const [userId, setUserId] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -256,6 +267,9 @@ export default function MessengerComponent({
         setIsComposingNote(false);
         setPendingUrlUserId(null);
         selectGroup(null);
+        if (isKnownEmptyConversation(targetUser._id)) {
+          dispatch(markConversationEmpty(targetUser._id));
+        }
         dispatch(
           setSelectedUser({
             ...targetUser,
@@ -387,11 +401,22 @@ export default function MessengerComponent({
     dispatch,
   ]);
 
-  // Fetch initial messages ONLY when selectedUser is not yet cached/loaded
+  // Fetch initial messages ONLY when selectedUser is not yet cached/loaded and not already known empty
   useEffect(() => {
     const targetId = selectedUser?._id;
     if (!targetId || !userId) return;
     if (conversations[targetId]?.loaded) return;
+
+    const isKnownEmpty =
+      inboxRecipients.some((r) => r._id === targetId) ||
+      (inboxReady &&
+        !inboxHasMore &&
+        !inboxError &&
+        !recentChats.some((c) => c.user?._id === targetId));
+    if (isKnownEmpty) {
+      dispatch(markConversationEmpty(targetId));
+      return;
+    }
 
     setLastFetchReplace(true);
     dispatch(
@@ -401,7 +426,17 @@ export default function MessengerComponent({
         replace: true,
       })
     );
-  }, [selectedUser?._id, userId, dispatch, conversations]);
+  }, [
+    selectedUser?._id,
+    userId,
+    dispatch,
+    conversations,
+    inboxRecipients,
+    inboxReady,
+    inboxHasMore,
+    inboxError,
+    recentChats,
+  ]);
 
   const replyTo = useAppSelector((state) => state.messenger.replyTo);
 
@@ -696,6 +731,7 @@ export default function MessengerComponent({
             handleKeyPress={handleKeyPress}
             loading={loading}
             conversationLoaded={Boolean(selectedUser && conversations[selectedUser._id]?.loaded)}
+            expectingMessages={Boolean(selectedUser && recentChats.some((c) => c.user?._id === selectedUser._id))}
             inboxReady={inboxReady}
             userId={userId}
             onLoadMore={handleLoadMore}
@@ -789,6 +825,7 @@ export default function MessengerComponent({
         handleKeyPress={handleKeyPress}
         loading={loading}
         conversationLoaded={Boolean(selectedUser && conversations[selectedUser._id]?.loaded)}
+        expectingMessages={Boolean(selectedUser && recentChats.some((c) => c.user?._id === selectedUser._id))}
         resolvingConversation={Boolean(pendingUrlUserId && selectedUser?._id !== pendingUrlUserId)}
         inboxReady={inboxReady}
         userId={userId}

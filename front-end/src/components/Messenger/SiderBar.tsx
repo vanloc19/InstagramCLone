@@ -228,8 +228,15 @@ export default function SiderBar({
   };
 
   const handleUserClick = (user: User) => {
-    // Nếu recentChats đã load xong và người này chưa từng nhắn tin -> đánh dấu rỗng ngay lập tức (0 skeleton, 0 delay)
-    if (hasLoadedChats && !inbox.hasMore && !inbox.error && !recentChats.some((c) => c.user?._id === user._id)) {
+    // Đánh dấu rỗng ngay (0 skeleton, 0 request thừa) nếu user nằm trong inbox.recipients (backend đã xác nhận 0 tin nhắn)
+    // hoặc inbox đã tải hết và user không thuộc recentChats
+    const isKnownEmpty =
+      inbox.recipients.some((r) => r._id === user._id) ||
+      (hasLoadedChats &&
+        !inbox.hasMore &&
+        !inbox.error &&
+        !recentChats.some((c) => c.user?._id === user._id));
+    if (isKnownEmpty) {
       dispatch(markConversationEmpty(user._id));
     }
     setSelectedUser(user);
@@ -328,7 +335,12 @@ export default function SiderBar({
     );
   });
 
-  if (!inbox.ready) {
+  if (
+    !inbox.ready &&
+    recentChats.length === 0 &&
+    groups.length === 0 &&
+    inbox.recipients.length === 0
+  ) {
     return <SiderBarSkeleton preview={preview} />;
   }
 

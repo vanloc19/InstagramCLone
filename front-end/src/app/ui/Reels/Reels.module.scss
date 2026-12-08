@@ -534,23 +534,21 @@
 
 /* Mobile TikTok-style Full-Bleed Layout */
 @media (max-width: 768px) {
+  /* Keep scroller and slides fixed at 100dvh forever so scroll-snap offsetTop NEVER shifts during swipe;
+     only shrink/expand .reelStage inside each slide to match mobile SiderBar visibility seamlessly. */
   .reelsPage {
     --reel-h: calc(100dvh - 52px - env(safe-area-inset-bottom, 0px));
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: auto;
+    inset: 0;
     width: 100%;
-    height: var(--reel-h);
-    min-height: var(--reel-h);
+    height: 100dvh;
+    min-height: 100dvh;
     padding: 0;
     margin: 0;
     background-color: #000000;
     overflow: hidden;
     touch-action: pan-y;
     overscroll-behavior: none;
-    transition: height 0.28s ease, min-height 0.28s ease;
   }
 
   .reelsPage.mobileNavHidden {
@@ -559,18 +557,22 @@
 
   .reelsScroller {
     width: 100%;
-    height: 100%;
-    min-height: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
     padding: 0;
     margin: 0;
+    scroll-behavior: auto;
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
 
   .reelSlide {
     width: 100%;
-    height: 100%;
-    min-height: 100%;
+    height: 100dvh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
     padding: 0;
     margin: 0;
     overflow: hidden;
@@ -578,11 +580,12 @@
 
   .reelStage {
     width: 100%;
-    height: 100%;
-    min-height: 100%;
+    height: var(--reel-h);
+    min-height: var(--reel-h);
     display: block;
     position: relative;
     overflow: hidden;
+    transition: height 0.28s ease, min-height 0.28s ease;
   }
 
   .desktopMetaCol,

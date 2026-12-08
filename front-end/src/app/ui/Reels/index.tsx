@@ -457,9 +457,8 @@ export default function ReelsView({
   const slideRefs = useRef<(HTMLDivElement | null)[]>([]);
   const commentPanelRef = useRef<HTMLDivElement>(null);
   const prevActiveIndexRef = useRef(0);
-  const activeIndexRef = useRef(0);
-  activeIndexRef.current = activeIndex;
-  const ignoreNavScrollUntilRef = useRef(0);
+  const prevNavIndexRef = useRef(0);
+  const wasCommentOpenRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -584,40 +583,34 @@ export default function ReelsView({
     }
   }, [activeIndex]);
 
-  // Recover iOS Safari layout scroll offset whenever virtual keyboard or mobile comment sheet closes on Reels
+  // Recover iOS Safari layout scroll offset ONLY when mobile comment sheet actually closes (never during normal swipe!)
   useEffect(() => {
     if (!isMobile || typeof window === "undefined") return;
-    const restoreReelsViewport = () => {
+    if (commentReelId) {
+      wasCommentOpenRef.current = true;
+      return;
+    }
+    if (!wasCommentOpenRef.current) return;
+    wasCommentOpenRef.current = false;
+
+    const restoreAfterCommentClose = () => {
       if (window.scrollY !== 0 || window.scrollX !== 0) {
         window.scrollTo(0, 0);
       }
       const scroller = scrollerRef.current;
       const targetSlide = slideRefs.current[activeIndex];
       if (scroller && targetSlide) {
-        scroller.scrollTo({ top: targetSlide.offsetTop, behavior: "instant" as ScrollBehavior });
+        scroller.scrollTo({
+          top: targetSlide.offsetTop,
+          behavior: "instant" as ScrollBehavior,
+        });
       }
     };
 
-    if (!commentReelId) {
-      restoreReelsViewport();
-      const t = window.setTimeout(restoreReelsViewport, 120);
-      const vv = window.visualViewport;
-      vv?.addEventListener("resize", restoreReelsViewport);
-      return () => {
-        window.clearTimeout(t);
-        vv?.removeEventListener("resize", restoreReelsViewport);
-      };
-    }
-
-    const vv = window.visualViewport;
-    const onVvResize = () => {
-      if (vv && window.innerHeight - vv.height < 80) {
-        restoreReelsViewport();
-      }
-    };
-    vv?.addEventListener("resize", onVvResize);
+    restoreAfterCommentClose();
+    const t = window.setTimeout(restoreAfterCommentClose, 140);
     return () => {
-      vv?.removeEventListener("resize", onVvResize);
+      window.clearTimeout(t);
     };
   }, [isMobile, commentReelId, activeIndex]);
 
@@ -980,94 +973,45 @@ export default function ReelsView({
   const hasReelsList = !loading && reels.length > 0;
   useBodyScrollLock(mobileCommentOpen);
 
-  // Auto-hide mobile bottom SiderBar when scrolling down through Reels, show again on scroll up
+  // Auto-hide mobile bottom SiderBar strictly on slide direction change (activeIndex) so JS NEVER fights touch scroll-snap
   useEffect(() => {
-    if (!isMobile) {
+    if (!isMobile || !hasReelsList) {
       setMobileNavHidden(false);
+      prevNavIndexRef.current = 0;
       window.dispatchEvent(
         new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
       );
       return;
     }
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
 
-    let rafId: number | null = null;
-    let prevTop = scroller.scrollTop;
-    let lastHidden = false;
-
-    const emitVisibility = (hidden: boolean) => {
-      if (hidden === lastHidden) return;
-      lastHidden = hidden;
-      setMobileNavHidden(hidden);
-      window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden } })
-      );
-    };
-
-    const handleScroll = () => {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = null;
-        const currentTop = scroller.scrollTop;
-        if (Date.now() < ignoreNavScrollUntilRef.current) {
-          prevTop = currentTop;
-          return;
-        }
-        if (currentTop <= 16) {
-          emitVisibility(false);
-          prevTop = currentTop;
-          return;
-        }
-        const delta = currentTop - prevTop;
-        if (delta > 18) {
-          emitVisibility(true);
-          prevTop = currentTop;
-        } else if (delta < -28) {
-          emitVisibility(false);
-          prevTop = currentTop;
-        }
-      });
-    };
-
-    scroller.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      scroller.removeEventListener("scroll", handleScroll);
-      if (rafId !== null) cancelAnimationFrame(rafId);
+    const prevIdx = prevNavIndexRef.current;
+    if (activeIndex === 0) {
       setMobileNavHidden(false);
       window.dispatchEvent(
         new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
       );
-    };
-  }, [isMobile, hasReelsList]);
+    } else if (activeIndex > prevIdx) {
+      setMobileNavHidden(true);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: true } })
+      );
+    } else if (activeIndex < prevIdx) {
+      setMobileNavHidden(false);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+      );
+    }
+    prevNavIndexRef.current = activeIndex;
+  }, [isMobile, hasReelsList, activeIndex]);
 
-  // Keep the active Reel slide pinned cleanly at y=0 while .reelsPage height animates between (100dvh - 52px) and 100dvh
+  // Always restore mobile SiderBar on unmount from Reels
   useEffect(() => {
-    if (!isMobile || !hasReelsList) return;
-    const scroller = scrollerRef.current;
-    if (!scroller) return;
-    const idx = activeIndexRef.current;
-    if (idx <= 0) return;
-
-    ignoreNavScrollUntilRef.current = Date.now() + 340;
-    const startTime = performance.now();
-    let frameId: number | null = null;
-    const pinSlide = () => {
-      const targetSlide = slideRefs.current[activeIndexRef.current];
-      if (targetSlide && Math.abs(scroller.scrollTop - targetSlide.offsetTop) > 1) {
-        scroller.scrollTop = targetSlide.offsetTop;
-      }
-      if (performance.now() - startTime < 320) {
-        frameId = requestAnimationFrame(pinSlide);
-      } else {
-        frameId = null;
-      }
-    };
-    frameId = requestAnimationFrame(pinSlide);
     return () => {
-      if (frameId !== null) cancelAnimationFrame(frameId);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+      );
     };
-  }, [isMobile, hasReelsList, mobileNavHidden]);
+  }, []);
 
   // Pause active Reels video cleanly while mobile comment drawer is open, and resume on close
   useEffect(() => {

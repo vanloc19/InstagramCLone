@@ -89,6 +89,7 @@ export type MainChatProps = {
   onOpenNewMessage?: () => void;
   onCreateGroup?: () => void;
   conversationLoaded?: boolean;
+  expectingMessages?: boolean;
   resolvingConversation?: boolean;
   inboxReady?: boolean;
 };
@@ -120,6 +121,7 @@ export default function MainChat({
   onOpenNewMessage,
   onCreateGroup,
   conversationLoaded = false,
+  expectingMessages = false,
   resolvingConversation = false,
   inboxReady = true,
 }: MainChatProps) {
@@ -366,7 +368,9 @@ export default function MainChat({
   const isConversationLoading =
     Boolean(selectedUser) &&
     conversationMessages.length === 0 &&
-    (loading || !conversationLoaded);
+    !conversationLoaded &&
+    loading &&
+    expectingMessages;
 
   if (resolvingConversation && !preview) {
     return (
@@ -567,7 +571,7 @@ export default function MainChat({
           )}
           <div ref={messagesEndRef} />
         </div>
-      ) : !preview && !inboxReady ? (
+      ) : !preview && !inboxReady && availableUsers.length === 0 ? (
         <MessengerEmptyStateSkeleton />
       ) : (
         <div className={styles.emptyState}>
