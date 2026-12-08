@@ -142,39 +142,66 @@ export const getPostHome = async (req, res) => {
       remainingReal.filter((p) => !isVideoPost(p)),
       (effectiveSeed ^ 0x5bd1e995) >>> 0
     );
-    const shuffledVirtual = seededShuffle(
-      virtualWithoutPinned,
+
+    // Keep user-uploaded real-audio videos & photo posts ahead of silent stock videos
+    const priorityVirtualVideos = seededShuffle(
+      virtualWithoutPinned.filter(
+        (p) =>
+          p.type === "video" &&
+          (p.isPriorityRealVideo === true || p.hasNativeAudio === true)
+      ),
       (effectiveSeed ^ 0x9e3779b9) >>> 0
     );
+    const virtualPhotos = seededShuffle(
+      virtualWithoutPinned.filter((p) => p.type !== "video"),
+      (effectiveSeed ^ 0x7f4a7c15) >>> 0
+    );
+    const stockSilentVideos = seededShuffle(
+      virtualWithoutPinned.filter(
+        (p) =>
+          p.type === "video" &&
+          !p.isPriorityRealVideo &&
+          p.hasNativeAudio === false
+      ),
+      (effectiveSeed ^ 0x27d4eb2d) >>> 0
+    );
 
-    // Interleave prioritized user-uploaded videos + remaining real posts + shuffled virtual posts naturally
+    // Interleave prioritized real videos, real posts, priority real-audio videos, and photo posts naturally;
+    // append silent stock videos strictly after the primary feed.
     const rotatedTail = [];
     let rv = 0;
     let ri = 0;
-    let vi = 0;
-    while (rv < realVideos.length || ri < realImages.length || vi < shuffledVirtual.length) {
+    let pv = 0;
+    let vp = 0;
+    while (
+      rv < realVideos.length ||
+      ri < realImages.length ||
+      pv < priorityVirtualVideos.length ||
+      vp < virtualPhotos.length
+    ) {
       if (rv < realVideos.length) {
         rotatedTail.push({ kind: "real", post: realVideos[rv++] });
+      } else if (pv < priorityVirtualVideos.length) {
+        rotatedTail.push({ kind: "virtual", post: priorityVirtualVideos[pv++] });
       }
-      if (vi < shuffledVirtual.length) {
-        rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
+
+      if (vp < virtualPhotos.length) {
+        rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
       }
-      if (rv < realVideos.length) {
-        rotatedTail.push({ kind: "real", post: realVideos[rv++] });
-      } else if (ri < realImages.length) {
-        rotatedTail.push({ kind: "real", post: realImages[ri++] });
-      }
-      if (vi < shuffledVirtual.length) {
-        rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
-      }
+
       if (ri < realImages.length) {
         rotatedTail.push({ kind: "real", post: realImages[ri++] });
+      } else if (pv < priorityVirtualVideos.length) {
+        rotatedTail.push({ kind: "virtual", post: priorityVirtualVideos[pv++] });
       }
-      if (rv >= realVideos.length && ri >= realImages.length && vi < shuffledVirtual.length) {
-        while (vi < shuffledVirtual.length) {
-          rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
-        }
+
+      if (vp < virtualPhotos.length) {
+        rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
       }
+    }
+
+    for (const stockVid of stockSilentVideos) {
+      rotatedTail.push({ kind: "virtual", post: stockVid });
     }
 
     const combinedFeed = [...pinnedItems, ...rotatedTail];

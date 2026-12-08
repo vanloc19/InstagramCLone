@@ -28,18 +28,32 @@ let proactiveTimer: ReturnType<typeof setTimeout> | null = null;
 let purgedOnce = false;
 const listeners = new Set<SessionListener>();
 
-export function getApiBaseUrl(): string {
-  if (typeof window !== "undefined") {
-    return "/api/v1";
-  }
+function resolveDirectApiOrigin(): string {
   const raw = (
-    process.env.BACKEND_INTERNAL_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    ""
+    typeof window !== "undefined"
+      ? process.env.NEXT_PUBLIC_API_URL || ""
+      : process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || ""
   ).trim();
-  if (!raw) return "/api/v1";
+  if (!raw) return "";
   const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  return `${withProto.replace(/\/+$/, "")}/api`;
+  return withProto.replace(/\/+$/, "");
+}
+
+// Same-origin proxy strictly for Auth endpoints so HttpOnly refresh cookies (`ig_rt`)
+// stay first-party (fixes iOS Safari ITP & enables Edge middleware session checks).
+export function getAuthApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    return "/api/v1/auth";
+  }
+  const origin = resolveDirectApiOrigin();
+  return origin ? `${origin}/api/auth` : "/api/v1/auth";
+}
+
+// Direct backend API base URL for data endpoints (authenticated via RAM Bearer token —
+// avoids adding an unnecessary Vercel proxy hop on feed, Reels, Story, Profile, and Messenger calls).
+export function getApiBaseUrl(): string {
+  const origin = resolveDirectApiOrigin();
+  return origin ? `${origin}/api` : "/api/v1";
 }
 
 export function purgeSensitiveLocalStorage(): void {
@@ -189,7 +203,7 @@ export async function refreshAccessToken(): Promise<{
 
   const task = (async () => {
     try {
-      const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+      const res = await fetch(`${getAuthApiBaseUrl()}/refresh`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -235,7 +249,7 @@ export async function exchangeOAuthCodeSession(
   ensurePurged();
   if (!code) return null;
   try {
-    const res = await fetch(`${getApiBaseUrl()}/auth/oauth/exchange`, {
+    const res = await fetch(`${getAuthApiBaseUrl()}/oauth/exchange`, {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },

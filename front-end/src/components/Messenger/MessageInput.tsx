@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { SendHorizontal, Square, X, Plus } from "lucide-react";
 import {
   EmojiIcon as Smile,
@@ -47,7 +48,7 @@ function Attachment({ file, remove }: { file: File; remove: () => void }) {
     return () => URL.revokeObjectURL(next);
   }, [file]);
   return <div className={styles.attachment}>
-    {url && (file.type.startsWith('image/') ? <img src={url} alt={file.name} /> : file.type.startsWith('video/') ? <video src={url} muted playsInline /> : <audio src={url} controls aria-label={file.name} />)}
+    {url && (file.type.startsWith('image/') ? <Image src={url} alt={file.name} width={72} height={72} unoptimized /> : file.type.startsWith('video/') ? <video src={url} muted playsInline /> : <audio src={url} controls aria-label={file.name} />)}
     <button type="button" onClick={remove} aria-label={`Xóa ${file.name}`}><X size={16}/></button>
   </div>;
 }
@@ -64,7 +65,7 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
   const media = useRef<MediaStream | null>(null);
   const alive = useRef(true);
   const sending = useRef(false);
-  const capture = useRef(0);
+  const capture = useRef({ count: 0 });
   const cancelled = useRef(false);
   const updateFiles = (next: File[]) => {
     if (attachmentDraft) {
@@ -84,8 +85,9 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
   }, [attachmentDraft]);
   useEffect(() => {
     alive.current = true;
+    const captureState = capture.current;
     return () => {
-      alive.current = false; capture.current++; cancelled.current = true;
+      alive.current = false; captureState.count++; cancelled.current = true;
       if (recorder.current?.state === 'recording') recorder.current.stop();
       media.current?.getTracks().forEach(track => track.stop());
     };
@@ -129,20 +131,20 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
     if (busy || recording || files.length >= 10) return;
     setError(''); setPicker(null);
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setError('Trình duyệt chưa hỗ trợ ghi âm.'); return; }
-    const generation = ++capture.current;
+    const generation = ++capture.current.count;
     setRecording(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (!alive.current || generation !== capture.current) { stream.getTracks().forEach(t => t.stop()); return; }
+      if (!alive.current || generation !== capture.current.count) { stream.getTracks().forEach(t => t.stop()); return; }
       media.current = stream; cancelled.current = false;
       const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
       recorder.current = rec;
       const chunks: Blob[] = []; let size = 0;
-      rec.ondataavailable = e => { if (generation !== capture.current) return; chunks.push(e.data); size += e.data.size; if (size > 10 * 1024 * 1024) { cancelled.current = true; if (rec.state === 'recording') rec.stop(); if (alive.current) setError('Bản ghi vượt 10MB. Vui lòng ghi ngắn hơn.'); } };
+      rec.ondataavailable = e => { if (generation !== capture.current.count) return; chunks.push(e.data); size += e.data.size; if (size > 10 * 1024 * 1024) { cancelled.current = true; if (rec.state === 'recording') rec.stop(); if (alive.current) setError('Bản ghi vượt 10MB. Vui lòng ghi ngắn hơn.'); } };
       rec.onstop = () => {
         stream.getTracks().forEach(t => t.stop());
-        if (!alive.current || generation !== capture.current) return;
+        if (!alive.current || generation !== capture.current.count) return;
         media.current = null;
         setRecording(false);
         if (!cancelled.current && size) {
@@ -150,9 +152,9 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
           addFiles([new File(chunks, `ghi-am-${Date.now()}.${mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'}`, { type: mime })]);
         }
       };
-      rec.onerror = () => { stream.getTracks().forEach(t => t.stop()); if (!alive.current || generation !== capture.current) return; cancelled.current = true; setRecording(false); setError('Không thể ghi âm. Hãy thử lại.'); };
+      rec.onerror = () => { stream.getTracks().forEach(t => t.stop()); if (!alive.current || generation !== capture.current.count) return; cancelled.current = true; setRecording(false); setError('Không thể ghi âm. Hãy thử lại.'); };
       rec.start(1000); setRecording(true);
-    } catch { if (!alive.current || generation !== capture.current) return; media.current?.getTracks().forEach(t => t.stop()); setRecording(false); setError('Không truy cập được micro. Hãy kiểm tra quyền của trình duyệt.'); }
+    } catch { if (!alive.current || generation !== capture.current.count) return; media.current?.getTracks().forEach(t => t.stop()); setRecording(false); setError('Không truy cập được micro. Hãy kiểm tra quyền của trình duyệt.'); }
   };
   const choose = (emoji: string) => {
     if (picker === 'emoji') { setMessage(message + emoji); input.current?.focus(); }
@@ -192,7 +194,7 @@ function ChatComposer({ message, setMessage, handleSendMessage, onSubmit, attach
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); void send(); } }} />
         {recording ? <>
           <span role="status" className={styles.recording}>Đang ghi âm…</span>
-          <button type="button" aria-label="Hủy ghi âm" onClick={() => { cancelled.current = true; capture.current++; recorder.current?.stop(); media.current?.getTracks().forEach(t => t.stop()); setRecording(false); }}><X/></button>
+          <button type="button" aria-label="Hủy ghi âm" onClick={() => { cancelled.current = true; capture.current.count++; recorder.current?.stop(); media.current?.getTracks().forEach(t => t.stop()); setRecording(false); }}><X/></button>
           <button type="button" aria-label="Dừng ghi âm" onClick={() => recorder.current?.stop()}><Square/></button>
         </> : hasContent ? <button type="button" className={styles.sendButton} aria-label="Gửi tin nhắn" disabled={busy} onClick={() => void send()}><SendHorizontal/></button> : <>
           <button type="button" aria-label="Ghi âm" disabled={busy} onClick={() => void startRecording()}><Mic/></button>

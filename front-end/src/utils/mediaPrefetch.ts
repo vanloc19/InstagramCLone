@@ -8,9 +8,9 @@ const MEDIA_CACHE_NAME = "ig-media-prefetch-v1";
 const MAX_PREFETCHED_URL_SET = 180;
 const MAX_CACHE_API_ENTRIES = 48;
 
-const DEFAULT_HIGH_PRIORITY_BYTES = 3 * 1024 * 1024; // ~3 MB (~7-10s of 720p/1080p MP4)
-const DEFAULT_NORMAL_BYTES = 2 * 1024 * 1024; // ~2 MB (~5-7s opening buffer)
-const AUDIO_PREFETCH_BYTES = 384 * 1024; // ~384 KB (~10-15s MP3)
+const DEFAULT_HIGH_PRIORITY_BYTES = Math.round(1.5 * 1024 * 1024); // ~1.5 MB (~4-6s opening buffer)
+const DEFAULT_NORMAL_BYTES = 1024 * 1024; // ~1 MB (~3-4s opening buffer)
+const AUDIO_PREFETCH_BYTES = 256 * 1024; // ~256 KB (~8-10s MP3)
 
 type QueueTask = {
   id: string;
@@ -28,8 +28,8 @@ const pendingQueue: QueueTask[] = [];
 let runningCount = 0;
 
 function getMaxConcurrency(): number {
-  if (typeof window === "undefined") return 2;
-  return window.innerWidth <= 768 ? 2 : 3;
+  if (typeof window === "undefined") return 1;
+  return window.innerWidth <= 768 ? 1 : 2;
 }
 
 function isDataSaverEnabled(): boolean {
@@ -254,14 +254,18 @@ export function prefetchReelsWindow(
       const compatible = getCompatibleVideoUrl(rawVideo);
       if (compatible) keepUrls.add(compatible);
 
-      // Don't compete with activeIndex=0 while the browser itself is fetching the active video;
-      // warm activeIndex + 1..lookahead immediately
+      // Warm video opening chunks directly from CDN for +1..+4 (posters/avatars warmed for all +1..lookahead)
       if (i > activeIndex) {
         const distance = i - activeIndex;
-        const priority = distance <= 2 ? "high" : "normal";
-        const bytes =
-          distance <= 2 ? DEFAULT_HIGH_PRIORITY_BYTES : DEFAULT_NORMAL_BYTES;
-        prefetchVideoChunk(rawVideo, { bytes, priority, group: "reels" });
+        if (distance <= 4) {
+          const priority = distance <= 2 ? "high" : "normal";
+          const bytes =
+            distance <= 2 ? DEFAULT_HIGH_PRIORITY_BYTES : DEFAULT_NORMAL_BYTES;
+          prefetchVideoChunk(rawVideo, { bytes, priority, group: "reels" });
+        } else {
+          const poster = getVideoPosterUrl(rawVideo);
+          if (poster) prefetchImage(poster);
+        }
       } else {
         const poster = getVideoPosterUrl(rawVideo);
         if (poster) prefetchImage(poster);
@@ -360,14 +364,11 @@ export function prefetchHomePostsWindow(
       if (item.type === "video") {
         const poster = getVideoPosterUrl(item.url);
         if (poster) prefetchImage(poster);
-        if (videosQueued < 5) {
+        if (videosQueued < 2) {
           videosQueued += 1;
           prefetchVideoChunk(item.url, {
-            priority: videosQueued <= 2 ? "high" : "normal",
-            bytes:
-              videosQueued <= 2
-                ? DEFAULT_HIGH_PRIORITY_BYTES
-                : DEFAULT_NORMAL_BYTES,
+            priority: videosQueued === 1 ? "high" : "normal",
+            bytes: DEFAULT_NORMAL_BYTES,
             group: "home",
           });
         }

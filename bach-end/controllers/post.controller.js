@@ -1224,26 +1224,33 @@ export const getReels = async (req, res) => {
       return true;
     });
 
-    // Prioritize real user-uploaded videos first (randomized per session), followed by randomized virtual Reels
+    // Strict priority tiers (each shuffled independently per visit):
+    // 1. Real DB videos uploaded directly by accounts
+    // 2. Priority real-audio uploaded videos (isPriorityRealVideo / hasNativeAudio === true)
+    // 3. Silent stock videos wrapped with fallbackAudio strictly last
     const shuffledReal = seededShuffle(visibleReal, effectiveSeed);
-    const shuffledVirtual = seededShuffle(
-      VIRTUAL_REELS_FEED,
+    const priorityVirtualReels = seededShuffle(
+      VIRTUAL_REELS_FEED.filter(
+        (v) => v.isPriorityRealVideo === true || v.hasNativeAudio === true
+      ),
       (effectiveSeed ^ 0x9e3779b9) >>> 0
     );
+    const secondaryVirtualReels = seededShuffle(
+      VIRTUAL_REELS_FEED.filter(
+        (v) => !v.isPriorityRealVideo && v.hasNativeAudio === false
+      ),
+      (effectiveSeed ^ 0x5bd1e995) >>> 0
+    );
 
-    const total = shuffledReal.length + shuffledVirtual.length;
+    const orderedAll = [
+      ...shuffledReal,
+      ...priorityVirtualReels,
+      ...secondaryVirtualReels,
+    ];
+    const total = orderedAll.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
-
-    const realSlice = shuffledReal.slice(
-      Math.min(startIndex, shuffledReal.length),
-      Math.min(endIndex, shuffledReal.length)
-    );
-    const virtualSlice = shuffledVirtual.slice(
-      Math.max(0, startIndex - shuffledReal.length),
-      Math.max(0, endIndex - shuffledReal.length)
-    );
-    const pageItems = [...realSlice, ...virtualSlice];
+    const pageItems = orderedAll.slice(startIndex, endIndex);
 
     const enrichedList = await enrichPostsBatch(pageItems, loggedInUserId);
 

@@ -234,8 +234,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     useImperativeHandle(
       ref,
-      () => getActiveVideo() as HTMLVideoElement,
-      [getActiveVideo, sharedActive]
+      () =>
+        (sharedActive
+          ? sharedVideoRef.current || localRef.current
+          : localRef.current) as HTMLVideoElement,
+      [sharedActive]
     );
 
     useEffect(() => {

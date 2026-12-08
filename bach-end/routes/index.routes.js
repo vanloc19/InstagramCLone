@@ -9,7 +9,6 @@ import highlightRoutes from './highlight.routes.js';
 import iceTokenRoute from './ice-token.routes.js';
 import adminRoute from './admin.routes.js';
 import notificationRoute from './notification.routes.js';
-import mediaRoutes from './media.routes.js';
 
 const router = express.Router();
 
@@ -23,7 +22,6 @@ router.use('/api/highlights', highlightRoutes);
 router.use('/api/ice-token', iceTokenRoute);
 router.use('/api/notification', notificationRoute);
 router.use('/api/admin', adminRoute);
-router.use('/api/media', mediaRoutes);
 
 
 export default router;

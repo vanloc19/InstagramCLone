@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { PhoneIcon, VideoIcon } from '@/components/ReferenceIcons';
 import { MicrophoneIcon } from '@/components/Messenger/ComposerIcons';
 import { notifyCallComplete } from './lifecycle';
@@ -26,7 +27,7 @@ function Tile({ participant, stream, local }: { participant: CallParticipant; st
   return <div className={styles.tile}>
     <video ref={ref} autoPlay playsInline muted={local} className={participant.videoOff ? styles.hiddenVideo : ''} />
     {(participant.videoOff || !stream) && <div className={styles.avatar}>
-      {participant.user.profilePicture ? <img src={participant.user.profilePicture} alt="" /> : participant.user.username.slice(0, 1).toUpperCase()}
+      {participant.user.profilePicture ? <Image src={participant.user.profilePicture} alt="" width={64} height={64} unoptimized /> : participant.user.username.slice(0, 1).toUpperCase()}
     </div>}
     <span>{participant.user.username}{local ? ' (Bạn)' : ''} {participant.micMuted && <span aria-label="Đã tắt mic">· Mic tắt</span>}</span>
     {blocked && <button onClick={() => { void ref.current?.play().then(() => setBlocked(false)); }}>Phát âm thanh</button>}

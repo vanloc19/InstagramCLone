@@ -12,12 +12,12 @@ import {
   clearAuthSession,
   exchangeOAuthCodeSession,
   getAccessToken,
-  getApiBaseUrl,
+  getAuthApiBaseUrl,
   refreshAccessToken,
   setAuthSession,
 } from "@/utils/authSession";
 
-const getAuthBaseUrl = () => `${getApiBaseUrl()}/auth`;
+const getAuthBaseUrl = () => getAuthApiBaseUrl();
 
 const hydrateFromAuthResponse = (
   response: AuthResponse & { accessToken?: string; expiresIn?: number }
