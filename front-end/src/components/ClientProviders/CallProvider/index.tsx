@@ -113,8 +113,18 @@ export default function CallProvider({ userId }: { userId: string }) {
       if (value && !value.call && (data.directCallId ? data.directCallId === value.directCallId : [data.from, data.callerId, data.endedBy].includes(value.callerId))) clear();
     };
     const groupEnded = ({ callId }: { callId: string }) => { if (current.current?.call?.callId === callId) clear(); };
+    // Dismiss incoming call immediately on sibling devices of the same account once another device answers or declines
+    const handledElsewhere = (data: { directCallId?: string; callId?: string; handledBySocketId?: string }) => {
+      if (data.handledBySocketId && data.handledBySocketId === socket.id) return;
+      const value = current.current;
+      if (!value) return;
+      const matchedDirect = Boolean(data.directCallId && value.directCallId === data.directCallId);
+      const matchedGroup = Boolean(data.callId && value.call?.callId === data.callId);
+      if (matchedDirect || matchedGroup) clear();
+    };
     socket.on('incomingCall', direct); socket.on('group:call-incoming', group);
     socket.on('callEnded', ended); socket.on('group:call-ended', groupEnded);
+    socket.on('callHandledElsewhere', handledElsewhere);
     const audio = ringtone.current;
     let primed = false;
     const unlock = () => {
@@ -134,6 +144,7 @@ export default function CallProvider({ userId }: { userId: string }) {
       window.removeEventListener('keydown', unlock);
       socket.off('incomingCall', direct); socket.off('group:call-incoming', group);
       socket.off('callEnded', ended); socket.off('group:call-ended', groupEnded);
+      socket.off('callHandledElsewhere', handledElsewhere);
       stopCallTabAlert();
       audio?.pause();
     };

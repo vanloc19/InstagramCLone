@@ -17,6 +17,11 @@ import Comment from "../ui/Comment";
 import { usePostSettingModal } from "../hooks/usePostSettingModal";
 import SlidePanel from "@/components/SlidePanel"; // Import SlidePanel
 import Notification from "@/components/Notification"; // Import Notification component
+import {
+  acquireVideoModalLock,
+  releaseVideoModalLock,
+} from "@/components/VideoPlayer";
+import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 
 export default function Home() {
   const { posts, setPosts, handleLikeRealtime } = usePostContext();
@@ -198,36 +203,58 @@ export default function Home() {
     };
   }, []);
 
+  const mobileCommentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mobileCommentScrollYRef = useRef<number>(0);
+
   const handleOpenMobileComment = (post: Post, videoTime?: number) => {
+    if (mobileCommentTimerRef.current) {
+      clearTimeout(mobileCommentTimerRef.current);
+      mobileCommentTimerRef.current = null;
+    }
+    mobileCommentScrollYRef.current = window.scrollY;
     setSelectedPostForMobileComment(post);
     setMobileVideoTime(videoTime || 0);
     setShowMobileComment(true);
-
-    // Bắt đầu animation
     setMobileOverlayAnimationClass("");
     setMobileCommentAnimationClass("");
 
-    // Trigger animation sau khi component đã mount
-    setTimeout(() => {
-      setMobileOverlayAnimationClass("fadeIn");
-      setMobileCommentAnimationClass("slideIn");
-    }, 50);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setMobileOverlayAnimationClass("fadeIn");
+        setMobileCommentAnimationClass("slideIn");
+      });
+    });
   };
 
   const handleCloseMobileComment = () => {
-    // Bắt đầu animation tắt
+    if (mobileCommentTimerRef.current) {
+      clearTimeout(mobileCommentTimerRef.current);
+      mobileCommentTimerRef.current = null;
+    }
     setMobileOverlayAnimationClass("fadeOut");
     setMobileCommentAnimationClass("slideOut");
 
-    // Sau khi animation xong mới unmount component
-    setTimeout(() => {
+    mobileCommentTimerRef.current = setTimeout(() => {
       setShowMobileComment(false);
       setSelectedPostForMobileComment(null);
       setMobileVideoTime(0);
       setMobileOverlayAnimationClass("");
       setMobileCommentAnimationClass("");
-    }, 400); // Match với transition duration
+      mobileCommentTimerRef.current = null;
+      // Restore exact feed scroll position if mobile keyboard shifted Safari's layout viewport
+      if (Math.abs(window.scrollY - mobileCommentScrollYRef.current) > 8) {
+        window.scrollTo({ top: mobileCommentScrollYRef.current, behavior: "instant" as ScrollBehavior });
+      }
+    }, 310);
   };
+
+  useEffect(() => {
+    return () => {
+      if (mobileCommentTimerRef.current) {
+        clearTimeout(mobileCommentTimerRef.current);
+      }
+    };
+  }, []);
 
   // Handle click outside để đóng comments
   const handleMobileOverlayClick = (e: React.MouseEvent) => {
@@ -237,15 +264,27 @@ export default function Home() {
 
   const postSettingModal = usePostSettingModal(handlePostDeleted);
 
+  const mobileCommentLocked = isMobileView && showMobileComment;
+  useBodyScrollLock(mobileCommentLocked);
+
+  // Pause all background Home feed videos while mobile comment drawer is open
+  useEffect(() => {
+    if (!mobileCommentLocked) return;
+    acquireVideoModalLock();
+    return () => {
+      releaseVideoModalLock();
+    };
+  }, [mobileCommentLocked]);
+
   // Khi modal mở, body không cuộn được
   useEffect(() => {
-    if (isModalOpen || (isMobileView && showMobileComment)) {
+    if (isModalOpen || mobileCommentLocked) {
       document.body.classList.add("modal-open");
     } else {
       document.body.classList.remove("modal-open");
     }
     return () => document.body.classList.remove("modal-open");
-  }, [isModalOpen, isMobileView, showMobileComment]);
+  }, [isModalOpen, mobileCommentLocked]);
 
   if (error) return <div>Lỗi: {error}</div>;
 
@@ -364,7 +403,7 @@ export default function Home() {
           document.body
         )}
 
-      {/* Mobile Comment Modal - sử dụng Portal để render vào body */}
+      {/* Mobile Comment Modal - single fixed sheet + opaque backdrop (no double-fixed transform glitch) */}
       {typeof window !== "undefined" &&
         isMobileView &&
         showMobileComment &&
@@ -376,36 +415,18 @@ export default function Home() {
               onClick={handleMobileOverlayClick}
               style={{
                 position: "fixed",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.8)",
+                inset: 0,
+                backgroundColor: "rgba(0, 0, 0, 0.84)",
                 zIndex: 9999,
                 opacity: mobileOverlayAnimationClass === "fadeIn" ? 1 : 0,
-                transition: "opacity 0.3s ease-in-out",
+                transition: "opacity 0.25s ease-in-out",
               }}
             />
-            <div
-              style={{
-                position: "fixed",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 10000,
-                transform:
-                  mobileCommentAnimationClass === "slideIn"
-                    ? "translateY(0)"
-                    : "translateY(100%)",
-                transition: "transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1)",
-              }}
-            >
-              <Comment
-                post={selectedPostForMobileComment}
-                onClose={handleCloseMobileComment}
-                animationClass={mobileCommentAnimationClass}
-              />
-            </div>
+            <Comment
+              post={selectedPostForMobileComment}
+              onClose={handleCloseMobileComment}
+              animationClass={mobileCommentAnimationClass}
+            />
           </>,
           document.body
         )}

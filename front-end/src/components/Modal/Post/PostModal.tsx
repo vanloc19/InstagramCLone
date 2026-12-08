@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import styles from "./PostModal.module.scss";
-import IgSlideArrow from "@/components/IgSlideArrow";
 import { ChevronLeft, X } from "lucide-react";
 import { useTime } from "@/app/hooks/useTime";
 import PostSetting from "./PostSetting";
@@ -174,11 +173,12 @@ export default function PostModal({
     setShowMobileComments(true);
     setMobileCommentOverlayClass("");
     setMobileCommentDrawerClass("");
-    mobileCommentTimerRef.current = setTimeout(() => {
-      setMobileCommentOverlayClass("fadeIn");
-      setMobileCommentDrawerClass("slideIn");
-      mobileCommentTimerRef.current = null;
-    }, 30);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setMobileCommentOverlayClass("fadeIn");
+        setMobileCommentDrawerClass("slideIn");
+      });
+    });
   }, []);
 
   const handleCloseMobileComments = useCallback(() => {
@@ -193,7 +193,7 @@ export default function PostModal({
       setMobileCommentOverlayClass("");
       setMobileCommentDrawerClass("");
       mobileCommentTimerRef.current = null;
-    }, 340);
+    }, 310);
   }, []);
 
   // Track viewport size so desktop modal keeps a steady, balanced Instagram frame across 1:1, 4:5, 9:16, and 16:9 media
@@ -478,10 +478,6 @@ export default function PostModal({
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {isMobileViewport && (onPrevPost || onNextPost) && <>
-            <IgSlideArrow direction="prev" ariaLabel="Bài viết trước" disabled={!hasPrevPost} onClick={onPrevPost} />
-            <IgSlideArrow direction="next" ariaLabel="Bài viết tiếp theo" disabled={!hasNextPost} onClick={onNextPost} />
-          </>}
           <button
             type="button"
             className={styles.moreButton}
@@ -581,6 +577,10 @@ export default function PostModal({
               onActiveIndexChange={handleActiveIndexChange}
               onActiveMediaDimensions={handleActiveMediaDimensions}
               onActiveVideoElement={setActiveVideoEl}
+              hasPrevBoundary={isMobileViewport && hasPrevPost}
+              hasNextBoundary={isMobileViewport && hasNextPost}
+              onPrevBoundary={onPrevPost}
+              onNextBoundary={onNextPost}
             />
           </div>
         </div>
@@ -675,32 +675,17 @@ export default function PostModal({
               style={{
                 position: "fixed",
                 inset: 0,
-                backgroundColor: "rgba(0, 0, 0, 0.72)",
-                zIndex: 1199,
+                backgroundColor: "rgba(0, 0, 0, 0.84)",
+                zIndex: 9999,
                 opacity: mobileCommentOverlayClass === "fadeIn" ? 1 : 0,
-                transition: "opacity 0.28s ease-in-out",
+                transition: "opacity 0.25s ease-in-out",
               }}
             />
-            <div
-              style={{
-                position: "fixed",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                zIndex: 1200,
-                transform:
-                  mobileCommentDrawerClass === "slideIn"
-                    ? "translateY(0)"
-                    : "translateY(100%)",
-                transition: "transform 0.34s cubic-bezier(0.25, 0.8, 0.25, 1)",
-              }}
-            >
-              <Comment
-                post={currentPost}
-                onClose={handleCloseMobileComments}
-                animationClass={mobileCommentDrawerClass}
-              />
-            </div>
+            <Comment
+              post={currentPost}
+              onClose={handleCloseMobileComments}
+              animationClass={mobileCommentDrawerClass}
+            />
           </>,
           document.body
         )

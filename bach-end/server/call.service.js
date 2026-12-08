@@ -158,6 +158,7 @@ export const handleCall = (socket, io) => {
     if (!session.active) {
       session.active = true; session.expiresAt = Date.now() + RING_TTL;
       emitGroupUsers([session.users[0]], 'callAccepted', { calleeId: actor, directCallId: session.callId });
+      emitGroupUsers([actor], 'callHandledElsewhere', { directCallId: session.callId, handledBySocketId: socket.id, action: 'accepted' });
       ready(session, io);
     }
     return { directCallId: session.callId };
@@ -165,7 +166,10 @@ export const handleCall = (socket, io) => {
   operation('rejectCall', async (payload, actor) => {
     const session = resolve(payload, actor, { finished: true });
     if (session.users[1] !== actor || session.active || (payload.callerId && payload.callerId !== session.users[0]) || (payload.calleeId && payload.calleeId !== actor)) throw groupError(403, 'Chỉ người nhận được từ chối cuộc gọi đang chờ');
-    if (session.finishedAt == null) emitGroupUsers([session.users[0]], 'callRejected', { calleeId: actor, directCallId: session.callId });
+    if (session.finishedAt == null) {
+      emitGroupUsers([session.users[0]], 'callRejected', { calleeId: actor, directCallId: session.callId });
+      emitGroupUsers([actor], 'callHandledElsewhere', { directCallId: session.callId, handledBySocketId: socket.id, action: 'declined' });
+    }
     void finish(session, 'declined', actor);
     return { directCallId: session.callId };
   });

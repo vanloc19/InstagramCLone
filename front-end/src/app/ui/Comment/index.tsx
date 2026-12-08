@@ -87,8 +87,42 @@ export default function Comment({
   const searchParams = useSearchParams();
   const commentId = searchParams?.get("commentId");
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
+  const [mobileViewportBox, setMobileViewportBox] = useState<{
+    height: number;
+    offsetTop: number;
+    keyboardOpen: boolean;
+  } | null>(null);
   const scrolledTargetKeyRef = useRef<string | null>(null);
   const autoLoadPagesRef = useRef(0);
+
+  // Sync mobile comment sheet with iOS Safari / Android visualViewport so opening the virtual keyboard
+  // docks the comment composer flush above the keyboard with zero background video peeking through.
+  useEffect(() => {
+    if (!onClose || typeof window === "undefined") return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const syncViewport = () => {
+      const keyboardOpen = window.innerHeight - vv.height > 110;
+      if (keyboardOpen) {
+        setMobileViewportBox({
+          height: Math.max(260, Math.round(vv.height)),
+          offsetTop: Math.max(0, Math.round(vv.offsetTop)),
+          keyboardOpen: true,
+        });
+      } else {
+        setMobileViewportBox(null);
+      }
+    };
+
+    syncViewport();
+    vv.addEventListener("resize", syncViewport);
+    vv.addEventListener("scroll", syncViewport);
+    return () => {
+      vv.removeEventListener("resize", syncViewport);
+      vv.removeEventListener("scroll", syncViewport);
+    };
+  }, [onClose]);
 
   const rawComments = useSelector(
     (state: RootState) => state.comments.commentsByItem[post._id] || []
@@ -370,8 +404,42 @@ export default function Comment({
       )
   );
 
+  const focusedTargetIsReply = useMemo(() => {
+    if (!commentId) return false;
+    return comments.some((c) =>
+      flattenReplies(c).some((r) => String(r._id) === String(commentId))
+    );
+  }, [commentId, comments]);
+
+  const postAuthorLabel =
+    post.author?.fullName?.trim() ||
+    post.author?.username ||
+    "tác giả";
+
+  const focusContextBanner =
+    commentId && !targetMissing ? (
+      <div className={styles.focusContextBanner}>
+        <p className={styles.focusContextText}>
+          {focusedTargetIsReply
+            ? "Phản hồi về bình luận trên bài viết của "
+            : "Bình luận trên bài viết của "}
+          <strong>{postAuthorLabel}</strong>
+        </p>
+        {onClose && (
+          <button
+            type="button"
+            className={styles.focusViewPostBtn}
+            onClick={onClose}
+          >
+            Xem bài viết
+          </button>
+        )}
+      </div>
+    ) : null;
+
   const commentsContent = (
     <>
+      {focusContextBanner}
       {showInitialSkeleton ? (
         <CommentsListSkeleton />
       ) : loading && rawComments.length === 0 ? null : error ? (
@@ -454,9 +522,28 @@ export default function Comment({
   );
 
   if (onClose) {
+    const mobileSheetStyle: React.CSSProperties | undefined =
+      mobileViewportBox?.keyboardOpen
+        ? {
+            top: `${mobileViewportBox.offsetTop}px`,
+            bottom: "auto",
+            height: `${mobileViewportBox.height}px`,
+            maxHeight: `${mobileViewportBox.height}px`,
+            borderTopLeftRadius: 0,
+            borderTopRightRadius: 0,
+            transition: "none",
+          }
+        : commentId
+        ? {
+            height: "min(92dvh, 780px)",
+            maxHeight: "94dvh",
+          }
+        : undefined;
+
     return (
       <div
         className={`${styles.commentsSectionMobile} ${styles[animationClass]}`}
+        style={mobileSheetStyle}
         onClick={handleCommentsClick}
       >
         <div
@@ -464,15 +551,16 @@ export default function Comment({
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
-            padding: "16px",
+            padding: "14px 16px",
             borderBottom: "1px solid var(--ig-separator, #262626)",
+            flexShrink: 0,
           }}
         >
           <h3
             style={{
               margin: 0,
               color: "var(--ig-primary-text, #f5f5f5)",
-              fontSize: "18px",
+              fontSize: "16px",
               fontWeight: "600",
               textAlign: "center",
               flex: 1,
@@ -496,7 +584,7 @@ export default function Comment({
               transition: "background-color 0.2s",
             }}
           >
-            <X size={24} />
+            <X size={22} />
           </button>
         </div>
         <div
@@ -505,11 +593,13 @@ export default function Comment({
         >
           {commentsContent}
         </div>
-        <CommentInput
-          post={post}
-          replyTo={replyTo}
-          onReplyCancel={handleReplyCancel}
-        />
+        <div className={styles.mobileComposerDock}>
+          <CommentInput
+            post={post}
+            replyTo={replyTo}
+            onReplyCancel={handleReplyCancel}
+          />
+        </div>
       </div>
     );
   }

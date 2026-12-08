@@ -197,6 +197,10 @@
 .headerHandle, .headerActivity { overflow: hidden; text-overflow: ellipsis; }
 .headerHandle { min-width: 0; }
 .headerActivity { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 768px) {
+  .headerHandle,
+  .headerMetaSep { display: none; }
+}
 .callControls { display: flex; align-items: center; gap: 8px; color: #f5f5f5;
   > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; color: inherit; border-radius: 50%; cursor: pointer;
     &:hover { color: #a8a8a8; }
@@ -205,6 +209,7 @@
     > svg { width: 24px; height: 24px; stroke-width: 2; }
   }
 }
+.infoBtnActive { background: rgba(255, 255, 255, 0.14); color: #ffffff !important; }
 .composer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 12px; border: 1px solid #363636; border-radius: 22px;
   &:focus-within { border-color: #737373; }
   button { width: 32px; height: 32px; color: #f5f5f5; cursor: pointer;

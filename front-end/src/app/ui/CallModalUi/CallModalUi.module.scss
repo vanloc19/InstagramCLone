@@ -107,6 +107,15 @@
   }
 }
 
+.topActionActive {
+  background: rgba(0, 149, 246, 0.42);
+  border: 1px solid rgba(112, 141, 255, 0.55);
+
+  &:hover {
+    background: rgba(0, 149, 246, 0.58);
+  }
+}
+
 .stage {
   position: relative;
   flex: 1;
@@ -130,6 +139,10 @@
   object-fit: contain;
   object-position: center;
   background: #090c10;
+}
+
+.remoteVideoMirrored {
+  transform: scaleX(-1);
 }
 
 .fallbackCenter {

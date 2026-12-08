@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Send } from "lucide-react";
+import { Info, Send } from "lucide-react";
 import ConversationHeader from './ConversationHeader';
 import Link from 'next/link';
 import styles from "./Messenger.module.scss";
@@ -458,13 +458,23 @@ export default function MainChat({
                   )}
                   {isSelfChat && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
         </>}
-        metadata={<>
-                  <span className={styles.headerHandle}>{selectedUser.username}</span>
-                  {!isSelfChat && timeOffline && <>
-                    <span aria-hidden="true">·</span>
-                    <span className={styles.headerActivity}>{timeOffline}</span>
-                  </>}
-        </>}
+        metadata={
+          isMobile ? (
+            !isSelfChat && timeOffline ? (
+              <span className={styles.headerActivity}>{timeOffline}</span>
+            ) : undefined
+          ) : (
+            <>
+              <span className={styles.headerHandle}>{selectedUser.username}</span>
+              {!isSelfChat && timeOffline && (
+                <>
+                  <span className={styles.headerMetaSep} aria-hidden="true">·</span>
+                  <span className={styles.headerActivity}>{timeOffline}</span>
+                </>
+              )}
+            </>
+          )
+        }
         actions={
           <div className={styles.callControls}>
             {!isSelfChat && (
@@ -474,6 +484,18 @@ export default function MainChat({
                 ringtoneRef={ringtoneRef}
                 availableUsers={availableUsers}
               />
+            )}
+            {!preview && !isMobile && (
+              <button
+                type="button"
+                aria-label={showDetails ? "Đóng thông tin hội thoại" : "Thông tin hội thoại"}
+                aria-pressed={showDetails}
+                title="Thông tin hội thoại"
+                onClick={() => setShowDetails((prev) => !prev)}
+                className={showDetails ? styles.infoBtnActive : undefined}
+              >
+                <Info size={24} />
+              </button>
             )}
           </div>
         }

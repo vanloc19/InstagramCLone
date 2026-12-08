@@ -93,6 +93,7 @@ function persistIdSet(key: string, set: Set<string>) {
 interface ReelSlideCardProps {
   reel: ReelPost;
   isActive: boolean;
+  isMobile: boolean;
   isOwnPost: boolean;
   isSaved: boolean;
   isReposted: boolean;
@@ -111,6 +112,7 @@ interface ReelSlideCardProps {
 function ReelSlideCard({
   reel,
   isActive,
+  isMobile,
   isOwnPost,
   isSaved,
   isReposted,
@@ -250,15 +252,17 @@ function ReelSlideCard({
       {/* Desktop bottom-left metadata column (outside video frame, matching official Instagram PC) */}
       <div className={styles.desktopMetaCol}>{renderAuthorAndCaption("desktop")}</div>
 
-      {/* Center 9:16 Video Frame with YouTube Ambient Glow reused */}
+      {/* Center 9:16 Video Frame with YouTube Ambient Glow reused (desktop only; mobile is full-bleed) */}
       <div className={styles.videoCard}>
-        <AmbientGlow
-          src={videoUrl}
-          type="video"
-          videoElement={videoEl}
-          variant="reels"
-          active={isActive}
-        />
+        {!isMobile && (
+          <AmbientGlow
+            src={videoUrl}
+            type="video"
+            videoElement={videoEl}
+            variant="reels"
+            active={isActive}
+          />
+        )}
         <div className={styles.videoFrame} onDoubleClick={handleDoubleClick}>
           <div className={styles.videoInner}>
             <VideoPlayer
@@ -544,6 +548,43 @@ export default function ReelsView({
       setReplyTo(null);
     }
   }, [activeIndex]);
+
+  // Recover iOS Safari layout scroll offset whenever virtual keyboard or mobile comment sheet closes on Reels
+  useEffect(() => {
+    if (!isMobile || typeof window === "undefined") return;
+    const restoreReelsViewport = () => {
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+      const scroller = scrollerRef.current;
+      const targetSlide = slideRefs.current[activeIndex];
+      if (scroller && targetSlide) {
+        scroller.scrollTo({ top: targetSlide.offsetTop, behavior: "instant" as ScrollBehavior });
+      }
+    };
+
+    if (!commentReelId) {
+      restoreReelsViewport();
+      const t = window.setTimeout(restoreReelsViewport, 120);
+      const vv = window.visualViewport;
+      vv?.addEventListener("resize", restoreReelsViewport);
+      return () => {
+        window.clearTimeout(t);
+        vv?.removeEventListener("resize", restoreReelsViewport);
+      };
+    }
+
+    const vv = window.visualViewport;
+    const onVvResize = () => {
+      if (vv && window.innerHeight - vv.height < 80) {
+        restoreReelsViewport();
+      }
+    };
+    vv?.addEventListener("resize", onVvResize);
+    return () => {
+      vv?.removeEventListener("resize", onVvResize);
+    };
+  }, [isMobile, commentReelId, activeIndex]);
 
   // Desktop click-outside closes comment popover while still allowing wheel scroll & nav buttons
   useEffect(() => {
@@ -993,6 +1034,7 @@ export default function ReelsView({
               <ReelSlideCard
                 reel={reel}
                 isActive={idx === activeIndex}
+                isMobile={isMobile}
                 isOwnPost={isOwnPost}
                 isSaved={savedIds.has(reel._id)}
                 isReposted={repostedIds.has(reel._id)}

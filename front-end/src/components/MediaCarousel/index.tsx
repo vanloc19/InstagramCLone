@@ -35,6 +35,10 @@ interface MediaCarouselProps {
   onActiveMediaDimensions?: (dims: { width: number; height: number }) => void;
   onActiveIndexChange?: (index: number, item: PostMediaItem) => void;
   onActiveVideoElement?: (el: HTMLVideoElement | null) => void;
+  hasPrevBoundary?: boolean;
+  hasNextBoundary?: boolean;
+  onPrevBoundary?: () => void;
+  onNextBoundary?: () => void;
 }
 
 const DOT_SLOT_PX = 10;
@@ -97,6 +101,10 @@ export default function MediaCarousel({
   onActiveMediaDimensions,
   onActiveIndexChange,
   onActiveVideoElement,
+  hasPrevBoundary = false,
+  hasNextBoundary = false,
+  onPrevBoundary,
+  onNextBoundary,
 }: MediaCarouselProps) {
   const [index, setIndex] = useState(0);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
@@ -118,6 +126,9 @@ export default function MediaCarousel({
 
   const safeIndex = Math.min(index, Math.max(0, items.length - 1));
   const hasMultiple = items.length > 1;
+  const canPrev = safeIndex > 0 || (hasPrevBoundary && Boolean(onPrevBoundary));
+  const canNext = safeIndex < items.length - 1 || (hasNextBoundary && Boolean(onNextBoundary));
+  const canDrag = hasMultiple || canPrev || canNext;
   const activeItem = items[safeIndex];
   const firstItemUrl = items[0]?.url || "";
 
@@ -189,17 +200,25 @@ export default function MediaCarousel({
 
   const goPrev = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    setIndex((prev) => Math.max(0, prev - 1));
+    if (safeIndex > 0) {
+      setIndex(safeIndex - 1);
+    } else if (hasPrevBoundary && onPrevBoundary) {
+      onPrevBoundary();
+    }
   };
 
   const goNext = (e?: React.MouseEvent) => {
     e?.stopPropagation();
-    setIndex((prev) => Math.min(items.length - 1, prev + 1));
+    if (safeIndex < items.length - 1) {
+      setIndex(safeIndex + 1);
+    } else if (hasNextBoundary && onNextBoundary) {
+      onNextBoundary();
+    }
   };
 
   // Mouse & touch pointer drag-to-slide with elastic edge resistance
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!hasMultiple) return;
+    if (!canDrag) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     // Do not hijack clicks on interactive controls (arrows, dots, video scrub/mute)
     if ((e.target as HTMLElement).closest("button, input, a")) return;
@@ -237,11 +256,11 @@ export default function MediaCarousel({
 
     if (st.lockedAxis !== "x") return;
 
-    // Gentle rubber-band resistance at first/last slide boundaries
+    // Gentle rubber-band resistance only at hard boundaries (no prev/next post fallback)
     let nextOffset = dx;
     if (
-      (safeIndex === 0 && dx > 0) ||
-      (safeIndex === items.length - 1 && dx < 0)
+      (safeIndex === 0 && dx > 0 && !(hasPrevBoundary && onPrevBoundary)) ||
+      (safeIndex === items.length - 1 && dx < 0 && !(hasNextBoundary && onNextBoundary))
     ) {
       nextOffset = dx * 0.28;
     }
@@ -262,10 +281,18 @@ export default function MediaCarousel({
       const viewportW = viewportRef.current?.clientWidth || 400;
       const threshold = Math.min(84, viewportW * 0.14);
 
-      if (dx < -threshold && safeIndex < items.length - 1) {
-        setIndex(safeIndex + 1);
-      } else if (dx > threshold && safeIndex > 0) {
-        setIndex(safeIndex - 1);
+      if (dx < -threshold) {
+        if (safeIndex < items.length - 1) {
+          setIndex(safeIndex + 1);
+        } else if (hasNextBoundary && onNextBoundary) {
+          onNextBoundary();
+        }
+      } else if (dx > threshold) {
+        if (safeIndex > 0) {
+          setIndex(safeIndex - 1);
+        } else if (hasPrevBoundary && onPrevBoundary) {
+          onPrevBoundary();
+        }
       }
     }
 
@@ -340,7 +367,7 @@ export default function MediaCarousel({
       <div
         ref={viewportRef}
         className={`${styles.viewport} ${rounded ? styles.viewportRounded : ""} ${
-          hasMultiple ? styles.viewportDraggable : ""
+          canDrag ? styles.viewportDraggable : ""
         } ${isDragging ? styles.viewportDragging : ""}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -401,21 +428,21 @@ export default function MediaCarousel({
           ))}
         </div>
 
-        {hasMultiple && safeIndex > 0 && (
+        {canPrev && (
           <IgSlideArrow
             direction="prev"
             className={`${styles.navBtn} ${styles.navPrev}`}
             onClick={goPrev}
-            ariaLabel="Ảnh trước"
+            ariaLabel={safeIndex > 0 ? "Ảnh trước" : "Bài viết trước"}
           />
         )}
 
-        {hasMultiple && safeIndex < items.length - 1 && (
+        {canNext && (
           <IgSlideArrow
             direction="next"
             className={`${styles.navBtn} ${styles.navNext}`}
             onClick={goNext}
-            ariaLabel="Ảnh tiếp theo"
+            ariaLabel={safeIndex < items.length - 1 ? "Ảnh tiếp theo" : "Bài viết tiếp theo"}
           />
         )}
 

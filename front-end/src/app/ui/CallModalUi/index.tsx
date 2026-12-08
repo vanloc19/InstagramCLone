@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
+  FlipHorizontal2,
   Mic,
   MicOff,
   MonitorOff,
@@ -93,6 +94,7 @@ export default function CallModalUi({
 }: CallModalUiProps) {
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
   const [remoteUseContain, setRemoteUseContain] = useState(true);
+  const [mirrorRemote, setMirrorRemote] = useState(true);
   const [localOrientation, setLocalOrientation] = useState<"landscape" | "portrait" | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -268,6 +270,7 @@ export default function CallModalUi({
 
   const showRemoteStream = hasRemoteVideo && (!isRemoteVideoOff || isRemoteScreenSharing);
   const showLocalPip = !videoOff || isScreenSharing;
+  const applyRemoteMirror = mirrorRemote && !isRemoteScreenSharing;
 
   return (
     <div className={styles.container} data-call-state="active">
@@ -302,6 +305,18 @@ export default function CallModalUi({
               {displayName} đang chia sẻ màn hình
             </span>
           )}
+          {showRemoteStream && !isRemoteScreenSharing && (
+            <button
+              type="button"
+              aria-label={mirrorRemote ? "Tắt lật gương đối phương" : "Bật lật gương đối phương"}
+              aria-pressed={mirrorRemote}
+              title={mirrorRemote ? "Góc nhìn gương (bấm để đảo)" : "Góc nhìn gốc (bấm để lật gương)"}
+              className={`${styles.closeBtn} ${mirrorRemote ? styles.topActionActive : ""}`}
+              onClick={() => setMirrorRemote((prev) => !prev)}
+            >
+              <FlipHorizontal2 size={18} />
+            </button>
+          )}
           <button
             type="button"
             aria-label="Kết thúc cuộc gọi"
@@ -322,7 +337,9 @@ export default function CallModalUi({
           muted
           className={`${styles.remoteVideo} ${
             isRemoteScreenSharing || remoteUseContain ? styles.remoteVideoContain : ""
-          } ${showRemoteStream ? "block" : "hidden"}`}
+          } ${applyRemoteMirror ? styles.remoteVideoMirrored : ""} ${
+            showRemoteStream ? "block" : "hidden"
+          }`}
         />
 
         {!showRemoteStream && (
