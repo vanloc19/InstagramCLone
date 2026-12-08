@@ -29,6 +29,7 @@
 
 .homeVideoFrame {
   @media (max-width: 768px) {
+    position: relative;
     width: 100% !important;
     max-width: 100% !important;
     aspect-ratio: var(--mobile-video-aspect, 4 / 5) !important;
@@ -36,8 +37,18 @@
     max-height: min(calc(100vw * 1.45), 620px);
     border-radius: 0 !important;
 
-    :global([class*="videoContainer"]),
-    :global([class*="videoContainer"]) video {
+    /* Pin VideoPlayer container directly to the post-max-height box so iOS Safari never shifts the bottom time bar on tall vertical videos */
+    > div {
+      position: absolute !important;
+      inset: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0 !important;
+    }
+
+    video {
+      width: 100% !important;
+      height: 100% !important;
       border-radius: 0 !important;
     }
   }

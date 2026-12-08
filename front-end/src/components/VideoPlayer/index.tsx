@@ -19,8 +19,36 @@ import styles from "./VideoPlayer.module.scss";
 // Global mute & volume preference: default UNMUTED so videos play with sound whenever browser policy allows
 let globalMuted = false;
 let globalVolume = 1;
+let audioSessionUnlocked = false;
 const muteListeners = new Set<(muted: boolean) => void>();
 const volumeListeners = new Set<(vol: number) => void>();
+
+// Prime iOS Safari's WebAudio/media session on first valid user gesture so unmuted video playback succeeds reliably
+function unlockIOSAudioSession(): void {
+  if (audioSessionUnlocked || typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+    audioSessionUnlocked = true;
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 500);
+  } catch {
+    // Ignore if AudioContext is restricted
+  }
+}
 
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
 let activePlayingVideo: HTMLVideoElement | null = null;
@@ -137,6 +165,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Track whether this video was temporarily muted solely by browser autoplay policy (not by user)
     const policyMutedRef = useRef(false);
+    const lastPolicyUnlockAtRef = useRef(0);
 
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -289,29 +318,59 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       }
     }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay]);
 
-    // If browser policy forced temporary mute before first interaction, restore audio smoothly on first user gesture
+    // If browser/iOS autoplay policy forced temporary mute before a valid gesture,
+    // unlock audio reliably on touchend / click / keydown (NOT pointerdown, which iOS Safari ignores at scroll-start!).
     useEffect(() => {
       if (mutedProp !== undefined) return;
       const unlockAudio = () => {
+        unlockIOSAudioSession();
         const video = localRef.current;
         if (
-          video &&
-          !video.paused &&
-          policyMutedRef.current &&
-          !globalMuted
+          !video ||
+          !autoPlay ||
+          video.dataset.userPaused ||
+          globalMuted ||
+          (!policyMutedRef.current && !video.muted && !video.paused)
         ) {
+          return;
+        }
+        if (!isModalPlayer && modalLockCount > 0) return;
+
+        const wasPolicyMuted = policyMutedRef.current || video.muted;
+        video.muted = false;
+        video.volume = globalVolume;
+        const playPromise = video.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              if (wasPolicyMuted) lastPolicyUnlockAtRef.current = Date.now();
+              policyMutedRef.current = false;
+              setIsMutedState(false);
+            })
+            .catch(() => {
+              // Gesture did not qualify for iOS unmute (e.g., swipe-only): keep muted playback running & stay armed for next tap!
+              policyMutedRef.current = true;
+              video.muted = true;
+              setIsMutedState(true);
+              if (video.paused && autoPlay && !video.dataset.userPaused) {
+                video.play().catch(() => {});
+              }
+            });
+        } else {
           policyMutedRef.current = false;
-          video.muted = false;
           setIsMutedState(false);
         }
       };
-      window.addEventListener("pointerdown", unlockAudio, { passive: true });
-      window.addEventListener("keydown", unlockAudio, { passive: true });
+
+      window.addEventListener("touchend", unlockAudio, { capture: true, passive: true });
+      window.addEventListener("click", unlockAudio, { capture: true, passive: true });
+      window.addEventListener("keydown", unlockAudio, { capture: true, passive: true });
       return () => {
-        window.removeEventListener("pointerdown", unlockAudio);
-        window.removeEventListener("keydown", unlockAudio);
+        window.removeEventListener("touchend", unlockAudio, true);
+        window.removeEventListener("click", unlockAudio, true);
+        window.removeEventListener("keydown", unlockAudio, true);
       };
-    }, [mutedProp]);
+    }, [mutedProp, autoPlay, isModalPlayer]);
 
     // Subscribe feed videos to modal lock so background videos pause when modal/story opens & resume cleanly on close
     useEffect(() => {
@@ -368,11 +427,34 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       }, 650);
     }, []);
 
+    useEffect(() => {
+      const video = localRef.current;
+      if (video && playsInline) {
+        video.setAttribute("webkit-playsinline", "true");
+      }
+    }, [playsInline, compatibleSrc]);
+
     const togglePlayPause = useCallback(
       (e?: React.MouseEvent) => {
         e?.stopPropagation();
+        unlockIOSAudioSession();
         const video = localRef.current;
         if (!video) return;
+
+        // Avoid pausing a video on the exact same tap whose touchend/capture just unlocked its policy-muted audio
+        if (Date.now() - lastPolicyUnlockAtRef.current < 450) {
+          return;
+        }
+
+        // If iOS had silently policy-muted this playing video, tapping it unmutes instead of pausing!
+        if (!video.paused && policyMutedRef.current && !globalMuted && mutedProp === undefined) {
+          video.muted = false;
+          video.volume = globalVolume;
+          policyMutedRef.current = false;
+          setIsMutedState(false);
+          void video.play().catch(() => {});
+          return;
+        }
 
         if (video.paused) {
           delete video.dataset.userPaused;
@@ -402,6 +484,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const toggleMute = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
+        unlockIOSAudioSession();
         const nextMuted = !isMutedState;
         policyMutedRef.current = false;
         if (!nextMuted && volumeState === 0) {

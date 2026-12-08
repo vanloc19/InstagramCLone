@@ -159,9 +159,31 @@ function ReelSlideCard({
     audio.volume = 0.72;
 
     if (isActive && !pausedByOverlay && isVideoPlaying && !isVideoMuted) {
+      let retryBound = false;
+      const retryPlay = () => {
+        if (!audio.paused) return;
+        audio
+          .play()
+          .then(() => {
+            window.removeEventListener("touchend", retryPlay, true);
+            window.removeEventListener("click", retryPlay, true);
+            retryBound = false;
+          })
+          .catch(() => {});
+      };
       audio.play().catch(() => {
-        // Browser autoplay policy until first user gesture
+        if (!retryBound) {
+          retryBound = true;
+          window.addEventListener("touchend", retryPlay, { capture: true, passive: true });
+          window.addEventListener("click", retryPlay, { capture: true, passive: true });
+        }
       });
+      return () => {
+        if (retryBound) {
+          window.removeEventListener("touchend", retryPlay, true);
+          window.removeEventListener("click", retryPlay, true);
+        }
+      };
     } else {
       audio.pause();
       if (!isActive) {
