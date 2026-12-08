@@ -44,20 +44,19 @@ Rather than stopping at basic CRUD screens, the platform implements the complete
   <p><strong>Direct &amp; Group Messaging Hub</strong><br /><sub>24-hour Notes tray, online presence &amp; Story rings, message recall/reply/media attachments, WebRTC call records, and cursor-paginated inbox caching.</sub></p>
 </div>
 
-### Authentication & Responsive Mobile Parity
+### Modern Dark Authentication
 
-<table>
-  <tr>
-    <td width="72%" valign="top">
-      <img src="docs/auth-login-screen.jpeg" alt="Dark Split-Screen Login and Google OAuth" width="100%" />
-      <p align="center"><strong>Modern Dark Authentication</strong><br /><sub>Split-screen sign-in experience with JWT session lifecycle, Google OAuth, and responsive onboarding.</sub></p>
-    </td>
-    <td width="28%" valign="top">
-      <img src="docs/mobile-ios-home-feed.jpeg" alt="Mobile Feed on iOS Safari" width="100%" />
-      <p align="center"><strong>Mobile Web (iOS Safari)</strong><br /><sub>Auto-hiding header &amp; bottom bar, edge-to-edge feed media, Stories tray, and native-feel swipe navigation.</sub></p>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/auth-login-screen.jpeg" alt="Dark Split-Screen Login and Google OAuth" width="100%" />
+  <p><strong>Split-Screen Sign-In &amp; Onboarding</strong><br /><sub>JWT session lifecycle, Google OAuth integration, and dark-first authentication experience.</sub></p>
+</div>
+
+### Mobile Web Experience (iOS Safari)
+
+<div align="center">
+  <img src="docs/mobile-ios-home-feed.jpeg" alt="Mobile Feed on iOS Safari" width="320" />
+  <p><strong>Responsive Mobile Parity</strong><br /><sub>Auto-hiding header &amp; bottom navigation bar, edge-to-edge feed media, Stories tray, and native-feel swipe navigation.</sub></p>
+</div>
 
 ---
 
