@@ -426,15 +426,13 @@ export default function Home() {
               <button
                 type="button"
                 className={styles.mobileHeaderBtn}
-                onClick={() => {
-                  if (notificationItem.onClick) notificationItem.onClick();
-                  handleNotificationClick();
-                }}
+                onClick={handleNotificationClick}
                 title={notificationItem.label}
                 aria-label={notificationItem.label}
+                aria-expanded={isNotificationsOpen}
               >
                 <span style={{ position: "relative", display: "inline-flex" }}>
-                  {notificationItem.active
+                  {isNotificationsOpen
                     ? notificationItem.ActiveIcon
                     : notificationItem.icon}
                   {hasUnreadNotifications && !isNotificationsOpen && (

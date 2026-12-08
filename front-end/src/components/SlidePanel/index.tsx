@@ -81,14 +81,16 @@ export default function SlidePanel({
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close button for mobile */}
-        <button
-          className={styles.closeButton}
-          onClick={onClose}
-          aria-label="Close panel"
-        >
-          ×
-        </button>
+        {/* Close button for mobile (Notification renders its own header close button) */}
+        {type !== "notification" && (
+          <button
+            className={styles.closeButton}
+            onClick={onClose}
+            aria-label="Close panel"
+          >
+            ×
+          </button>
+        )}
 
         <div className={styles.content}>{children}</div>
       </div>
