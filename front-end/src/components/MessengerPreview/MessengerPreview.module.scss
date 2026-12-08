@@ -30,3 +30,15 @@
 .messengerPreview:focus-visible, .toolbar :focus-visible { outline: 2px solid #a8b4ff; outline-offset: 3px; }
 @media (max-width: 769px) { .messengerPreview, .modalWrapper { display: none; } }
 @media (prefers-reduced-motion: reduce) { .messengerPreview, .modalWrapper { transition: none; } }
+@media (min-width: 1920px) {
+  .messengerPreview { width: 288px; height: 64px; padding: 0 20px; gap: 14px; font-size: 18px; border-radius: 36px; bottom: 28px; right: 36px; > svg { width: 26px; height: 26px; } }
+  .avatars > span { width: 34px; height: 34px; font-size: 13px; }
+  .modalWrapper { width: min(410px, calc(100vw - 40px)); height: min(590px, calc(100dvh - 56px)); border-radius: 14px; }
+  .toolbar { height: 62px; min-height: 62px; padding: 14px; h2 { font-size: 18px; } a, button { width: 34px; height: 34px; } }
+}
+@media (min-width: 2400px) {
+  .messengerPreview { width: 324px; height: 70px; padding: 0 22px; gap: 16px; font-size: 20px; border-radius: 40px; bottom: 32px; right: 44px; > svg { width: 30px; height: 30px; } }
+  .avatars > span { width: 38px; height: 38px; font-size: 14px; }
+  .modalWrapper { width: min(460px, calc(100vw - 48px)); height: min(660px, calc(100dvh - 64px)); border-radius: 16px; }
+  .toolbar { height: 68px; min-height: 68px; padding: 16px; h2 { font-size: 20px; } a, button { width: 38px; height: 38px; } }
+}

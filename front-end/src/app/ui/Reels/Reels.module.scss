@@ -50,6 +50,14 @@
   height: min(calc(100dvh - 36px), 840px);
   max-width: 100%;
   position: relative;
+
+  @media (min-width: 1920px) {
+    height: min(calc(100dvh - 36px), 960px);
+  }
+
+  @media (min-width: 2400px) {
+    height: min(calc(100dvh - 44px), 1160px);
+  }
 }
 
 /* Left metadata column on Desktop */
@@ -62,6 +70,16 @@
   gap: 10px;
   min-width: 0;
   z-index: 2;
+
+  @media (min-width: 1920px) {
+    width: min(300px, 100%);
+    padding: 0 26px 20px 0;
+  }
+
+  @media (min-width: 2400px) {
+    width: min(350px, 100%);
+    padding: 0 32px 24px 0;
+  }
 }
 
 .authorRow {
@@ -430,6 +448,38 @@
   padding: 0;
 }
 
+.commentsReplyBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background-color: #2b2d33;
+  border-top: 1px solid #2e2f34;
+  border-bottom: 1px solid #2e2f34;
+  font-size: 12px;
+  color: var(--ig-secondary-text);
+  flex-shrink: 0;
+
+  strong {
+    color: var(--ig-primary-text);
+    font-weight: 600;
+  }
+
+  button {
+    background: transparent;
+    border: 0;
+    color: var(--ig-secondary-text);
+    cursor: pointer;
+    padding: 2px;
+    display: grid;
+    place-items: center;
+
+    &:hover {
+      color: var(--ig-primary-text);
+    }
+  }
+}
+
 .commentsInputWrap {
   padding: 10px 14px 14px;
   background: #212328;
@@ -738,5 +788,158 @@
 
   .toast {
     bottom: 76px;
+  }
+}
+
+/* Large desktop & 2K/4K Reels scaling (<= 1919px untouched) */
+@media (min-width: 1920px) {
+  .videoCard {
+    height: min(calc(100dvh - 36px), 920px);
+    width: min(calc((100dvh - 36px) * 9 / 16), 500px, calc(100vw - 440px));
+  }
+
+  .avatarBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .usernameBtn {
+    font-size: 16px;
+    line-height: 20px;
+    max-width: 180px;
+  }
+
+  .followTextBtn {
+    font-size: 16px;
+  }
+
+  .captionWrap {
+    font-size: 15.5px;
+    line-height: 22px;
+  }
+
+  .captionToggleBtn {
+    font-size: 14.5px;
+  }
+
+  .audioRow {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+
+  .actionRail {
+    width: 68px;
+    padding: 0 0 8px 18px;
+    gap: 22px;
+  }
+
+  .actionBtn svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .actionCount {
+    font-size: 13.5px;
+    line-height: 17px;
+  }
+
+  .audioSquareBtn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .desktopNavBtns {
+    right: 22px;
+    gap: 14px;
+  }
+
+  .navCircleBtn {
+    width: 46px;
+    height: 46px;
+  }
+
+  .commentsPanel {
+    width: 420px;
+    height: min(540px, calc(100dvh - 140px));
+  }
+
+  .commentsTitle {
+    font-size: 17px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .videoCard {
+    height: min(calc(100dvh - 44px), 1120px);
+    width: min(calc((100dvh - 44px) * 9 / 16), 610px, calc(100vw - 520px));
+  }
+
+  .avatarBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .usernameBtn {
+    font-size: 18px;
+    line-height: 23px;
+    max-width: 220px;
+  }
+
+  .followTextBtn {
+    font-size: 17.5px;
+  }
+
+  .captionWrap {
+    font-size: 17px;
+    line-height: 24px;
+  }
+
+  .captionToggleBtn {
+    font-size: 16px;
+  }
+
+  .audioRow {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .actionRail {
+    width: 78px;
+    padding: 0 0 10px 22px;
+    gap: 26px;
+  }
+
+  .actionBtn svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .actionCount {
+    font-size: 15px;
+    line-height: 19px;
+  }
+
+  .audioSquareBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .desktopNavBtns {
+    right: 28px;
+    gap: 16px;
+  }
+
+  .navCircleBtn {
+    width: 52px;
+    height: 52px;
+  }
+
+  .commentsPanel {
+    width: 468px;
+    height: min(620px, calc(100dvh - 160px));
+  }
+
+  .commentsTitle {
+    font-size: 19px;
   }
 }

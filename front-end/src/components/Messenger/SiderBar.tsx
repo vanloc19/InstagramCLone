@@ -75,6 +75,7 @@ interface ExtendedUser extends User {
   updatedAt: string;
   isOnline?: boolean;
   hasStory?: boolean;
+  hasViewedStories?: boolean;
   className?: string;
 }
 
@@ -209,6 +210,9 @@ export default function SiderBar({
       markMessagesAsReadApi([messageIdToMark], partnerId).catch(() => {});
     }
 
+    const userFromList = availableUsers.find(
+      (u) => u._id === chat.user._id || u.username === chat.user.username
+    );
     const userToSelect: ExtendedUser = {
       _id: chat.user._id,
       username: chat.user.username,
@@ -217,7 +221,7 @@ export default function SiderBar({
       lastActive: chat.user.lastActive ?? "",
       lastOnline: chat.user.lastOnline ?? "",
       id: chat.user._id,
-      fullName: (chat.user as ExtendedUser).fullName || chat.user.username,
+      fullName: (chat.user as ExtendedUser).fullName || userFromList?.fullName || chat.user.username,
       email: "",
       phoneNumber: 0,
       bio: "",
@@ -227,6 +231,10 @@ export default function SiderBar({
       authType: "",
       createdAt: "",
       updatedAt: "",
+      hasStory: Boolean(chat.user.hasStory || userFromList?.hasStory),
+      hasViewedStories: Boolean(
+        chat.user.hasViewedStories ?? userFromList?.hasViewedStories
+      ),
     };
 
     setSelectedUser(userToSelect as User);
@@ -716,9 +724,12 @@ export default function SiderBar({
                   !chat.lastMessage.isOwnMessage &&
                   !chat.lastMessage.isRead;
                 const userFromList = availableUsers.find(
-                  (u) => u._id === chat.user._id
+                  (u) => u._id === chat.user._id || u.username === chat.user.username
                 );
-                const hasStory = (userFromList?.hasStory ?? false) === true;
+                const hasStory = Boolean(chat.user.hasStory || userFromList?.hasStory);
+                const hasViewedStories = Boolean(
+                  chat.user.hasViewedStories ?? userFromList?.hasViewedStories
+                );
 
                 return (
                   <div
@@ -731,7 +742,7 @@ export default function SiderBar({
                         <StoryAvatar
                           author={chat.user}
                           hasStories={true}
-                          hasViewed={Boolean(userFromList?.hasViewedStories)}
+                          hasViewed={hasViewedStories}
                           variant="messenger"
                           size="large"
                           showUsername={false}
@@ -834,7 +845,6 @@ export default function SiderBar({
                           size="small"
                           showUsername={false}
                           initialIndex={0}
-                          onClick={() => handleUserClick(user)}
                         />
                       ) : user.profilePicture ? (
                         <Image

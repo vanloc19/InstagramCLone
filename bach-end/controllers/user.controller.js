@@ -9,6 +9,7 @@ import {
   EXTENDED_USERS,
   getVirtualUserByIdentifier,
   getVirtualPostsByUsername,
+  getBuffedFollowersForUsername,
 } from "../helper/realisticEngagement.js";
 import { getVirtualStoryStatusMap } from "../helper/virtualStories.js";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
@@ -20,9 +21,10 @@ import {
   invalidateFeedCaches,
 } from "../utils/responseCache.js";
 
-function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 40) {
-  const pool = [...VIRTUAL_USERS, ...EXTENDED_USERS];
-  if (!virtualMeta?.username || pool.length === 0) return realUsers;
+function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 60) {
+  if (!virtualMeta?.username || (VIRTUAL_USERS.length === 0 && EXTENDED_USERS.length === 0)) {
+    return realUsers;
+  }
   const targetTotal = Math.max(
     0,
     listType === "followers"
@@ -43,23 +45,42 @@ function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItem
   }
 
   const sampled = [];
-  const step = 17;
-  let cursor = seed % pool.length;
-  for (let tries = 0; tries < pool.length && sampled.length < desiredVirtualCount; tries++) {
-    const candidate = pool[cursor];
-    cursor = (cursor + step) % pool.length;
-    const uname = String(candidate?.username || "").toLowerCase();
-    if (!uname || seen.has(uname)) continue;
-    seen.add(uname);
-    sampled.push({
-      _id: candidate._id,
-      username: candidate.username,
-      fullName: candidate.fullName || candidate.username,
-      profilePicture: candidate.profilePicture || "",
-      checkMark: Boolean(candidate.checkMark),
-      isPrivate: false,
-    });
+  const sampleFromPool = (pool, cap, step) => {
+    if (!pool.length || sampled.length >= cap) return;
+    let cursor = seed % pool.length;
+    for (let tries = 0; tries < pool.length && sampled.length < cap; tries++) {
+      const candidate = pool[cursor];
+      cursor = (cursor + step) % pool.length;
+      const uname = String(candidate?.username || "").toLowerCase();
+      if (!uname || seen.has(uname)) continue;
+      seen.add(uname);
+      sampled.push({
+        _id: candidate._id,
+        username: candidate.username,
+        fullName: candidate.fullName || candidate.username,
+        profilePicture: candidate.profilePicture || "",
+        checkMark: Boolean(candidate.checkMark),
+        isPrivate: false,
+        isVirtual: true,
+      });
+    }
+  };
+
+  // Prioritize curated real-looking VIRTUAL_USERS (with full posts/Reels/Stories/Highlights) first
+  const curatedCount = Math.min(desiredVirtualCount, VIRTUAL_USERS.length);
+  sampleFromPool(VIRTUAL_USERS, curatedCount, 7);
+
+  // Fill remaining slots with EXTENDED_USERS (preferring Cloudinary-hosted avatars first)
+  if (sampled.length < desiredVirtualCount) {
+    const cloudinaryExtended = EXTENDED_USERS.filter((u) =>
+      String(u?.profilePicture || "").includes("res.cloudinary.com")
+    );
+    sampleFromPool(cloudinaryExtended, desiredVirtualCount, 13);
   }
+  if (sampled.length < desiredVirtualCount) {
+    sampleFromPool(EXTENDED_USERS, desiredVirtualCount, 17);
+  }
+
   return [...realUsers, ...sampled];
 }
 
@@ -299,11 +320,13 @@ export const getPublicProfileSeo = async (req, res) => {
         bio: user.bio || "",
         website: user.website || "",
         profilePicture: user.profilePicture || "",
-        checkMark: Boolean(user.checkMark),
+        checkMark: Boolean(user.checkMark || virtualMeta?.checkMark),
         isPrivate,
         postsCount: realPostsCount + vPosts.length,
         followersCount:
-          (virtualMeta?.followersCount || 0) + realFollowersLen,
+          (virtualMeta
+            ? Number(virtualMeta.followersCount || 0)
+            : getBuffedFollowersForUsername(user.username)) + realFollowersLen,
         followingCount:
           (virtualMeta?.followingCount || 0) + realFollowingLen,
         updatedAt: user.updatedAt || user.createdAt || null,
@@ -470,12 +493,14 @@ export const getUser = async (req, res) => {
         : 0;
       user.followersCount = (virtualMeta.followersCount || 0) + realFollowersLen;
       user.followingCount = (virtualMeta.followingCount || 0) + realFollowingLen;
+      user.checkMark = Boolean(user.checkMark || virtualMeta.checkMark);
       user.isVirtual = true;
     } else {
+      const buffedFollowers = getBuffedFollowersForUsername(user.username);
       user.posts = realPosts.map((p) => p._id);
-      user.followersCount = Array.isArray(user.followers)
-        ? user.followers.length
-        : 0;
+      user.followersCount =
+        buffedFollowers +
+        (Array.isArray(user.followers) ? user.followers.length : 0);
       user.followingCount = Array.isArray(user.following)
         ? user.following.length
         : 0;
@@ -856,10 +881,25 @@ export const updateProfile = async (req, res) => {
     if (updatedUser?.username) invalidateUserCaches(updatedUser.username);
     invalidateFeedCaches();
 
+    const updatedRealFollowers = Array.isArray(updatedUser?.followers)
+      ? updatedUser.followers.length
+      : 0;
+    const updatedRealFollowing = Array.isArray(updatedUser?.following)
+      ? updatedUser.following.length
+      : 0;
+
     return res.status(200).json({
       success: true,
       message: "Đã lưu thay đổi",
-      user: updatedUser,
+      user: updatedUser
+        ? {
+            ...updatedUser,
+            followersCount:
+              updatedRealFollowers +
+              getBuffedFollowersForUsername(updatedUser.username),
+            followingCount: updatedRealFollowing,
+          }
+        : updatedUser,
     });
   } catch (error) {
     console.error("Lỗi khi cập nhật hồ sơ:", error);
@@ -1191,16 +1231,27 @@ export const getFollowers = async (req, res) => {
       });
     }
 
+    const buffedRealFollowers = getBuffedFollowersForUsername(user.username);
+    const totalRealFollowersCount = buffedRealFollowers + realFollowers.length;
+    const displayFollowersList =
+      buffedRealFollowers > 0
+        ? buildVirtualFollowSample(
+            { username: user.username, followersCount: buffedRealFollowers },
+            "followers",
+            realFollowers
+          )
+        : realFollowers;
+
     res.status(200).json({
       success: true,
       message: `Lấy danh sách người theo dõi của ${user.username} thành công`,
       username: user.username,
       fullName: user.fullName,
-      totalFollowersCount: realFollowers.length,
+      totalFollowersCount: totalRealFollowersCount,
       realFollowersCount: realFollowers.length,
-      displayedFollowersCount: realFollowers.length,
+      displayedFollowersCount: totalRealFollowersCount,
       isBuffed: false,
-      followers: realFollowers,
+      followers: displayFollowersList,
     });
   } catch (error) {
     console.error("Lỗi khi lấy danh sách người theo dõi:", error);

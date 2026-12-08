@@ -24,6 +24,16 @@
   flex-direction: column;
   gap: 18px;
 
+  @media (min-width: 1920px) {
+    width: 350px;
+    padding: 36px 20px 40px;
+  }
+
+  @media (min-width: 2400px) {
+    width: 390px;
+    padding: 40px 24px 44px;
+  }
+
   &::-webkit-scrollbar {
     width: 0;
     height: 0;
@@ -210,6 +220,14 @@
 .mainInner {
   width: 100%;
   max-width: 610px;
+
+  @media (min-width: 1920px) {
+    max-width: 680px;
+  }
+
+  @media (min-width: 2400px) {
+    max-width: 780px;
+  }
 }
 
 .sectionHeading {
@@ -762,5 +780,82 @@
   .primarySubmitBtn {
     width: 100%;
     min-width: 0;
+  }
+}
+
+/* Large desktop & 2K/4K Settings typography & control scaling (<= 1919px untouched) */
+@media (min-width: 1920px) {
+  .sidebarTitle,
+  .sectionHeading {
+    font-size: 23px;
+    line-height: 28px;
+  }
+
+  .navItem {
+    font-size: 16px;
+    padding: 13px 14px;
+  }
+
+  .profileBanner {
+    padding: 20px 24px;
+  }
+
+  .profileBannerAvatarBtn,
+  .profileBannerAvatarImg {
+    width: 64px;
+    height: 64px;
+  }
+
+  .profileBannerUsername {
+    font-size: 18px;
+    line-height: 23px;
+  }
+
+  .profileBannerFullname {
+    font-size: 15.5px;
+  }
+
+  .primarySmallBtn {
+    height: 38px;
+    padding: 0 20px;
+    font-size: 15px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .sidebarTitle,
+  .sectionHeading {
+    font-size: 26px;
+    line-height: 32px;
+  }
+
+  .navItem {
+    font-size: 17.5px;
+    padding: 15px 16px;
+  }
+
+  .profileBanner {
+    padding: 22px 28px;
+  }
+
+  .profileBannerAvatarBtn,
+  .profileBannerAvatarImg {
+    width: 72px;
+    height: 72px;
+  }
+
+  .profileBannerUsername {
+    font-size: 20px;
+    line-height: 26px;
+  }
+
+  .profileBannerFullname {
+    font-size: 17px;
+  }
+
+  .primarySmallBtn {
+    height: 42px;
+    padding: 0 22px;
+    font-size: 16.5px;
   }
 }

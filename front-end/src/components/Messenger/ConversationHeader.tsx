@@ -12,6 +12,7 @@ export default function ConversationHeader({
   showMobileChevron = false,
   onBack,
   onAvatarClick,
+  avatarAriaLabel,
   onTitleClick,
   onMetaClick,
 }: {
@@ -24,6 +25,7 @@ export default function ConversationHeader({
   showMobileChevron?: boolean;
   onBack: () => void;
   onAvatarClick?: () => void;
+  avatarAriaLabel?: string;
   onTitleClick?: () => void;
   onMetaClick?: () => void;
 }) {
@@ -44,7 +46,7 @@ export default function ConversationHeader({
         {onAvatarClick ? (
           <button
             type="button"
-            aria-label={`Xem trang cá nhân ${title}`}
+            aria-label={avatarAriaLabel || `Xem trang cá nhân ${title}`}
             className={`${styles.headerAvatar} ${preview ? styles.miniHeaderAvatar : ''} ${styles.headerAvatarBtn}`}
             onClick={onAvatarClick}
           >

@@ -13,6 +13,61 @@
   padding-right: 50px;
   height: auto;
 
+  @media (min-width: 1920px) {
+    max-width: 450px;
+    padding-top: 18px;
+    padding-right: 56px;
+
+    .userAvatar {
+      width: 48px;
+      height: 48px;
+    }
+
+    .username,
+    .suggestionsTitle {
+      font-size: 15px;
+    }
+
+    .fullName,
+    .suggestionText,
+    .switchButton,
+    .seeAllButton {
+      font-size: 13px;
+    }
+
+    .suggestionsList {
+      gap: 18px;
+    }
+  }
+
+  @media (min-width: 2400px) {
+    max-width: 510px;
+    padding-top: 24px;
+    padding-right: 68px;
+
+    .userAvatar {
+      width: 54px;
+      height: 54px;
+      margin-right: 14px;
+    }
+
+    .username,
+    .suggestionsTitle {
+      font-size: 17px;
+    }
+
+    .fullName,
+    .suggestionText,
+    .switchButton,
+    .seeAllButton {
+      font-size: 14.5px;
+    }
+
+    .suggestionsList {
+      gap: 20px;
+    }
+  }
+
   @media (max-width: 1160px) {
     display: none;
   }

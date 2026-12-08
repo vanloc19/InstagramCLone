@@ -44,6 +44,9 @@ function isPublicViewRoute(pathname: string | null): boolean {
   return /^\/[^/]+$/.test(pathname);
 }
 
+// Deduplicate single-use OAuth exchange across React StrictMode double-effects in development
+let inFlightOAuthExchange: Promise<User | null> | null = null;
+
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isPublicRoute = isPublicViewRoute(pathname);
@@ -76,7 +79,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
         if (typeof window !== "undefined") {
           const params = new URLSearchParams(window.location.search);
           const oauthCode = params.get("oauthCode");
-          if (oauthCode) {
+          if (oauthCode && !inFlightOAuthExchange) {
             params.delete("oauthCode");
             const nextQuery = params.toString();
             const cleanUrl = nextQuery
@@ -84,7 +87,15 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
               : window.location.pathname;
             window.history.replaceState({}, "", cleanUrl);
 
-            const oauthUser = await exchangeGoogleOAuthCode(oauthCode);
+            inFlightOAuthExchange = exchangeGoogleOAuthCode(oauthCode).finally(
+              () => {
+                inFlightOAuthExchange = null;
+              }
+            );
+          }
+
+          if (inFlightOAuthExchange) {
+            const oauthUser = await inFlightOAuthExchange;
             if (cancelled) return;
             if (oauthUser) {
               setIsAuthenticated(true);

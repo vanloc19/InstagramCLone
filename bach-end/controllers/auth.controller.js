@@ -5,6 +5,7 @@ import RefreshToken from '../models/refreshToken.model.js';
 import { OAuth2Client } from 'google-auth-library';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { getAllowedOrigins } from '../middlewares/cors.middleware.js';
+import { getBuffedFollowersForUsername } from '../helper/realisticEngagement.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   REFRESH_TOKEN_TTL_MS,
@@ -18,65 +19,86 @@ import {
 const REFRESH_COOKIE_NAME = 'ig_rt';
 const SESSION_HINT_COOKIE_NAME = 'ig_session_hint';
 
-const getRefreshCookieOptions = (withMaxAge = true) => {
-  const isProd = process.env.NODE_ENV === 'production';
+const isSecureRequest = (req) => {
+  if (!req) return process.env.NODE_ENV === 'production';
+  const forwarded = req.headers?.['x-forwarded-proto'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  if (req.secure || req.protocol === 'https') return true;
+  const host = String(req.get?.('host') || '').toLowerCase();
+  if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) {
+    return false;
+  }
+  return process.env.NODE_ENV === 'production';
+};
+
+const getRefreshCookieOptions = (withMaxAge = true, req = null) => {
+  const secure = isSecureRequest(req);
   return {
     httpOnly: true,
-    secure: isProd,
+    secure,
     sameSite: 'Lax',
     ...(withMaxAge ? { maxAge: REFRESH_TOKEN_TTL_MS } : {}),
     path: '/',
   };
 };
 
-const getSessionHintCookieOptions = (withMaxAge = true) => {
-  const isProd = process.env.NODE_ENV === 'production';
+const getSessionHintCookieOptions = (withMaxAge = true, req = null) => {
+  const secure = isSecureRequest(req);
   return {
     httpOnly: false,
-    secure: isProd,
+    secure,
     sameSite: 'Lax',
     ...(withMaxAge ? { maxAge: REFRESH_TOKEN_TTL_MS } : {}),
     path: '/',
   };
 };
 
-const clearAllSessionCookies = (res) => {
-  const isProd = process.env.NODE_ENV === 'production';
-  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions(false));
-  res.clearCookie(SESSION_HINT_COOKIE_NAME, getSessionHintCookieOptions(false));
+const clearAllSessionCookies = (res, req = null) => {
+  const secure = isSecureRequest(req);
+  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions(false, req));
+  res.clearCookie(SESSION_HINT_COOKIE_NAME, getSessionHintCookieOptions(false, req));
   res.clearCookie('token', {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'None' : 'Lax',
+    secure,
+    sameSite: secure ? 'None' : 'Lax',
     path: '/',
   });
 };
 
-const sanitizeAuthUser = (user) => ({
-  _id: user._id,
-  id: String(user._id),
-  username: user.username,
-  fullName: user.fullName || '',
-  email: user.email || '',
-  phoneNumber: user.phoneNumber || '',
-  profilePicture: user.profilePicture || '',
-  bio: user.bio || '',
-  website: user.website || '',
-  gender: user.gender || '',
-  followers: user.followers || [],
-  following: user.following || [],
-  posts: user.posts || [],
-  checkMark: Boolean(user.checkMark),
-  isPrivate: Boolean(user.isPrivate),
-  showThreadsBadge: Boolean(user.showThreadsBadge),
-  showActivityStatus: user.showActivityStatus !== false,
-  notificationPreferences: user.notificationPreferences,
-  language: user.language || 'vi',
-  authType: user.authType || 'local',
-  createdAt: user.createdAt,
-  updatedAt: user.updatedAt,
-  lastActive: user.lastActive,
-});
+const sanitizeAuthUser = (user) => {
+  const realFollowers = Array.isArray(user.followers) ? user.followers : [];
+  const realFollowing = Array.isArray(user.following) ? user.following : [];
+  const buffedFollowers = getBuffedFollowersForUsername(user.username);
+  return {
+    _id: user._id,
+    id: String(user._id),
+    username: user.username,
+    fullName: user.fullName || '',
+    email: user.email || '',
+    phoneNumber: user.phoneNumber || '',
+    profilePicture: user.profilePicture || '',
+    bio: user.bio || '',
+    website: user.website || '',
+    gender: user.gender || '',
+    followers: realFollowers,
+    following: realFollowing,
+    followersCount: realFollowers.length + buffedFollowers,
+    followingCount: realFollowing.length,
+    posts: user.posts || [],
+    checkMark: Boolean(user.checkMark),
+    isPrivate: Boolean(user.isPrivate),
+    showThreadsBadge: Boolean(user.showThreadsBadge),
+    showActivityStatus: user.showActivityStatus !== false,
+    notificationPreferences: user.notificationPreferences,
+    language: user.language || 'vi',
+    authType: user.authType || 'local',
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+    lastActive: user.lastActive,
+  };
+};
 
 async function issueAuthSession(req, res, user, existingFamilyId = null) {
   const accessToken = signAccessToken(user._id);
@@ -96,14 +118,14 @@ async function issueAuthSession(req, res, user, existingFamilyId = null) {
 
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Pragma', 'no-cache');
-  res.cookie(REFRESH_COOKIE_NAME, rawRefreshToken, getRefreshCookieOptions(true));
-  res.cookie(SESSION_HINT_COOKIE_NAME, '1', getSessionHintCookieOptions(true));
+  const secure = isSecureRequest(req);
+  res.cookie(REFRESH_COOKIE_NAME, rawRefreshToken, getRefreshCookieOptions(true, req));
+  res.cookie(SESSION_HINT_COOKIE_NAME, '1', getSessionHintCookieOptions(true, req));
   // Remove legacy 30-day token cookie once upgraded to rotated refresh cookie
-  const isProd = process.env.NODE_ENV === 'production';
   res.clearCookie('token', {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'None' : 'Lax',
+    secure,
+    sameSite: secure ? 'None' : 'Lax',
     path: '/',
   });
 
@@ -577,10 +599,10 @@ export const googleAuthStart = (req, res) => {
       JSON.stringify({ nonce, origin: frontendOrigin })
     ).toString('base64url');
 
-    const isProd = process.env.NODE_ENV === 'production';
+    const secure = isSecureRequest(req);
     res.cookie('oauth_google_state', nonce, {
       httpOnly: true,
-      secure: isProd,
+      secure,
       sameSite: 'Lax',
       maxAge: 10 * 60 * 1000,
       path: '/',

@@ -5,6 +5,16 @@
   margin: 0 auto;
   overflow: hidden;
 
+  @media (min-width: 1920px) {
+    max-width: 790px;
+    padding: 14px 24px;
+  }
+
+  @media (min-width: 2400px) {
+    max-width: 900px;
+    padding: 18px 28px;
+  }
+
   @media (max-width: 822px) {
     padding: 10px 30px;
   }

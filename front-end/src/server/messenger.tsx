@@ -24,6 +24,8 @@ export type RecentChat = {
     isOnline: boolean;
     lastActive: string;
     lastOnline: string;
+    hasStory?: boolean;
+    hasViewedStories?: boolean;
   };
   lastMessage: {
     senderId: string | null;

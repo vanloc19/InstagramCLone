@@ -9,6 +9,17 @@ import CaptionStep from "./steps/CaptionStep";
 import StoryMusicStep, { type StorySlideConfig } from "./steps/StoryMusicStep";
 import type { StoryMusicTrack } from "@/types/story.type";
 
+export interface PostVideoEditConfig {
+  duration: number;
+  width: number;
+  height: number;
+  trimStart: number;
+  trimEnd: number;
+  muteOriginalAudio: boolean;
+  coverTime: number;
+  customCoverUrl?: string | null;
+}
+
 export type UploadPostProps = {
   mode?: "post" | "story";
   step: "select" | "crop" | "filter" | "caption" | "storyMusic";
@@ -40,18 +51,28 @@ export type UploadPostProps = {
     zoom: number;
     aspect: number;
     aspectKey: "original" | "1:1" | "4:5" | "16:9" | "9:16";
+    rotation?: number;
+    flipH?: boolean;
     setAspect(
       aspect: number,
       key?: "original" | "1:1" | "4:5" | "16:9" | "9:16"
     ): void;
     setCrop: (c: { x: number; y: number }) => void;
     setZoom: (z: number) => void;
+    setRotation?: (deg: number) => void;
+    setFlipH?: (flip: boolean) => void;
     setCroppedAreaPixels: (area: {
       width: number;
       height: number;
       x: number;
       y: number;
     }) => void;
+  };
+  videoEdit?: {
+    config: PostVideoEditConfig;
+    aspectKey?: "original" | "1:1" | "4:5" | "16:9" | "9:16";
+    aspect?: number;
+    onUpdate: (patch: Partial<PostVideoEditConfig>) => void;
   };
   storyMusic?: {
     slideConfig: StorySlideConfig;
@@ -303,8 +324,9 @@ export default function UploadPostUi(props: UploadPostProps) {
               onReorderMedia={props.onReorderMedia}
               maxItems={props.maxItems}
               crop={props.crop}
+              videoEdit={props.videoEdit}
               croppedAreaPixels={props.croppedAreaPixels}
-              includeVerticalRatio={isStory}
+              includeVerticalRatio={isStory || props.mediaType === "video"}
             />
           )}
           {stepToRender === "filter" && (
@@ -315,6 +337,8 @@ export default function UploadPostUi(props: UploadPostProps) {
               currentIndex={props.currentIndex}
               onSelectIndex={props.onSelectIndex}
               edit={props.edit}
+              videoEdit={props.videoEdit}
+              croppedAreaPixels={props.croppedAreaPixels}
               croppedMediaPreview={props.croppedMediaPreview}
             />
           )}
@@ -326,6 +350,8 @@ export default function UploadPostUi(props: UploadPostProps) {
               currentIndex={props.currentIndex}
               onSelectIndex={props.onSelectIndex}
               edit={props.edit}
+              videoEdit={props.videoEdit}
+              croppedAreaPixels={props.croppedAreaPixels}
               username={props.username}
               caption={props.caption}
               setCaption={props.setCaption}

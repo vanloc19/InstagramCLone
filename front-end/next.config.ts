@@ -13,14 +13,16 @@ function resolveBackendOrigin(): string {
   return withProto.replace(/\/+$/, "");
 }
 
+const isDevMode = process.env.NODE_ENV !== "production";
+
 const CSP_HEADER = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://apis.google.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' data: blob: https:",
+  `img-src 'self' data: blob: https:${isDevMode ? " http:" : ""}`,
+  `media-src 'self' data: blob: https:${isDevMode ? " http:" : ""}`,
   "font-src 'self' data: https://fonts.gstatic.com",
-  "connect-src 'self' https: wss: ws:",
+  `connect-src 'self' https: wss: ws:${isDevMode ? " http:" : ""}`,
   "frame-src 'self' https://accounts.google.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -33,8 +35,6 @@ const nextConfig: NextConfig = {
   compress: true,
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
-  // Always emit full SEO metadata (<title>, OG/Twitter, canonical, icons) synchronously in <head>
-  htmlLimitedBots: /.*/,
   images: {
     remotePatterns: [
       {

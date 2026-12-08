@@ -21,7 +21,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
       {/* Avatar Container */}
       <div className="relative">
         {/* Avatar Image */}
-        <div className="relative w-[72px] h-[72px] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-gray-800">
+        <div className="relative w-[4.5rem] h-[4.5rem] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-gray-800">
           <Image
             src={user?.profilePicture || "/api/placeholder/60/60"}
             alt="Thêm tin"
@@ -38,7 +38,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
       </div>
 
       {/* them tin */}
-      <span className="text-[#f5f5f5] text-[12px] leading-[15px] text-center max-w-[74px] sm:max-w-16 truncate mt-1">
+      <span className="text-[#f5f5f5] text-[0.75rem] leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
         Tin của bạn
       </span>
     </button>

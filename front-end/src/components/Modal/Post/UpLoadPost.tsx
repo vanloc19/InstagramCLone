@@ -2,7 +2,7 @@
 
 import { useState, useRef, ChangeEvent, useEffect, useCallback } from "react";
 import { createPost } from "@/server/posts";
-import UploadPostUi from "@/app/ui/Upload";
+import UploadPostUi, { type PostVideoEditConfig } from "@/app/ui/Upload";
 import LoadingComponent from "@/components/Loading/LoadingComponent";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 import { POST_CREATED_EVENT, usePostContext } from "@/contexts/PostContext";
@@ -20,30 +20,109 @@ export interface CreatePostModalProps {
   onPostCreated?: () => void;
 }
 
+type AspectKey = "original" | "1:1" | "4:5" | "16:9" | "9:16";
+
 const MAX_CAROUSEL_ITEMS = 10;
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
+function createDefaultVideoConfig(
+  meta?: { width: number; height: number; duration: number } | null
+): PostVideoEditConfig {
+  const dur = meta && meta.duration > 0 ? meta.duration : 0;
+  return {
+    duration: dur,
+    width: meta?.width || 0,
+    height: meta?.height || 0,
+    trimStart: 0,
+    trimEnd: dur,
+    muteOriginalAudio: false,
+    coverTime: dur > 1 ? Math.min(1, dur * 0.15) : 0,
+  };
+}
+
+function measureMediaMeta(
+  src: string,
+  mediaType: "image" | "video"
+): Promise<{ width: number; height: number; duration: number } | null> {
+  return new Promise((resolve) => {
+    if (mediaType === "video") {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.muted = true;
+      const done = () => {
+        resolve({
+          width: video.videoWidth || 0,
+          height: video.videoHeight || 0,
+          duration: Number.isFinite(video.duration) ? video.duration : 0,
+        });
+      };
+      video.onloadedmetadata = done;
+      video.onerror = () => resolve(null);
+      video.src = src;
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => {
+      resolve(
+        img.naturalWidth > 0 && img.naturalHeight > 0
+          ? { width: img.naturalWidth, height: img.naturalHeight, duration: 0 }
+          : null
+      );
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
   });
 }
 
-function dataUrlToFile(dataUrl: string, baseName: string): File {
-  const arr = dataUrl.split(",");
-  const mimeMatch = arr[0].match(/:(.*?);/);
-  const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+function computeDefaultCropArea(
+  src: string,
+  targetAspect: number,
+  rotation = 0
+): Promise<{ x: number; y: number; width: number; height: number } | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      const swap = ((rotation % 360) + 360) % 360 === 90 || ((rotation % 360) + 360) % 360 === 270;
+      const nw = swap ? img.naturalHeight : img.naturalWidth;
+      const nh = swap ? img.naturalWidth : img.naturalHeight;
+      if (!nw || !nh) {
+        resolve(null);
+        return;
+      }
+      const safeAspect = targetAspect > 0 ? targetAspect : nw / nh;
+      const natAspect = nw / nh;
+      if (natAspect > safeAspect) {
+        const w = Math.max(1, Math.round(nh * safeAspect));
+        resolve({ x: Math.round((nw - w) / 2), y: 0, width: w, height: nh });
+      } else {
+        const h = Math.max(1, Math.round(nw / safeAspect));
+        resolve({ x: 0, y: Math.round((nh - h) / 2), width: nw, height: h });
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+async function previewSrcToFile(src: string, baseName: string): Promise<File> {
+  if (src.startsWith("data:")) {
+    const arr = src.split(",");
+    const mimeMatch = arr[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+    const ext =
+      mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new File([u8arr], `${baseName}_edited.${ext}`, { type: mime });
+  }
+  const blob = await fetch(src).then((r) => r.blob());
+  const mime = blob.type || "image/jpeg";
   const ext =
     mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-  const bstr = atob(arr[1]);
-  let n = bstr.length;
-  const u8arr = new Uint8Array(n);
-  while (n--) {
-    u8arr[n] = bstr.charCodeAt(n);
-  }
-  return new File([u8arr], `${baseName}_edited.${ext}`, { type: mime });
+  return new File([blob], `${baseName}_edited.${ext}`, { type: mime });
 }
 
 function moveItem<T>(arr: T[], from: number, to: number): T[] {
@@ -76,15 +155,20 @@ export default function UploadPost({
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<File[]>([]);
+  const createdUrlsRef = useRef<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Per-slide crop state
+  // Per-slide crop & orientation state
   const [crops, setCrops] = useState<{ x: number; y: number }[]>([]);
   const [zooms, setZooms] = useState<number[]>([]);
   const [aspects, setAspects] = useState<number[]>([]);
-  const [aspectKeys, setAspectKeys] = useState<
-    ("original" | "1:1" | "4:5" | "16:9")[]
-  >([]);
+  const [aspectKeys, setAspectKeys] = useState<AspectKey[]>([]);
+  const [rotations, setRotations] = useState<number[]>([]);
+  const [flipHs, setFlipHs] = useState<boolean[]>([]);
+  const [videoEditConfigs, setVideoEditConfigs] = useState<PostVideoEditConfig[]>(
+    []
+  );
+
   const [isProcessingCrop, setIsProcessingCrop] = useState(false);
   const [isProcessingEdit, setIsProcessingEdit] = useState(false);
   const cropInFlight = useRef(false);
@@ -122,12 +206,29 @@ export default function UploadPost({
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
 
+  const revokeAllCreatedUrls = useCallback(() => {
+    createdUrlsRef.current.forEach((u) => {
+      try {
+        URL.revokeObjectURL(u);
+      } catch {
+        // Ignore already revoked URLs
+      }
+    });
+    createdUrlsRef.current = [];
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsVisible(true);
     }, 10);
     return () => clearTimeout(timer);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeAllCreatedUrls();
+    };
+  }, [revokeAllCreatedUrls]);
 
   const handleCloseLoading = useCallback(() => {
     if (uploadStatus === "uploading") return;
@@ -171,10 +272,20 @@ export default function UploadPost({
       .slice(0, MAX_CAROUSEL_ITEMS);
 
     if (validFiles.length === 0) return;
-    const previews = await Promise.all(validFiles.map(readFileAsDataUrl));
+    revokeAllCreatedUrls();
+    const previews = validFiles.map((file) => {
+      const url = URL.createObjectURL(file);
+      createdUrlsRef.current.push(url);
+      return url;
+    });
     const types = validFiles.map(
       (file) => file.type.split("/")[0] as "image" | "video"
     );
+    const measuredMetas = await Promise.all(
+      previews.map((src, idx) => measureMediaMeta(src, types[idx]))
+    );
+    const initialAspectKeys: AspectKey[] = validFiles.map(() => "1:1");
+    const initialAspects: number[] = validFiles.map(() => 1);
 
     filesRef.current = validFiles;
     setMediaPreviews(previews);
@@ -183,8 +294,11 @@ export default function UploadPost({
     setStep("crop");
     setCrops(Array.from({ length: validFiles.length }, () => ({ x: 0, y: 0 })));
     setZooms(Array(validFiles.length).fill(1));
-    setAspects(Array(validFiles.length).fill(1));
-    setAspectKeys(Array(validFiles.length).fill("1:1"));
+    setAspects(initialAspects);
+    setAspectKeys(initialAspectKeys);
+    setRotations(Array(validFiles.length).fill(0));
+    setFlipHs(Array(validFiles.length).fill(false));
+    setVideoEditConfigs(measuredMetas.map((m) => createDefaultVideoConfig(m)));
     setCropError("");
     setCroppedAreaPixelsArr(Array(validFiles.length).fill(null));
     setCroppedMediaPreviews(Array(validFiles.length).fill(null));
@@ -214,10 +328,19 @@ export default function UploadPost({
       .slice(0, remaining);
 
     if (validFiles.length === 0) return;
-    const newPreviews = await Promise.all(validFiles.map(readFileAsDataUrl));
+    const newPreviews = validFiles.map((file) => {
+      const url = URL.createObjectURL(file);
+      createdUrlsRef.current.push(url);
+      return url;
+    });
     const newTypes = validFiles.map(
       (file) => file.type.split("/")[0] as "image" | "video"
     );
+    const measuredMetas = await Promise.all(
+      newPreviews.map((src, idx) => measureMediaMeta(src, newTypes[idx]))
+    );
+    const nextKeys: AspectKey[] = validFiles.map(() => "1:1");
+    const nextAspects: number[] = validFiles.map(() => 1);
     const startIndex = filesRef.current.length;
 
     filesRef.current = [...filesRef.current, ...validFiles];
@@ -228,10 +351,13 @@ export default function UploadPost({
       ...Array.from({ length: validFiles.length }, () => ({ x: 0, y: 0 })),
     ]);
     setZooms((prev) => [...prev, ...Array(validFiles.length).fill(1)]);
-    setAspects((prev) => [...prev, ...Array(validFiles.length).fill(1)]);
-    setAspectKeys((prev) => [
+    setAspects((prev) => [...prev, ...nextAspects]);
+    setAspectKeys((prev) => [...prev, ...nextKeys]);
+    setRotations((prev) => [...prev, ...Array(validFiles.length).fill(0)]);
+    setFlipHs((prev) => [...prev, ...Array(validFiles.length).fill(false)]);
+    setVideoEditConfigs((prev) => [
       ...prev,
-      ...Array(validFiles.length).fill("1:1"),
+      ...measuredMetas.map((m) => createDefaultVideoConfig(m)),
     ]);
     setCroppedAreaPixelsArr((prev) => [
       ...prev,
@@ -268,6 +394,9 @@ export default function UploadPost({
     setZooms((prev) => prev.filter((_, i) => i !== index));
     setAspects((prev) => prev.filter((_, i) => i !== index));
     setAspectKeys((prev) => prev.filter((_, i) => i !== index));
+    setRotations((prev) => prev.filter((_, i) => i !== index));
+    setFlipHs((prev) => prev.filter((_, i) => i !== index));
+    setVideoEditConfigs((prev) => prev.filter((_, i) => i !== index));
     setCroppedAreaPixelsArr((prev) => prev.filter((_, i) => i !== index));
     setCroppedMediaPreviews((prev) => prev.filter((_, i) => i !== index));
     setEditedMediaPreviews((prev) => prev.filter((_, i) => i !== index));
@@ -298,6 +427,9 @@ export default function UploadPost({
       setZooms((prev) => moveItem(prev, fromIndex, toIndex));
       setAspects((prev) => moveItem(prev, fromIndex, toIndex));
       setAspectKeys((prev) => moveItem(prev, fromIndex, toIndex));
+      setRotations((prev) => moveItem(prev, fromIndex, toIndex));
+      setFlipHs((prev) => moveItem(prev, fromIndex, toIndex));
+      setVideoEditConfigs((prev) => moveItem(prev, fromIndex, toIndex));
       setCroppedAreaPixelsArr((prev) => moveItem(prev, fromIndex, toIndex));
       setCroppedMediaPreviews((prev) => moveItem(prev, fromIndex, toIndex));
       setEditedMediaPreviews((prev) => moveItem(prev, fromIndex, toIndex));
@@ -336,10 +468,13 @@ export default function UploadPost({
   const handleZoomChange = (zoom: number) => {
     setZooms((prev) => prev.map((z, i) => (i === currentIndex ? zoom : z)));
   };
-  const handleAspectChange = (
-    aspect: number,
-    key?: "original" | "1:1" | "4:5" | "16:9"
-  ) => {
+  const handleRotationChange = (deg: number) => {
+    setRotations((prev) => prev.map((r, i) => (i === currentIndex ? deg : r)));
+  };
+  const handleFlipHChange = (flip: boolean) => {
+    setFlipHs((prev) => prev.map((f, i) => (i === currentIndex ? flip : f)));
+  };
+  const handleAspectChange = (aspect: number, key?: AspectKey) => {
     setAspects((prev) =>
       prev.map((value, i) => (i === currentIndex ? aspect : value))
     );
@@ -359,6 +494,15 @@ export default function UploadPost({
       prev.map((a, i) => (i === currentIndex ? area : a))
     );
   };
+
+  const handleUpdateVideoEdit = useCallback(
+    (patch: Partial<PostVideoEditConfig>) => {
+      setVideoEditConfigs((prev) =>
+        prev.map((cfg, i) => (i === currentIndex ? { ...cfg, ...patch } : cfg))
+      );
+    },
+    [currentIndex]
+  );
 
   const handleSelectFilter = (id: string) => {
     setFilterIds((prev) =>
@@ -401,9 +545,19 @@ export default function UploadPost({
         const nextCropped = await Promise.all(
           mediaPreviews.map(async (src, idx) => {
             if (mediaTypes[idx] !== "image") return null;
-            const area = croppedAreaPixelsArr[idx];
+            const rot = rotations[idx] || 0;
+            const flip = Boolean(flipHs[idx]);
+            let area = croppedAreaPixelsArr[idx];
+            if (!area) {
+              const targetAsp =
+                aspectKeys[idx] === "original" ? 0 : aspects[idx] || 1;
+              area = await computeDefaultCropArea(src, targetAsp, rot);
+            }
             if (!area) return src;
-            return cropImageFromPixels(src, area);
+            return cropImageFromPixels(src, area, {
+              rotation: rot,
+              flipH: flip,
+            });
           })
         );
         setCroppedMediaPreviews(nextCropped);
@@ -453,9 +607,11 @@ export default function UploadPost({
       setStep("crop");
       setCurrentIndex(0);
     } else {
+      revokeAllCreatedUrls();
       setStep("select");
       setMediaPreviews([]);
       setMediaTypes([]);
+      setVideoEditConfigs([]);
       filesRef.current = [];
     }
   };
@@ -474,16 +630,45 @@ export default function UploadPost({
 
       for (let i = 0; i < filesRef.current.length; i++) {
         const rawFile = filesRef.current[i];
-        const finalDataUrl =
+        const finalPreview =
           mediaTypes[i] === "image"
             ? editedMediaPreviews[i] || croppedMediaPreviews[i]
             : null;
-        if (finalDataUrl) {
+        if (finalPreview) {
           const baseName = rawFile.name.replace(/\.[^.]+$/, "") || `photo_${i + 1}`;
-          formData.append("files", dataUrlToFile(finalDataUrl, baseName));
+          const editedFile = await previewSrcToFile(finalPreview, baseName);
+          formData.append("files", editedFile);
         } else {
           formData.append("files", rawFile);
         }
+      }
+
+      const serializedVideoOptions = mediaTypes.map((kind, i) => {
+        if (kind !== "video") return null;
+        const cfg = videoEditConfigs[i];
+        if (!cfg) return null;
+        const area = croppedAreaPixelsArr[i];
+        const hasRealVideoDims = cfg.width > 0 && cfg.height > 0;
+        const isCropped =
+          hasRealVideoDims &&
+          Boolean(area) &&
+          (area!.x > 2 ||
+            area!.y > 2 ||
+            area!.width < cfg.width - 4 ||
+            area!.height < cfg.height - 4);
+        return {
+          duration: cfg.duration,
+          trimStart: Number(cfg.trimStart.toFixed(2)),
+          trimEnd: Number(cfg.trimEnd.toFixed(2)),
+          muteOriginalAudio: Boolean(cfg.muteOriginalAudio),
+          coverTime: Number(cfg.coverTime.toFixed(2)),
+          customCoverDataUrl: cfg.customCoverUrl || null,
+          aspectKey: aspectKeys[i] || "original",
+          cropArea: isCropped ? area : null,
+        };
+      });
+      if (serializedVideoOptions.some(Boolean)) {
+        formData.append("videoOptions", JSON.stringify(serializedVideoOptions));
       }
 
       formData.append("caption", caption);
@@ -512,6 +697,9 @@ export default function UploadPost({
       setIsUploading(false);
     }
   };
+
+  const activeVideoConfig =
+    videoEditConfigs[currentIndex] || createDefaultVideoConfig(null);
 
   return (
     <>
@@ -548,10 +736,24 @@ export default function UploadPost({
                   zoom: zooms[currentIndex] || 1,
                   aspect: aspects[currentIndex] || 1,
                   aspectKey: aspectKeys[currentIndex] || "1:1",
+                  rotation: rotations[currentIndex] || 0,
+                  flipH: Boolean(flipHs[currentIndex]),
                   setAspect: handleAspectChange,
                   setCrop: handleCropChange,
                   setZoom: handleZoomChange,
+                  setRotation: handleRotationChange,
+                  setFlipH: handleFlipHChange,
                   setCroppedAreaPixels: handleCroppedAreaPixels,
+                }
+              : undefined
+          }
+          videoEdit={
+            mediaTypes[currentIndex] === "video"
+              ? {
+                  config: activeVideoConfig,
+                  aspectKey: aspectKeys[currentIndex] || "1:1",
+                  aspect: aspects[currentIndex] || 1,
+                  onUpdate: handleUpdateVideoEdit,
                 }
               : undefined
           }

@@ -151,6 +151,26 @@ main {
   overflow-x: hidden !important;
 }
 
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px;
+  }
+
+  main {
+    margin-left: 280px;
+  }
+}
+
+@media (min-width: 2400px) {
+  html {
+    font-size: 20px;
+  }
+
+  main {
+    margin-left: 330px;
+  }
+}
+
 @media (max-width: 1264px) {
   main {
     margin-left: 72px;
@@ -176,6 +196,17 @@ main {
   main[data-page="explore"],
   main[data-page="profile"] {
     margin-left: 72px !important;
+  }
+}
+
+@media (min-width: 2400px) {
+  main[data-page="setting"],
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
+    margin-left: 84px !important;
   }
 }
 

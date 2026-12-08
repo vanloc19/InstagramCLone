@@ -221,14 +221,14 @@ export default function Setting() {
       </aside>
 
       {/* Main Centered Content Column */}
-      <main className={styles.main}>
+      <section className={styles.main}>
         <div className={styles.mainInner}>
           <h2 className={styles.sectionHeading}>
             {activeTabMeta?.label || "Chỉnh sửa trang cá nhân"}
           </h2>
           {renderTabContent()}
         </div>
-      </main>
+      </section>
 
       {/* Instagram-style Stacked Logout Modal */}
       {showLogoutModal && (

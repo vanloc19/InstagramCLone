@@ -91,6 +91,7 @@ function setGlobalVolumeState(nextVol: number) {
 
 interface VideoPlayerProps {
   src: string;
+  posterUrl?: string;
   caption?: string;
   initialTime?: number;
   className?: string;
@@ -121,6 +122,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
   (
     {
       src,
+      posterUrl: posterUrlProp,
       caption,
       initialTime = 0,
       className,
@@ -207,7 +209,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       if (fallbackStage === 2 && src && src !== primarySrc) return src;
       return primarySrc;
     }, [fallbackStage, primarySrc, src]);
-    const posterSrc = useMemo(() => getVideoPosterUrl(src), [src]);
+    const posterSrc = useMemo(
+      () => posterUrlProp || getVideoPosterUrl(src),
+      [posterUrlProp, src]
+    );
 
     const getActiveVideo = useCallback((): HTMLVideoElement | null => {
       return sharedVideoRef.current || localRef.current;
@@ -424,9 +429,16 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.volume = globalVolume;
       setIsMutedState(desiredMuted);
 
+      const syncValidDuration = (v: HTMLVideoElement) => {
+        if (Number.isFinite(v.duration) && v.duration > 0) {
+          setDuration(v.duration);
+        }
+      };
+
       const handleTimeUpdate = () => {
         if (!isCurrent()) return;
-        const t = video.currentTime;
+        syncValidDuration(video);
+        const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
         if (t > 0) {
           setSharedFrameReady(true);
           setHasFirstFrame(true);
@@ -434,11 +446,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setCurrentTime(t);
       };
 
+      const handleDurationChange = () => {
+        if (!isCurrent()) return;
+        syncValidDuration(video);
+      };
+
       const handleLoadedMetadata = (ev: Event) => {
         if (!isCurrent()) return;
-        if (!isNaN(video.duration)) {
-          setDuration(video.duration);
-        }
+        syncValidDuration(video);
         if (initialTimeRef.current > 0 && video.currentTime < 0.1) {
           video.currentTime = initialTimeRef.current;
         }
@@ -452,6 +467,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handleLoadedData = () => {
         if (!isCurrent()) return;
+        syncValidDuration(video);
         setHasError(false);
         setSharedFrameReady(true);
         setHasFirstFrame(true);
@@ -462,6 +478,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       const handleCanPlay = () => {
         if (!isCurrent()) return;
+        syncValidDuration(video);
         setHasError(false);
         setSharedFrameReady(true);
         setHasFirstFrame(true);
@@ -538,6 +555,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       };
 
       video.addEventListener("timeupdate", handleTimeUpdate);
+      video.addEventListener("durationchange", handleDurationChange);
       video.addEventListener("loadedmetadata", handleLoadedMetadata);
       video.addEventListener("loadeddata", handleLoadedData);
       video.addEventListener("canplay", handleCanPlay);
@@ -549,6 +567,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
       detachListeners = () => {
         video.removeEventListener("timeupdate", handleTimeUpdate);
+        video.removeEventListener("durationchange", handleDurationChange);
         video.removeEventListener("loadedmetadata", handleLoadedMetadata);
         video.removeEventListener("loadeddata", handleLoadedData);
         video.removeEventListener("canplay", handleCanPlay);
@@ -905,14 +924,19 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     };
 
     const formatTime = (time: number) => {
-      if (isNaN(time) || time === 0) return "0:00";
+      if (!Number.isFinite(time) || time <= 0) return "0:00";
       const minutes = Math.floor(time / 60);
       const seconds = Math.floor(time % 60);
       return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
     };
 
+    const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    const safeCurrentTime =
+      safeDuration > 0
+        ? Math.max(0, Math.min(safeDuration, Number.isFinite(currentTime) ? currentTime : 0))
+        : 0;
     const progressPercent =
-      duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+      safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
 
     return (
       <div
@@ -955,7 +979,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onTimeUpdate={() => {
             if (shouldUseSharedPool) return;
             if (localRef.current) {
-              const t = localRef.current.currentTime;
+              const v = localRef.current;
+              if (Number.isFinite(v.duration) && v.duration > 0) {
+                setDuration(v.duration);
+              }
+              const t = Number.isFinite(v.currentTime) ? v.currentTime : 0;
               if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
               setCurrentTime(t);
               if (isModalPlayer) {
@@ -963,9 +991,17 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               }
             }
           }}
+          onDurationChange={() => {
+            if (shouldUseSharedPool) return;
+            if (localRef.current && Number.isFinite(localRef.current.duration) && localRef.current.duration > 0) {
+              setDuration(localRef.current.duration);
+            }
+          }}
           onLoadedMetadata={(e) => {
             if (!shouldUseSharedPool && localRef.current) {
-              setDuration(localRef.current.duration);
+              if (Number.isFinite(localRef.current.duration) && localRef.current.duration > 0) {
+                setDuration(localRef.current.duration);
+              }
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {
                 localRef.current.currentTime = initialTime;
               }
@@ -1243,13 +1279,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         </div>
 
         {/* Sleek bottom scrub bar shown on hover or while paused */}
-        {showProgressBar && (showControls || !isPlayingState) && duration > 0 && (
+        {showProgressBar && (showControls || !isPlayingState) && safeDuration > 0 && (
           <div
             className={styles.controls}
             onClick={(e) => e.stopPropagation()}
           >
             <span className={styles.time}>
-              {formatTime(currentTime)} / {formatTime(duration)}
+              {formatTime(safeCurrentTime)} / {formatTime(safeDuration)}
             </span>
             <div className={styles.progressTrack}>
               <div
@@ -1259,8 +1295,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               <input
                 type="range"
                 min={0}
-                max={duration || 0}
-                value={currentTime}
+                max={safeDuration}
+                value={safeCurrentTime}
                 step={0.1}
                 onChange={handleSeek}
                 className={styles.progressInput}

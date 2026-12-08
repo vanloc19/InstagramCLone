@@ -122,6 +122,7 @@ export default function CropStep({
   onReorderMedia,
   maxItems = 10,
   crop,
+  videoEdit,
   includeVerticalRatio = false,
 }: Pick<
   UploadPostProps,
@@ -136,14 +137,20 @@ export default function CropStep({
   | "onReorderMedia"
   | "maxItems"
   | "crop"
+  | "videoEdit"
   | "croppedAreaPixels"
 > & { includeVerticalRatio?: boolean }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const addMoreInputRef = useRef<HTMLInputElement>(null);
   const galleryTrackRef = useRef<HTMLDivElement>(null);
   const thumbRefs = useRef<(HTMLDivElement | null)[]>([]);
   const suppressThumbClickRef = useRef(false);
+
+  const [videoMetaLoaded, setVideoMetaLoaded] = useState(false);
+  const [videoMetaDuration, setVideoMetaDuration] = useState(0);
+  const [videoCodecUnsupported, setVideoCodecUnsupported] = useState(false);
 
   const [galleryCanScrollLeft, setGalleryCanScrollLeft] = useState(false);
   const [galleryCanScrollRight, setGalleryCanScrollRight] = useState(false);
@@ -199,10 +206,17 @@ export default function CropStep({
     }
   }, [mediaPreview]);
 
-  const isImageReady = naturalSize.width > 0 && naturalSize.height > 0;
+  const isMediaReady = naturalSize.width > 0 && naturalSize.height > 0;
+  const videoMuted = Boolean(videoEdit?.config.muteOriginalAudio);
+  const videoDuration =
+    videoEdit?.config.duration && videoEdit.config.duration > 0
+      ? videoEdit.config.duration
+      : videoMetaDuration;
 
-  const naturalAspect = isImageReady
+  const naturalAspect = isMediaReady
     ? naturalSize.width / naturalSize.height
+    : mediaType === "video"
+    ? 9 / 16
     : 1;
 
   const activeAspectKey: AspectKey = crop?.aspectKey || "1:1";
@@ -226,7 +240,7 @@ export default function CropStep({
 
   const zoom = crop?.zoom ?? 1;
 
-  // Image covers 100% of the active crop viewport edge-to-edge at zoom=1
+  // Media (image OR video) covers 100% of the active crop viewport edge-to-edge at zoom=1
   const { baseScale, renderW, renderH, maxX, maxY } = useMemo(() => {
     if (naturalSize.width <= 0 || naturalSize.height <= 0) {
       return {
@@ -254,19 +268,19 @@ export default function CropStep({
 
   const rawCropX = crop?.crop.x ?? 0;
   const rawCropY = crop?.crop.y ?? 0;
-  const clampedCropX = isImageReady ? clamp(rawCropX, -maxX, maxX) : rawCropX;
-  const clampedCropY = isImageReady ? clamp(rawCropY, -maxY, maxY) : rawCropY;
+  const clampedCropX = isMediaReady ? clamp(rawCropX, -maxX, maxX) : rawCropX;
+  const clampedCropY = isMediaReady ? clamp(rawCropY, -maxY, maxY) : rawCropY;
 
   const displayX = dragOffset ? dragOffset.x : clampedCropX;
   const displayY = dragOffset ? dragOffset.y : clampedCropY;
 
-  // Sync pixel-accurate crop rectangle whenever geometry / pan / zoom / aspect settles
+  // Sync pixel-accurate crop rectangle whenever geometry / pan / zoom / aspect settles (both image & video)
   const lastPixelKeyRef = useRef("");
   const setCroppedAreaPixels = crop?.setCroppedAreaPixels;
   useEffect(() => {
     if (
       !setCroppedAreaPixels ||
-      mediaType !== "image" ||
+      (mediaType !== "image" && mediaType !== "video") ||
       naturalSize.width <= 0 ||
       naturalSize.height <= 0 ||
       baseScale <= 0
@@ -309,10 +323,10 @@ export default function CropStep({
     clampedCropY,
   ]);
 
-  // Keep persisted pan clamped when aspect ratio or zoom decreases (only after image dimensions load)
+  // Keep persisted pan clamped when aspect ratio or zoom decreases (only after media dimensions load)
   const setCropFn = crop?.setCrop;
   useEffect(() => {
-    if (!setCropFn || isDragging || !isImageReady) return;
+    if (!setCropFn || isDragging || !isMediaReady) return;
     if (
       Math.abs(rawCropX - clampedCropX) > 0.5 ||
       Math.abs(rawCropY - clampedCropY) > 0.5
@@ -322,7 +336,7 @@ export default function CropStep({
   }, [
     setCropFn,
     isDragging,
-    isImageReady,
+    isMediaReady,
     rawCropX,
     rawCropY,
     clampedCropX,
@@ -330,7 +344,7 @@ export default function CropStep({
   ]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (mediaType !== "image" || !crop || e.button !== 0) return;
+    if ((mediaType !== "image" && mediaType !== "video") || !crop || e.button !== 0) return;
     if (openTool) setOpenTool(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerStartRef.current = {
@@ -365,6 +379,14 @@ export default function CropStep({
       }
       const dx = e.clientX - start.clientX;
       const dy = e.clientY - start.clientY;
+      // Clean click (< 4px move) on video toggles play/pause without interfering with drag-to-crop
+      if (mediaType === "video" && Math.hypot(dx, dy) < 4) {
+        const v = videoRef.current;
+        if (v) {
+          if (v.paused) v.play().catch(() => {});
+          else v.pause();
+        }
+      }
       const snappedX = clamp(start.originX + dx, -maxX, maxX);
       const snappedY = clamp(start.originY + dy, -maxY, maxY);
       pointerStartRef.current = null;
@@ -372,18 +394,18 @@ export default function CropStep({
       setDragOffset(null);
       crop?.setCrop({ x: snappedX, y: snappedY });
     },
-    [crop, maxX, maxY]
+    [crop, maxX, maxY, mediaType]
   );
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (mediaType !== "image" || !crop) return;
+    if ((mediaType !== "image" && mediaType !== "video") || !crop) return;
     e.preventDefault();
     const nextZoom = clamp(Number((zoom - e.deltaY * 0.0018).toFixed(3)), 1, 3);
     crop.setZoom(nextZoom);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (mediaType !== "image" || !crop) return;
+    if ((mediaType !== "image" && mediaType !== "video") || !crop) return;
     const step = 12;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
@@ -400,15 +422,23 @@ export default function CropStep({
     }
   };
 
-  const ratioOptions: { key: AspectKey; label: string; value: number }[] = [
-    ...(includeVerticalRatio
-      ? [{ key: "9:16" as const, label: "9:16", value: 9 / 16 }]
-      : []),
-    { key: "original", label: "Gốc", value: naturalAspect },
-    { key: "1:1", label: "1:1", value: 1 },
-    { key: "4:5", label: "4:5", value: 4 / 5 },
-    { key: "16:9", label: "16:9", value: 16 / 9 },
-  ];
+  const ratioOptions: { key: AspectKey; label: string; value: number }[] =
+    mediaType === "video"
+      ? [
+          { key: "original", label: "Gốc", value: naturalAspect },
+          { key: "1:1", label: "1:1", value: 1 },
+          { key: "9:16", label: "9:16", value: 9 / 16 },
+          { key: "16:9", label: "16:9", value: 16 / 9 },
+        ]
+      : [
+          ...(includeVerticalRatio
+            ? [{ key: "9:16" as const, label: "9:16", value: 9 / 16 }]
+            : []),
+          { key: "original", label: "Gốc", value: naturalAspect },
+          { key: "1:1", label: "1:1", value: 1 },
+          { key: "4:5", label: "4:5", value: 4 / 5 },
+          { key: "16:9", label: "16:9", value: 16 / 9 },
+        ];
 
   const isInteracting = isDragging || isZooming;
   const isModified = Boolean(
@@ -538,7 +568,7 @@ export default function CropStep({
       }}
     >
       <div ref={stageRef} className={styles.cropImageContainer}>
-        {mediaType === "image" && mediaPreview && crop && (
+        {(mediaType === "image" || mediaType === "video") && mediaPreview && crop && (
           <div
             className={`${styles.cropViewport} ${
               isDragging ? styles.cropViewportDragging : ""
@@ -549,7 +579,11 @@ export default function CropStep({
             }}
             tabIndex={0}
             role="application"
-            aria-label="Kéo để căn chỉnh ảnh trong khung cắt"
+            aria-label={
+              mediaType === "video"
+                ? "Kéo để căn chỉnh video trong khung cắt"
+                : "Kéo để căn chỉnh ảnh trong khung cắt"
+            }
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={finishDrag}
@@ -557,32 +591,97 @@ export default function CropStep({
             onWheel={handleWheel}
             onKeyDown={handleKeyDown}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              ref={imgRef}
-              src={mediaPreview}
-              alt="Xem trước vùng cắt"
-              draggable={false}
-              className={`${styles.cropImg} ${
-                isDragging || !isImageReady ? styles.cropImgDragging : ""
-              }`}
-              style={{
-                width: `${renderW}px`,
-                height: `${renderH}px`,
-                transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
-              }}
-              onLoad={(e) => {
-                const img = e.currentTarget;
-                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                  setNaturalSize({
-                    width: img.naturalWidth,
-                    height: img.naturalHeight,
-                  });
-                }
-              }}
-            />
+            {mediaType === "image" ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                ref={imgRef}
+                src={mediaPreview}
+                alt="Xem trước vùng cắt"
+                draggable={false}
+                className={`${styles.cropImg} ${
+                  isDragging || !isMediaReady ? styles.cropImgDragging : ""
+                }`}
+                style={{
+                  width: `${renderW}px`,
+                  height: `${renderH}px`,
+                  transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
+                }}
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    setNaturalSize({
+                      width: img.naturalWidth,
+                      height: img.naturalHeight,
+                    });
+                  }
+                }}
+              />
+            ) : (
+              <>
+                <video
+                  ref={videoRef}
+                  src={mediaPreview}
+                  autoPlay
+                  loop
+                  muted={videoMuted}
+                  playsInline
+                  className={`${styles.cropImg} ${
+                    isDragging || !isMediaReady ? styles.cropImgDragging : ""
+                  }`}
+                  style={{
+                    width: `${renderW}px`,
+                    height: `${renderH}px`,
+                    transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
+                    objectFit: "cover",
+                  }}
+                  onLoadedMetadata={(e) => {
+                    const v = e.currentTarget;
+                    const dur = Number.isFinite(v.duration) ? v.duration : 0;
+                    setVideoMetaLoaded(true);
+                    setVideoMetaDuration(dur);
+                    if (v.videoWidth > 0 && v.videoHeight > 0) {
+                      setVideoCodecUnsupported(false);
+                      setNaturalSize({
+                        width: v.videoWidth,
+                        height: v.videoHeight,
+                      });
+                    } else {
+                      setVideoCodecUnsupported(dur > 0);
+                      setNaturalSize({ width: 576, height: 1024 });
+                    }
+                    if (videoEdit && dur > 0) {
+                      const prev = videoEdit.config;
+                      const patch: Partial<typeof prev> = {};
+                      if (Math.abs(prev.duration - dur) > 0.2) patch.duration = dur;
+                      if (prev.trimEnd <= 0 || prev.trimEnd > dur + 0.1) patch.trimEnd = dur;
+                      if (v.videoWidth > 0 && prev.width !== v.videoWidth) patch.width = v.videoWidth;
+                      if (v.videoHeight > 0 && prev.height !== v.videoHeight) patch.height = v.videoHeight;
+                      if (Object.keys(patch).length > 0) {
+                        videoEdit.onUpdate(patch);
+                      }
+                    }
+                  }}
+                  onTimeUpdate={(e) => {
+                    const v = e.currentTarget;
+                    if (videoEdit && videoEdit.config.trimEnd > videoEdit.config.trimStart + 0.5) {
+                      if (v.currentTime >= videoEdit.config.trimEnd) {
+                        v.currentTime = videoEdit.config.trimStart;
+                      }
+                    }
+                  }}
+                />
+                {videoMetaLoaded && videoCodecUnsupported && videoDuration > 0 && (
+                  <div className={styles.videoCodecNotice}>
+                    <strong>Video chuẩn HEVC (H.265)</strong>
+                    <span>
+                      Trình duyệt không giải mã được hình xem trước (âm thanh vẫn phát). Hệ thống sẽ tự chuyển sang H.264 khi đăng.
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
 
-            {/* Crisp Instagram 3x3 rule-of-thirds grid — fades in smoothly while dragging/zooming */}
+            {/* Crisp Instagram 3x3 rule-of-thirds grid — shared 100% by both image and video */}
             <div
               className={`${styles.cropGrid} ${
                 isInteracting ? styles.cropGridVisible : ""
@@ -595,18 +694,6 @@ export default function CropStep({
               <span className={styles.gridH2} />
             </div>
           </div>
-        )}
-
-        {mediaType === "video" && mediaPreview && (
-          <video
-            className={styles.cropVideo}
-            src={mediaPreview}
-            controls
-            controlsList="nodownload noremoteplayback"
-            autoPlay
-            loop
-            playsInline
-          />
         )}
 
         {/* Multi-media carousel prev/next arrows */}
@@ -660,7 +747,7 @@ export default function CropStep({
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className={styles.leftControls}>
-            {mediaType === "image" && crop && (
+            {(mediaType === "image" || mediaType === "video") && crop && (
               <>
                 <div className={styles.toolAnchor}>
                   {openTool === "ratio" && (
@@ -710,52 +797,54 @@ export default function CropStep({
                   </button>
                 </div>
 
-                <div className={styles.toolAnchor}>
-                  {openTool === "zoom" && (
-                    <div
-                      id="crop-zoom"
-                      className={styles.zoomPopover}
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") setOpenTool(null);
-                      }}
+                {mediaType === "image" && (
+                  <div className={styles.toolAnchor}>
+                    {openTool === "zoom" && (
+                      <div
+                        id="crop-zoom"
+                        className={styles.zoomPopover}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") setOpenTool(null);
+                        }}
+                      >
+                        <input
+                          type="range"
+                          aria-label="Thu phóng"
+                          min={1}
+                          max={3}
+                          step={0.01}
+                          value={zoom}
+                          aria-valuetext={`${Math.round(zoom * 100)}%`}
+                          style={
+                            {
+                              "--fill-pct": `${zoomPercent}%`,
+                            } as React.CSSProperties
+                          }
+                          onChange={(event) =>
+                            crop.setZoom(Number(event.target.value))
+                          }
+                          onPointerDown={() => setIsZooming(true)}
+                          onPointerUp={() => setIsZooming(false)}
+                          onBlur={() => setIsZooming(false)}
+                        />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={`${styles.floatBtn} ${
+                        openTool === "zoom" ? styles.floatBtnActive : ""
+                      }`}
+                      aria-label="Thu phóng"
+                      aria-expanded={openTool === "zoom"}
+                      aria-controls="crop-zoom"
+                      onClick={() =>
+                        setOpenTool((prev) => (prev === "zoom" ? null : "zoom"))
+                      }
                     >
-                      <input
-                        type="range"
-                        aria-label="Thu phóng ảnh"
-                        min={1}
-                        max={3}
-                        step={0.01}
-                        value={zoom}
-                        aria-valuetext={`${Math.round(zoom * 100)}%`}
-                        style={
-                          {
-                            "--fill-pct": `${zoomPercent}%`,
-                          } as React.CSSProperties
-                        }
-                        onChange={(event) =>
-                          crop.setZoom(Number(event.target.value))
-                        }
-                        onPointerDown={() => setIsZooming(true)}
-                        onPointerUp={() => setIsZooming(false)}
-                        onBlur={() => setIsZooming(false)}
-                      />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    className={`${styles.floatBtn} ${
-                      openTool === "zoom" ? styles.floatBtnActive : ""
-                    }`}
-                    aria-label="Thu phóng"
-                    aria-expanded={openTool === "zoom"}
-                    aria-controls="crop-zoom"
-                    onClick={() =>
-                      setOpenTool((prev) => (prev === "zoom" ? null : "zoom"))
-                    }
-                  >
-                    <ZoomIn size={17} strokeWidth={2.1} />
-                  </button>
-                </div>
+                      <ZoomIn size={17} strokeWidth={2.1} />
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </div>

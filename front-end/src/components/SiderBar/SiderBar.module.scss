@@ -417,3 +417,121 @@
     }
   }
 }
+
+/* Large desktop & ultrawide scaling (leaves <= 1919px / 1440px untouched) */
+@media (min-width: 1920px) {
+  .sidebar {
+    width: 280px;
+    padding: 20px 16px 24px 16px;
+  }
+
+  .logo {
+    margin-top: 14px;
+    margin-bottom: 26px;
+    height: 36px;
+  }
+
+  .logoExpanded,
+  .wordmarkSvg {
+    width: 120px;
+    height: 34px;
+  }
+
+  .nav {
+    gap: 8px;
+  }
+
+  .navItem {
+    padding: 13px 14px;
+    gap: 18px;
+    font-size: 17px;
+  }
+
+  .iconBox {
+    width: 28px;
+    height: 28px;
+
+    svg {
+      width: 26px;
+      height: 26px;
+    }
+  }
+
+  .avatar img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .sidebar.collapsed {
+    width: 72px;
+    padding: 16px 8px 20px 8px;
+
+    .navItem {
+      padding: 12px 5px;
+    }
+  }
+}
+
+@media (min-width: 2400px) {
+  .sidebar {
+    width: 330px;
+    padding: 24px 20px 28px 20px;
+  }
+
+  .logo {
+    margin-top: 18px;
+    margin-bottom: 30px;
+    height: 42px;
+  }
+
+  .logoExpanded,
+  .wordmarkSvg {
+    width: 138px;
+    height: 39px;
+  }
+
+  .nav {
+    gap: 10px;
+  }
+
+  .navItem {
+    padding: 15px 16px;
+    gap: 20px;
+    font-size: 19px;
+    border-radius: 10px;
+  }
+
+  .iconBox {
+    width: 32px;
+    height: 32px;
+
+    svg {
+      width: 30px;
+      height: 30px;
+    }
+  }
+
+  .avatar img {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sidebar.collapsed {
+    width: 84px;
+    padding: 20px 10px 24px 10px;
+
+    .logoCollapsed {
+      width: 30px;
+      height: 30px;
+
+      svg {
+        width: 30px;
+        height: 30px;
+      }
+    }
+
+    .navItem {
+      padding: 14px 6px;
+    }
+  }
+}

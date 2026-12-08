@@ -81,6 +81,7 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
     if (cached && Array.isArray(cached.data)) {
       setHighlights(cached.data);
       setLoading(false);
+      if (cached.isFresh) return;
     } else {
       setLoading(true);
     }

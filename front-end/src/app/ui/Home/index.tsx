@@ -364,7 +364,7 @@ const PostItem = memo(
                             ? Math.max(0.65, naturalVideoAspect)
                             : naturalVideoAspect;
                         return {
-                          width: `min(100%, calc(min(88svh, 740px) * ${displayAspect}))`,
+                          width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
                           aspectRatio: String(displayAspect),
                           "--mobile-video-aspect": String(naturalVideoAspect),
                         } as React.CSSProperties;
@@ -390,6 +390,7 @@ const PostItem = memo(
                       videoRefs.current[post._id] = el;
                     }}
                     src={post.fileUrl}
+                    posterUrl={post.posterUrl}
                     autoPlay={isVisible}
                     loop
                     playsInline

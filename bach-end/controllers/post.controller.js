@@ -86,15 +86,107 @@ export const createPost = async (req, res) => {
       preparedFiles.push({ file, itemType });
     }
 
+    let parsedVideoOptions = [];
+    if (req.body?.videoOptions) {
+      try {
+        const rawOpts =
+          typeof req.body.videoOptions === "string"
+            ? JSON.parse(req.body.videoOptions)
+            : req.body.videoOptions;
+        if (Array.isArray(rawOpts)) parsedVideoOptions = rawOpts;
+      } catch {
+        parsedVideoOptions = [];
+      }
+    }
+
     // Upload all media items in parallel for dramatically faster multi-photo publishing
     const mediaItems = await Promise.all(
-      preparedFiles.map(async ({ file, itemType }) => {
+      preparedFiles.map(async ({ file, itemType }, idx) => {
         const uploaded =
           itemType === "video"
             ? await uploadVideo(file.path, "reels")
             : await uploadImage(file.path, "posts");
+        let finalUrl = uploaded.secure_url;
+        let posterUrl = "";
+        if (itemType === "video" && finalUrl.includes("/video/upload/")) {
+          const vOpt = parsedVideoOptions[idx];
+          if (vOpt && typeof vOpt === "object") {
+            const transforms = [];
+            let cropSegment = "";
+            const dur = Number(vOpt.duration) || Number(uploaded.duration) || 0;
+            const tStart = Math.max(0, Number(vOpt.trimStart) || 0);
+            const tEnd = Number(vOpt.trimEnd) || 0;
+            const coverTime = Math.max(0, Number(vOpt.coverTime) || 0);
+            const area = vOpt.cropArea;
+            if (
+              area &&
+              Number(area.width) > 0 &&
+              Number(area.height) > 0
+            ) {
+              const cx = Math.max(0, Math.round(Number(area.x) || 0));
+              const cy = Math.max(0, Math.round(Number(area.y) || 0));
+              const cw = Math.max(1, Math.round(Number(area.width)));
+              const ch = Math.max(1, Math.round(Number(area.height)));
+              cropSegment = `c_crop,w_${cw},h_${ch},x_${cx},y_${cy}`;
+              transforms.push(cropSegment);
+            }
+            if (tStart > 0.15) {
+              transforms.push(`so_${tStart.toFixed(1)}`);
+            }
+            if (tEnd > tStart + 0.5 && (dur <= 0 || tEnd < dur - 0.15)) {
+              const clipDur = Math.max(0.5, tEnd - tStart);
+              transforms.push(`du_${clipDur.toFixed(1)}`);
+            }
+            if (vOpt.muteOriginalAudio === true) {
+              transforms.push("ac_none");
+            }
+            if (transforms.length > 0) {
+              transforms.push("vc_h264");
+              if (vOpt.muteOriginalAudio !== true) {
+                transforms.push("ac_aac");
+              }
+              transforms.push("f_mp4", "q_auto");
+              finalUrl = finalUrl
+                .replace("/video/upload/", `/video/upload/${transforms.join(",")}/`)
+                .replace(/\.(mov|webm|avi|mkv|m4v)(\?.*)?$/i, ".mp4$2");
+            }
+
+            // Persist chosen Cover image: custom uploaded image OR exact chosen filmstrip frame (with crop)
+            if (
+              typeof vOpt.customCoverDataUrl === "string" &&
+              vOpt.customCoverDataUrl.startsWith("data:image/")
+            ) {
+              try {
+                const uploadedCover = await cloudinary.v2.uploader.upload(
+                  vOpt.customCoverDataUrl,
+                  {
+                    folder: "posts/covers",
+                    resource_type: "image",
+                  }
+                );
+                if (uploadedCover?.secure_url) {
+                  posterUrl = uploadedCover.secure_url;
+                }
+              } catch {
+                // Fall back to Cloudinary video frame poster below
+              }
+            }
+            if (!posterUrl && (coverTime > 0 || cropSegment)) {
+              const posterParts = [
+                ...(cropSegment ? [cropSegment] : []),
+                `so_${coverTime.toFixed(1)}`,
+                "f_jpg",
+                "q_auto",
+              ];
+              posterUrl = uploaded.secure_url
+                .replace("/video/upload/", `/video/upload/${posterParts.join(",")}/`)
+                .replace(/\.(mp4|mov|webm|avi|mkv|m4v)(\?.*)?$/i, ".jpg$2");
+            }
+          }
+        }
         return {
-          url: uploaded.secure_url,
+          url: finalUrl,
+          posterUrl,
           publicId: uploaded.public_id,
           type: itemType,
         };
@@ -106,6 +198,7 @@ export const createPost = async (req, res) => {
       caption,
       desc,
       fileUrl: primary.url,
+      posterUrl: primary.posterUrl || "",
       filePublicId: primary.publicId,
       type: primary.type,
       media: mediaItems,
@@ -1224,19 +1317,33 @@ export const getReels = async (req, res) => {
       return true;
     });
 
+    // Deduplicate virtual reels against real DB video URLs so no real post video ever appears under a virtual user
+    const realVideoUrlSet = new Set();
+    for (const rp of visibleReal) {
+      if (rp.fileUrl) realVideoUrlSet.add(rp.fileUrl);
+      if (Array.isArray(rp.media)) {
+        for (const m of rp.media) {
+          if (m?.url) realVideoUrlSet.add(m.url);
+        }
+      }
+    }
+
     // Strict priority tiers (each shuffled independently per visit):
     // 1. Real DB videos uploaded directly by accounts
     // 2. Priority real-audio uploaded videos (isPriorityRealVideo / hasNativeAudio === true)
     // 3. Silent stock videos wrapped with fallbackAudio strictly last
     const shuffledReal = seededShuffle(visibleReal, effectiveSeed);
+    const dedupedVirtualReels = VIRTUAL_REELS_FEED.filter(
+      (v) => v.fileUrl && !realVideoUrlSet.has(v.fileUrl)
+    );
     const priorityVirtualReels = seededShuffle(
-      VIRTUAL_REELS_FEED.filter(
+      dedupedVirtualReels.filter(
         (v) => v.isPriorityRealVideo === true || v.hasNativeAudio === true
       ),
       (effectiveSeed ^ 0x9e3779b9) >>> 0
     );
     const secondaryVirtualReels = seededShuffle(
-      VIRTUAL_REELS_FEED.filter(
+      dedupedVirtualReels.filter(
         (v) => !v.isPriorityRealVideo && v.hasNativeAudio === false
       ),
       (effectiveSeed ^ 0x5bd1e995) >>> 0

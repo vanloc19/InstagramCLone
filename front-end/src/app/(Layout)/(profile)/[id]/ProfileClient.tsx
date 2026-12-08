@@ -12,9 +12,14 @@ import {
   fetchAndCacheHighlights,
   fetchAndCacheProfile,
   fetchAndCacheProfilePosts,
+  getProfileHighlightsCacheKey,
+  getProfilePostsCacheKey,
+  PROFILE_HIGHLIGHTS_TTL_MS,
+  PROFILE_POSTS_TTL_MS,
   readProfileFromCache,
   writeProfileToCache,
 } from "@/utils/profilePrefetch";
+import { readSWR } from "@/utils/fastCache";
 
 function matchCurrentUser(
   currentUser: GetUserResponse["user"] | null,
@@ -79,12 +84,26 @@ export default function ProfileClient() {
       setLoading(true);
     }
 
-    // Kick off posts & highlights in PARALLEL with getUser (eliminates 2-round-trip waterfall)
-    const isObjectId = /^[0-9a-fA-F]{24}$/.test(rawId);
-    void fetchAndCacheProfilePosts(
-      isObjectId ? { userId: rawId } : { username: rawId }
-    ).catch(() => {});
-    void fetchAndCacheHighlights(rawId).catch(() => {});
+    // Cache-First (Facebook-style): skip redundant API fetches when RAM cache is still fresh
+    const postsHit = readSWR(getProfilePostsCacheKey(rawId), PROFILE_POSTS_TTL_MS);
+    if (!postsHit?.isFresh) {
+      const isObjectId = /^[0-9a-fA-F]{24}$/.test(rawId);
+      void fetchAndCacheProfilePosts(
+        isObjectId ? { userId: rawId } : { username: rawId }
+      ).catch(() => {});
+    }
+
+    const highlightsHit = readSWR(
+      getProfileHighlightsCacheKey(rawId),
+      PROFILE_HIGHLIGHTS_TTL_MS
+    );
+    if (!highlightsHit?.isFresh) {
+      void fetchAndCacheHighlights(rawId).catch(() => {});
+    }
+
+    if (cacheHit?.isFresh) {
+      return;
+    }
 
     const fetchUser = async () => {
       try {

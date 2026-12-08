@@ -14,6 +14,10 @@ const postSchema = new mongoose.Schema({
     type: String, // URL từ Cloudinary
     required: true,
   },
+  posterUrl: {
+    type: String,
+    default: "",
+  },
   filePublicId: {
     type: String, // ID để xoá file khỏi Cloudinary
     required: true,
@@ -26,6 +30,7 @@ const postSchema = new mongoose.Schema({
   media: [
     {
       url: { type: String, required: true },
+      posterUrl: { type: String, default: "" },
       publicId: { type: String, required: true },
       type: { type: String, enum: ['image', 'video'], default: 'image' },
     },

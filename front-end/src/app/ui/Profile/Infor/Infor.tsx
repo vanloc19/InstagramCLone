@@ -142,14 +142,14 @@ export default function Infor({ user }: { user: User }) {
     if (!ensureLoggedInOrRedirect()) return;
     if (followersCount === 0) return;
 
+    setShowFollowersModal(true);
     setLoading(true);
     try {
-      const response = await getFollowersApi(user._id);
+      const response = await getFollowersApi(user._id || user.username);
       const transformedData = transformFollowersData(
         response as GetFollowersResponse
       );
       setFollowersData(transformedData);
-      setShowFollowersModal(true);
     } catch {
       // handled silently
     } finally {
@@ -162,14 +162,14 @@ export default function Infor({ user }: { user: User }) {
     if (!ensureLoggedInOrRedirect()) return;
     if (followingCount === 0) return;
 
+    setShowFollowingModal(true);
     setLoading(true);
     try {
-      const response = await getFollowingApi(user._id);
+      const response = await getFollowingApi(user._id || user.username);
       const transformedData = transformFollowingData(
         response as GetFollowingResponse
       );
       setFollowingData(transformedData);
-      setShowFollowingModal(true);
     } catch {
       // handled silently
     } finally {

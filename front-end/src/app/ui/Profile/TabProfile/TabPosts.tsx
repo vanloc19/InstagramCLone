@@ -20,6 +20,7 @@ import {
 type GridPost = {
   _id: string;
   fileUrl: string;
+  posterUrl?: string;
   type?: "image" | "video";
   caption?: string;
   media?: { url: string; type?: "image" | "video" }[];
@@ -64,21 +65,25 @@ const PostSkeleton = () => (
   <div className={`${styles.postTile} ig-skeleton`} />
 );
 
-function readCachedUserPosts(user: User): GridPost[] | undefined {
+function readCachedUserPosts(
+  user: User
+): { data: GridPost[]; isFresh: boolean } | undefined {
   const keys = [user?.username, user?._id].filter(Boolean) as string[];
   for (const k of keys) {
     const hit = readSWR<GridPost[]>(
       getProfilePostsCacheKey(k),
       PROFILE_POSTS_TTL_MS
     );
-    if (hit && Array.isArray(hit.data)) return hit.data;
+    if (hit && Array.isArray(hit.data)) {
+      return { data: hit.data, isFresh: hit.isFresh };
+    }
   }
   return undefined;
 }
 
 export default function TabPosts({ user }: { user: User }) {
   const cacheKey = user?.username || user?._id || "";
-  const cachedPosts = cacheKey ? readCachedUserPosts(user) : undefined;
+  const cachedPostsHit = cacheKey ? readCachedUserPosts(user) : undefined;
 
   const {
     selectedPost,
@@ -87,8 +92,8 @@ export default function TabPosts({ user }: { user: User }) {
     setIsModalOpen,
     setSelectedPost,
   } = usePost();
-  const [posts, setPosts] = useState<GridPost[]>(cachedPosts || []);
-  const [isLoading, setIsLoading] = useState(!cachedPosts);
+  const [posts, setPosts] = useState<GridPost[]>(cachedPostsHit?.data || []);
+  const [isLoading, setIsLoading] = useState(!cachedPostsHit);
   const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
   const showSkeleton = useDelayedLoading(
     isLoading && posts.length === 0,
@@ -101,8 +106,9 @@ export default function TabPosts({ user }: { user: User }) {
     let cancelled = false;
     const existing = cacheKey ? readCachedUserPosts(user) : undefined;
     if (existing) {
-      setPosts(existing);
+      setPosts(existing.data);
       setIsLoading(false);
+      if (existing.isFresh) return;
     } else {
       setIsLoading(true);
     }
@@ -234,7 +240,7 @@ export default function TabPosts({ user }: { user: User }) {
           {posts.map((post) => {
             const isVideo = post.type === "video";
             const thumbUrl = isVideo
-              ? getVideoPosterUrl(post.fileUrl)
+              ? post.posterUrl || getVideoPosterUrl(post.fileUrl)
               : post.fileUrl;
             const likesCount = getGridLikeCount(post);
             const commentsCount = getGridCommentCount(post);

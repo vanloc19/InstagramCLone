@@ -895,3 +895,92 @@
   transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
   border-radius: 50%;
 }
+
+/* Large desktop & 2K/4K Messenger scaling (<= 1919px untouched) */
+@media (min-width: 1920px) {
+  .container:not(.modalContainer) {
+    font-size: 16px;
+    line-height: 22px;
+
+    > .sidebar {
+      flex: 0 0 clamp(500px, 28vw, 580px);
+      width: clamp(500px, 28vw, 580px);
+    }
+
+    .sidebarHeader {
+      min-height: 72px;
+      padding: 18px 26px 10px;
+
+      h1 {
+        font-size: 23px;
+        line-height: 28px;
+      }
+
+      > button svg {
+        width: 27px;
+        height: 27px;
+      }
+    }
+
+    .headerAvatar {
+      width: 46px;
+      height: 46px;
+      margin-right: 14px;
+    }
+
+    .identityAvatar {
+      width: 128px;
+      height: 128px;
+    }
+
+    .profileLink {
+      padding: 12px 22px;
+      font-size: 16px;
+    }
+  }
+}
+
+@media (min-width: 2400px) {
+  .container:not(.modalContainer) {
+    left: 84px;
+    width: calc(100vw - 84px);
+    font-size: 17.5px;
+    line-height: 24px;
+
+    > .sidebar {
+      flex: 0 0 clamp(620px, 28vw, 760px);
+      width: clamp(620px, 28vw, 760px);
+    }
+
+    .sidebarHeader {
+      min-height: 80px;
+      padding: 20px 30px 12px;
+
+      h1 {
+        font-size: 26px;
+        line-height: 32px;
+      }
+
+      > button svg {
+        width: 30px;
+        height: 30px;
+      }
+    }
+
+    .headerAvatar {
+      width: 52px;
+      height: 52px;
+      margin-right: 16px;
+    }
+
+    .identityAvatar {
+      width: 144px;
+      height: 144px;
+    }
+
+    .profileLink {
+      padding: 13px 26px;
+      font-size: 17.5px;
+    }
+  }
+}

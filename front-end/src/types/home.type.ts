@@ -8,6 +8,7 @@ export interface Author {
 
 export interface PostMediaItem {
   url: string;
+  posterUrl?: string;
   publicId?: string;
   type: "image" | "video";
 }
@@ -17,6 +18,7 @@ export interface Post {
   _id: string;
   caption: string;
   fileUrl: string;
+  posterUrl?: string;
   filePublicId: string;
   type: "image" | "video";
   media?: PostMediaItem[];

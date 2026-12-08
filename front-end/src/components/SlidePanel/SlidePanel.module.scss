@@ -31,6 +31,14 @@
   &.search {
     width: 400px;
 
+    @media (min-width: 1920px) {
+      width: 450px;
+    }
+
+    @media (min-width: 2400px) {
+      width: 500px;
+    }
+
     @media (max-width: 768px) {
       width: 100vw;
     }
@@ -39,9 +47,21 @@
   &.notification {
     width: 400px;
 
+    @media (min-width: 1920px) {
+      width: 450px;
+    }
+
+    @media (min-width: 2400px) {
+      width: 500px;
+    }
+
     @media (max-width: 768px) {
       width: 100vw;
     }
+  }
+
+  @media (min-width: 2400px) {
+    left: 84px;
   }
 }
 

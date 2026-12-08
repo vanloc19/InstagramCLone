@@ -182,7 +182,7 @@ export default function CommentInput({
 
   return (
     <div className={styles.composerWrap}>
-      {replyTo && (
+      {replyTo && variant !== "reels" && (
         <div className={styles.replyBanner}>
           <span>
             Đang trả lời <strong>@{replyTo.username}</strong>

@@ -21,9 +21,9 @@ import {
 } from "@/utils/mediaPrefetch";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 
-export const PROFILE_TTL_MS = 90_000;
-export const PROFILE_POSTS_TTL_MS = 90_000;
-export const PROFILE_HIGHLIGHTS_TTL_MS = 120_000;
+export const PROFILE_TTL_MS = 300_000;
+export const PROFILE_POSTS_TTL_MS = 300_000;
+export const PROFILE_HIGHLIGHTS_TTL_MS = 300_000;
 
 export function getProfileCacheKey(identifier: string): string {
   return `profile:${identifier.trim().toLowerCase()}`;

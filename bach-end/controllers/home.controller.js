@@ -18,8 +18,6 @@ import {
   seededShuffle,
 } from "../utils/responseCache.js";
 
-const PINNED_CREATOR_RE = /huyen|camtu|vanloc/i;
-
 async function getCachedVanlocUser() {
   const cached = getCache("meta:vanlocUser");
   if (cached !== undefined) return cached;
@@ -94,42 +92,65 @@ export const getPostHome = async (req, res) => {
       usersViewedAllStoriesMap.set(aid, allViewed);
     }
 
-    // 3. Keep pinned top posts (huyen, camtu.tran, vanloc) fixed at the top,
-    // and naturally shuffle remaining uploaded videos & posts below using session seed.
+    // 3. Keep ONLY the 3 exact pinned posts (_huyenn.004, camtu.tran video, ngoclan.01 video)
+    // and shuffle their top order randomly per session seed (while keeping brand-new <10m uploads #1).
     const validRealPosts = posts.filter((post) => post.author);
-    const PINNED_ID = "vpost_u_vuser_55_0";
-    const pinnedCamtu = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_ID);
-    const virtualWithoutPinned = pinnedCamtu
-      ? VIRTUAL_HOME_FEED.filter((p) => p._id !== PINNED_ID)
-      : VIRTUAL_HOME_FEED;
-
-    const pinnedItems = [];
     const pinnedRealIds = new Set();
-    const pinnedCreatorSeen = new Set();
+    const pinnedVirtualIds = new Set();
+    const pinnedItems = [];
 
+    // If the newest real post was just published (within last 10 minutes), keep it #1 so user immediately sees their new upload
+    const freshThresholdMs = 10 * 60 * 1000;
+    let freshTopCreator = null;
     if (validRealPosts.length > 0) {
-      const first = validRealPosts[0];
-      pinnedItems.push({ kind: "real", post: first });
-      pinnedRealIds.add(first._id.toString());
-      const u0 = String(first.author?.username || "").toLowerCase();
-      if (u0) pinnedCreatorSeen.add(u0);
-    }
-    if (pinnedCamtu) {
-      pinnedItems.push({ kind: "virtual", post: pinnedCamtu });
-      pinnedCreatorSeen.add("camtu.tran");
-    }
-
-    // Keep one featured post per remaining pinned creator (huyen, vanloc, camtu) near the top
-    for (const post of validRealPosts) {
-      const pid = post._id.toString();
-      if (pinnedRealIds.has(pid)) continue;
-      const uname = String(post.author?.username || "").toLowerCase();
-      if (PINNED_CREATOR_RE.test(uname) && !pinnedCreatorSeen.has(uname)) {
-        pinnedItems.push({ kind: "real", post });
-        pinnedRealIds.add(pid);
-        pinnedCreatorSeen.add(uname);
+      const newest = validRealPosts[0];
+      const newestAgeMs = Date.now() - new Date(newest.createdAt || 0).getTime();
+      if (Number.isFinite(newestAgeMs) && newestAgeMs >= 0 && newestAgeMs < freshThresholdMs) {
+        pinnedItems.push({ kind: "real", post: newest });
+        pinnedRealIds.add(newest._id.toString());
+        freshTopCreator = String(newest.author?.username || "").toLowerCase();
       }
     }
+
+    const pinnedTrio = [];
+
+    // Pinned #1: _huyenn.004's newest pinned real post
+    if (freshTopCreator !== "_huyenn.004") {
+      const pinnedHuyen = validRealPosts.find(
+        (p) =>
+          !pinnedRealIds.has(p._id.toString()) &&
+          /huyen/i.test(String(p.author?.username || ""))
+      );
+      if (pinnedHuyen) {
+        pinnedTrio.push({ kind: "real", post: pinnedHuyen });
+        pinnedRealIds.add(pinnedHuyen._id.toString());
+      }
+    }
+
+    // Pinned #2: camtu.tran's exact pinned video (vpost_u_vuser_55_0)
+    const PINNED_CAMTU_ID = "vpost_u_vuser_55_0";
+    const pinnedCamtu = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_CAMTU_ID);
+    if (pinnedCamtu) {
+      pinnedTrio.push({ kind: "virtual", post: pinnedCamtu });
+      pinnedVirtualIds.add(pinnedCamtu._id);
+    }
+
+    // Pinned #3: ngoclan.01's exact pinned video (vpost_u_vuser_57_0)
+    const PINNED_NGOCLAN_ID = "vpost_u_vuser_57_0";
+    const pinnedNgoclan = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_NGOCLAN_ID);
+    if (pinnedNgoclan) {
+      pinnedTrio.push({ kind: "virtual", post: pinnedNgoclan });
+      pinnedVirtualIds.add(pinnedNgoclan._id);
+    }
+
+    // Randomly rotate ONLY those 3 exact pinned posts per session seed
+    pinnedItems.push(
+      ...seededShuffle(pinnedTrio, (effectiveSeed ^ 0x1b873593) >>> 0)
+    );
+
+    const virtualWithoutPinned = pinnedVirtualIds.size
+      ? VIRTUAL_HOME_FEED.filter((p) => !pinnedVirtualIds.has(p._id))
+      : VIRTUAL_HOME_FEED;
 
     const remainingReal = validRealPosts.filter(
       (p) => !pinnedRealIds.has(p._id.toString())
@@ -144,8 +165,22 @@ export const getPostHome = async (req, res) => {
     );
 
     // Keep user-uploaded real-audio videos & photo posts ahead of silent stock videos
+    // Also exclude any virtual video whose URL already exists in real DB posts
+    const realVideoUrlSet = new Set();
+    for (const rp of validRealPosts) {
+      if (rp.type === "video" && rp.fileUrl) realVideoUrlSet.add(rp.fileUrl);
+      if (Array.isArray(rp.media)) {
+        for (const m of rp.media) {
+          if (m?.type === "video" && m?.url) realVideoUrlSet.add(m.url);
+        }
+      }
+    }
+    const virtualWithoutDupVideos = virtualWithoutPinned.filter(
+      (p) => p.type !== "video" || !realVideoUrlSet.has(p.fileUrl)
+    );
+
     const priorityVirtualVideos = seededShuffle(
-      virtualWithoutPinned.filter(
+      virtualWithoutDupVideos.filter(
         (p) =>
           p.type === "video" &&
           (p.isPriorityRealVideo === true || p.hasNativeAudio === true)
@@ -153,11 +188,11 @@ export const getPostHome = async (req, res) => {
       (effectiveSeed ^ 0x9e3779b9) >>> 0
     );
     const virtualPhotos = seededShuffle(
-      virtualWithoutPinned.filter((p) => p.type !== "video"),
+      virtualWithoutDupVideos.filter((p) => p.type !== "video"),
       (effectiveSeed ^ 0x7f4a7c15) >>> 0
     );
     const stockSilentVideos = seededShuffle(
-      virtualWithoutPinned.filter(
+      virtualWithoutDupVideos.filter(
         (p) =>
           p.type === "video" &&
           !p.isPriorityRealVideo &&

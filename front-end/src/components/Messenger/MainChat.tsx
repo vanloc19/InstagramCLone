@@ -19,6 +19,7 @@ import { useCheckOnline } from "@/app/hooks/useCheckOnline";
 import { useTimeOffline } from "@/app/hooks/useTimeOffline";
 import { OnlineIndicator } from "@/components/OnlineIndicator";
 import StoryAvatar from "@/components/Story/StoryAvatar";
+import { useStory } from "@/contexts/StoryContext";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
 import MessageInput from "./MessageInput";
 import MessageList from "./MessageList";
@@ -351,8 +352,25 @@ export default function MainChat({
   );
 
   const selectedPartnerFromList = selectedUser
-    ? availableUsers.find((u) => u._id === selectedUser._id)
+    ? (availableUsers.find(
+        (u) => u._id === selectedUser._id || u.username === selectedUser.username
+      ) as (User & { hasStory?: boolean; hasViewedStories?: boolean }) | undefined)
     : undefined;
+  const { openStory } = useStory();
+  const partnerHasStory = Boolean(
+    selectedUser?.hasStory || selectedPartnerFromList?.hasStory
+  );
+  const partnerHasViewedStories = Boolean(
+    selectedUser?.hasViewedStories ?? selectedPartnerFromList?.hasViewedStories
+  );
+  const handlePartnerAvatarClick = () => {
+    if (!selectedUser) return;
+    if (partnerHasStory) {
+      void openStory(selectedUser, 0);
+      return;
+    }
+    handleUserClick(selectedUser.username);
+  };
 
   const conversationMessages = selectedUser
     ? messages.filter((msg) => {
@@ -405,7 +423,12 @@ export default function MainChat({
         preview={preview}
         showMobileChevron={isMobile && !preview}
         onBack={() => setShowMainChat(false)}
-        onAvatarClick={() => handleUserClick(selectedUser.username)}
+        onAvatarClick={handlePartnerAvatarClick}
+        avatarAriaLabel={
+          partnerHasStory
+            ? `Xem tin của ${preferences.nickname?.trim() || selectedUser.fullName?.trim() || selectedPartnerFromList?.fullName?.trim() || selectedUser.username}`
+            : undefined
+        }
         onTitleClick={() => {
           if (isMobile && !preview) {
             setShowDetails(true);
@@ -424,16 +447,13 @@ export default function MainChat({
         avatar={<>
                 <StoryAvatar
                   author={selectedUser}
-                  hasStories={!!selectedUser.hasStory}
-                  hasViewed={Boolean(
-                    selectedUser.hasViewedStories ??
-                      selectedPartnerFromList?.hasViewedStories
-                  )}
+                  hasStories={partnerHasStory}
+                  hasViewed={partnerHasViewedStories}
                   variant="messenger"
                   size="large"
                   showUsername={false}
                   initialIndex={0}
-                  onClick={() => handleUserClick(selectedUser.username)}
+                  onClick={handlePartnerAvatarClick}
                 />
                 {!isSelfChat && (
                   <OnlineIndicator
@@ -545,7 +565,17 @@ export default function MainChat({
           ) : (
             <div className={styles.identityCard}>
               <div className={styles.identityAvatar}>
-                {selectedUser.profilePicture ? (
+                {partnerHasStory ? (
+                  <StoryAvatar
+                    author={selectedUser}
+                    hasStories={true}
+                    hasViewed={partnerHasViewedStories}
+                    variant="messenger"
+                    size="large"
+                    showUsername={false}
+                    initialIndex={0}
+                  />
+                ) : selectedUser.profilePicture ? (
                   <Image
                     src={selectedUser.profilePicture}
                     alt={selectedUser.username}

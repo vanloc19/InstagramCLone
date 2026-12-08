@@ -48,7 +48,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       ringClass: "",
     },
     medium: {
-      box: "w-[72px] h-[72px] sm:w-[66px] sm:h-[66px]",
+      box: "w-[4.5rem] h-[4.5rem] sm:w-[4.125rem] sm:h-[4.125rem]",
       px: 64,
       ringSize: "medium" as const,
       ringClass: "",
@@ -74,6 +74,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       return;
     }
     if (!hasStories || isStoryContextLoading || !author?._id) return;
+    e.stopPropagation();
     await openStory(author, initialIndex);
   };
 
@@ -107,8 +108,8 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
       </div>
 
       {showUsername && variant !== "messenger" && (
-        <div className="flex items-center justify-center space-x-1 max-w-[74px] sm:max-w-[68px] w-full mt-1">
-          <span className="text-[#f5f5f5] text-[12px] leading-[15px] truncate">{author.username}</span>
+        <div className="flex items-center justify-center space-x-1 max-w-[4.625rem] sm:max-w-[4.25rem] w-full mt-1">
+          <span className="text-[#f5f5f5] text-[0.75rem] leading-[0.9375rem] truncate">{author.username}</span>
           {author.checkMark && (
             <svg
               aria-label="Đã xác minh"
@@ -117,6 +118,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
               role="img"
               viewBox="0 0 40 40"
               width="12"
+              className="w-[0.75rem] h-[0.75rem] flex-shrink-0"
             >
               <title>Đã xác minh</title>
               <path

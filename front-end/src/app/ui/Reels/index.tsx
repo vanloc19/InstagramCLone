@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -64,6 +64,25 @@ interface ReplyData {
 
 const SAVED_STORAGE_KEY = "ig_saved_reels";
 const REPOSTED_STORAGE_KEY = "ig_reposted_reels";
+
+type ReelsViewportSnapshot = {
+  seed: number;
+  reels: ReelPost[];
+  activeIndex: number;
+  activeReelId: string;
+  page: number;
+  hasMore: boolean;
+  followingMap: Record<string, boolean>;
+  pendingRestore: boolean;
+};
+
+let reelsViewportCache: ReelsViewportSnapshot | null = null;
+
+function extractReelIdFromLocation(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  const match = window.location.pathname.match(/^\/reels\/([^/?#]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : undefined;
+}
 
 function formatReelCount(value: number): string {
   if (value >= 1_000_000) {
@@ -493,6 +512,7 @@ export default function ReelsView({
   const commentPanelRef = useRef<HTMLDivElement>(null);
   const prevActiveIndexRef = useRef(0);
   const prevNavIndexRef = useRef(0);
+  const restoringScrollIndexRef = useRef<number | null>(null);
   const wasCommentOpenRef = useRef(false);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -521,6 +541,40 @@ export default function ReelsView({
     async (pageNum: number, append: boolean) => {
       const seed = reelsSeedRef.current;
       const cacheKey = `reels:page1:${seed}`;
+      const resolvedTargetId =
+        initialReelId ||
+        extractReelIdFromLocation() ||
+        (reelsViewportCache?.pendingRestore
+          ? reelsViewportCache.activeReelId
+          : undefined);
+
+      // Instant 0ms restore when returning via Back from a profile/post to the exact reel & scroll position
+      if (
+        !append &&
+        pageNum === 1 &&
+        resolvedTargetId &&
+        reelsViewportCache &&
+        reelsViewportCache.reels.length > 0
+      ) {
+        const cachedIdx = reelsViewportCache.reels.findIndex(
+          (p) => p._id === resolvedTargetId
+        );
+        if (cachedIdx >= 0) {
+          const snapshot = reelsViewportCache;
+          reelsViewportCache = { ...snapshot, pendingRestore: false };
+          restoringScrollIndexRef.current = cachedIdx > 0 ? cachedIdx : null;
+          prevActiveIndexRef.current = cachedIdx;
+          prevNavIndexRef.current = cachedIdx;
+          setReels(snapshot.reels);
+          setActiveIndex(cachedIdx);
+          setPage(snapshot.page);
+          setHasMore(snapshot.hasMore);
+          setFollowingMap((prev) => ({ ...snapshot.followingMap, ...prev }));
+          setLoading(false);
+          prefetchReelsWindow(snapshot.reels, cachedIdx, 9);
+          return;
+        }
+      }
 
       // Instant hydration from pre-warmed boot cache or persisted SWR on page 1
       let hadInstantCache = false;
@@ -530,14 +584,14 @@ export default function ReelsView({
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>("reels:latest", 600_000);
         if (warm && Array.isArray(warm.data?.reels) && warm.data.reels.length > 0) {
           let cachedList = [...warm.data.reels];
-          if (initialReelId) {
-            const idx = cachedList.findIndex((p) => p._id === initialReelId);
+          if (resolvedTargetId) {
+            const idx = cachedList.findIndex((p) => p._id === resolvedTargetId);
             if (idx > 0) {
               const [found] = cachedList.splice(idx, 1);
               cachedList = [found, ...cachedList];
             }
           }
-          if (!initialReelId || cachedList[0]?._id === initialReelId) {
+          if (!resolvedTargetId || cachedList[0]?._id === resolvedTargetId) {
             hadInstantCache = true;
             setReels(cachedList);
             setHasMore(Boolean(warm.data.hasMore));
@@ -594,14 +648,14 @@ export default function ReelsView({
         }
 
         // If opened via /reels/[id], pin that specific reel at index 0 cleanly
-        if (!append && initialReelId) {
-          const idx = list.findIndex((p) => p._id === initialReelId);
+        if (!append && resolvedTargetId) {
+          const idx = list.findIndex((p) => p._id === resolvedTargetId);
           if (idx > 0) {
             const [found] = list.splice(idx, 1);
             list = [found, ...list];
           } else if (idx === -1) {
             try {
-              const single = await getPostById(initialReelId);
+              const single = await getPostById(resolvedTargetId);
               if (single?._id) {
                 list = [single as ReelPost, ...list];
               }
@@ -638,15 +692,82 @@ export default function ReelsView({
     [initialReelId]
   );
 
-  // Sync active reel ID into URL bar (/reels/<id>) as user scrolls — zero reload!
+  // Sync active reel ID into URL bar (/reels/<id>) as user scrolls — preserve Next.js history state!
   useEffect(() => {
+    if (restoringScrollIndexRef.current !== null) return;
     const active = reels[activeIndex];
     if (!active?._id || typeof window === "undefined") return;
     const targetPath = `/reels/${active._id}`;
     if (window.location.pathname !== targetPath) {
-      window.history.replaceState(null, "", targetPath);
+      window.history.replaceState(window.history.state, "", targetPath);
     }
   }, [activeIndex, reels]);
+
+  // Keep in-memory viewport snapshot synced so Back from profile restores exact reel & feed order
+  useEffect(() => {
+    if (reels.length === 0) return;
+    const active = reels[activeIndex];
+    if (!active?._id) return;
+    reelsViewportCache = {
+      seed: reelsSeedRef.current,
+      reels,
+      activeIndex,
+      activeReelId: active._id,
+      page,
+      hasMore,
+      followingMap,
+      pendingRestore: reelsViewportCache?.pendingRestore ?? false,
+    };
+  }, [reels, activeIndex, page, hasMore, followingMap]);
+
+  // Restore exact slide scroll position synchronously before first paint when returning via Back
+  useLayoutEffect(() => {
+    const targetIdx = restoringScrollIndexRef.current;
+    if (targetIdx === null || reels.length <= targetIdx) return;
+    const scroller = scrollerRef.current;
+    const targetSlide = slideRefs.current[targetIdx];
+    if (!scroller || !targetSlide) return;
+    scroller.scrollTo({
+      top: targetSlide.offsetTop,
+      behavior: "instant" as ScrollBehavior,
+    });
+    const timer = window.setTimeout(() => {
+      if (restoringScrollIndexRef.current === targetIdx) {
+        restoringScrollIndexRef.current = null;
+      }
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [reels.length, loading]);
+
+  const markReelsForReturnRestore = useCallback(() => {
+    if (reels.length === 0) return;
+    const active = reels[activeIndex];
+    if (!active?._id) return;
+    if (typeof window !== "undefined") {
+      const targetPath = `/reels/${active._id}`;
+      if (window.location.pathname !== targetPath) {
+        window.history.replaceState(window.history.state, "", targetPath);
+      }
+    }
+    reelsViewportCache = {
+      seed: reelsSeedRef.current,
+      reels,
+      activeIndex,
+      activeReelId: active._id,
+      page,
+      hasMore,
+      followingMap,
+      pendingRestore: true,
+    };
+  }, [reels, activeIndex, page, hasMore, followingMap]);
+
+  const handleReelAuthorClick = useCallback(
+    (username: string) => {
+      markReelsForReturnRestore();
+      handleAuthorClick(username);
+    },
+    [markReelsForReturnRestore, handleAuthorClick]
+  );
 
   // Keep Desktop Comments popover anchored snugly right beside the active actionRail without moving the video
   const computeCommentAnchor = useCallback(() => {
@@ -823,6 +944,13 @@ export default function ReelsView({
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             const idx = Number((entry.target as HTMLElement).dataset.reelIndex);
             if (!Number.isNaN(idx)) {
+              if (restoringScrollIndexRef.current !== null) {
+                if (idx === restoringScrollIndexRef.current) {
+                  restoringScrollIndexRef.current = null;
+                } else {
+                  continue;
+                }
+              }
               setActiveIndex(idx);
             }
           }
@@ -1053,6 +1181,7 @@ export default function ReelsView({
         }
         break;
       case "go_to_post":
+        markReelsForReturnRestore();
         router.push(`/post/${target._id}`);
         break;
       case "delete":
@@ -1246,7 +1375,7 @@ export default function ReelsView({
                 onSave={handleSave}
                 onOpenMore={setMoreReel}
                 onFollow={handleFollow}
-                onAuthorClick={handleAuthorClick}
+                onAuthorClick={handleReelAuthorClick}
               />
             </div>
           );
@@ -1337,6 +1466,21 @@ export default function ReelsView({
                   variant="reels"
                 />
               </div>
+
+              {replyTo && (
+                <div className={styles.commentsReplyBanner}>
+                  <span>
+                    Đang trả lời <strong>@{replyTo.username}</strong>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReplyTo(null)}
+                    aria-label="Hủy trả lời"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
 
               <div className={styles.commentsInputWrap}>
                 <div className={styles.commentsPillRow}>

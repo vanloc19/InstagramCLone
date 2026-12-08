@@ -19,7 +19,8 @@ export default function MessengerPreview() {
   const hidden =
     !isAuthenticated ||
     pathname?.startsWith('/messages') ||
-    pathname?.startsWith('/call');
+    pathname?.startsWith('/call') ||
+    pathname?.startsWith('/setting');
   const dispatch = useAppDispatch();
   const availableUsers = useAppSelector(state => state.messenger.availableUsers);
   useEffect(() => {

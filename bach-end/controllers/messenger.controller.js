@@ -620,11 +620,48 @@ export const getRecentChats = async (req, res) => {
           .lean()
       : [];
     const userMap = new Map(partnerUsers.map((u) => [u._id.toString(), u]));
+    const viewerIdStr = userId.toString();
+    const virtualStoryMap = getVirtualStoryStatusMap(viewerIdStr);
+    const Story = (await import('../models/story.model.js')).default;
+    const vanlocPartner = partnerUsers.find((u) => u.username === 'vanloc19_6');
+    const activePartnerStories = partnerIds.length > 0
+      ? await Story.find({
+          author: { $in: partnerIds },
+          isArchived: false,
+          $or: [
+            { expiresAt: { $gt: new Date() } },
+            ...(vanlocPartner ? [{ author: vanlocPartner._id }] : []),
+          ],
+        })
+          .select('author viewers')
+          .lean()
+      : [];
+    const partnerStoriesByAuthor = new Map();
+    for (const s of activePartnerStories) {
+      const aid = s.author?.toString();
+      if (!aid) continue;
+      if (!partnerStoriesByAuthor.has(aid)) partnerStoriesByAuthor.set(aid, []);
+      partnerStoriesByAuthor.get(aid).push(s);
+    }
 
     const filteredChats = recentMessages
       .map((chat) => {
         const otherUser = userMap.get(chat._id?.toString());
         if (!otherUser) return null;
+        const oid = otherUser._id.toString();
+        const authorStories = partnerStoriesByAuthor.get(oid) || [];
+        const virtualStatus = virtualStoryMap.get(otherUser.username);
+        const hasStory = authorStories.length > 0 || Boolean(virtualStatus?.hasStory);
+        const realAllViewed =
+          authorStories.length > 0 &&
+          authorStories.every(
+            (s) =>
+              Array.isArray(s.viewers) &&
+              s.viewers.some((v) => (v.user || v._id)?.toString() === viewerIdStr)
+          );
+        const hasViewedStories =
+          hasStory &&
+          (authorStories.length > 0 ? realAllViewed : Boolean(virtualStatus?.hasViewedStories));
 
         return {
           user: {
@@ -635,7 +672,9 @@ export const getRecentChats = async (req, res) => {
             checkMark: !!otherUser.checkMark,
             isOnline: isUserVisiblyOnline(otherUser, io),
             lastActive: otherUser.lastActive,
-            lastOnline: otherUser.lastOnline
+            lastOnline: otherUser.lastOnline,
+            hasStory,
+            hasViewedStories,
           },
           lastMessage: {
             _id: chat.messageId,

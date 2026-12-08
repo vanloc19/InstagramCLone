@@ -101,6 +101,9 @@ export default function UserListModal({
   return (
     <div
       className={`fixed inset-0 flex items-center justify-center z-50 p-4 ${styles.modal}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         className={`${styles.modalContent} max-w-sm w-full max-h-[400px] flex flex-col`}
@@ -174,21 +177,28 @@ export default function UserListModal({
                         {/* Avatar */}
                         <div className="flex-shrink-0 mr-3">
                           <div className="relative">
-                            <Link href={`/${user.username}`}>
-                              <Image
-                                src={user.profilePicture}
-                                alt={`${user.username} avatar`}
-                                width={44}
-                                height={44}
-                                className={`${styles.avatar} rounded-full object-cover`}
-                              />
+                            <Link href={`/${user.username}`} onClick={onClose}>
+                              {user.profilePicture ? (
+                                <Image
+                                  src={user.profilePicture}
+                                  alt={`${user.username} avatar`}
+                                  width={44}
+                                  height={44}
+                                  unoptimized
+                                  className={`${styles.avatar} rounded-full object-cover w-11 h-11`}
+                                />
+                              ) : (
+                                <div className={`${styles.avatar} w-11 h-11 rounded-full bg-[#262626] flex items-center justify-center text-white text-sm font-semibold`}>
+                                  {user.username.charAt(0).toUpperCase()}
+                                </div>
+                              )}
                             </Link>
                           </div>
                         </div>
 
                         {/* User Info */}
                         <div className="flex-1 min-w-0 mr-3">
-                          <Link href={`/${user.username}`}>
+                          <Link href={`/${user.username}`} onClick={onClose}>
                             <div className="flex items-center mb-1">
                               <span
                                 className={`${styles.username} font-medium text-sm truncate`}

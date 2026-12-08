@@ -16,14 +16,19 @@ export function getCompatibleVideoUrl(url?: string | null): string {
   const prefix = match[1];
   let rest = match[2];
 
-  // Các video rv2_ đã được chuẩn hóa sạch H.264/AAC faststart trước khi upload -> phát trực tiếp không cần transform đồng thời
-  if (/\/rv2_[a-f0-9]+/i.test(rest)) {
+  // Chỉ bỏ qua transform cho rv2_/rv3_ (đã transcode sạch H.264/AAC faststart trước khi upload);
+  // lô cũ rv_ vẫn có file HEVC gốc nên bắt buộc giữ f_mp4,vc_h264,ac_aac,q_auto
+  if (/\/rv[23]_[a-f0-9]+/i.test(rest)) {
     return trimmed;
   }
 
   // Nếu URL chưa có transform codec H.264/MP4 thì chèn vào trước version/publicId
   if (!/(^|[\/,])vc_h264([\/,]|$)/.test(rest)) {
-    rest = `f_mp4,vc_h264,ac_aac,q_auto/${rest}`;
+    const isMuted = /(^|[\/,])ac_none([\/,]|$)/.test(rest);
+    const codecTransform = isMuted
+      ? "f_mp4,vc_h264,q_auto"
+      : "f_mp4,vc_h264,ac_aac,q_auto";
+    rest = `${codecTransform}/${rest}`;
   }
 
   // Đảm bảo đuôi file là .mp4
@@ -42,6 +47,10 @@ export function getVideoPosterUrl(url?: string | null): string | undefined {
   const prefix = match[1];
   let rest = match[2];
 
+  // Preserve crop coordinates (c_crop,w_...,h_...,x_...,y_...) & chosen start offset if present on the video URL
+  const cropMatch = rest.match(/c_crop,w_\d+,h_\d+,x_\d+,y_\d+/);
+  const soMatch = rest.match(/(?:^|[\/,])(so_[\d.]+)/);
+
   // Bỏ các transform video cũ nếu có ở segment đầu trước v<digits>/
   const versionIdx = rest.search(/(?:^|\/)v\d+\//);
   if (versionIdx > 0) {
@@ -51,5 +60,11 @@ export function getVideoPosterUrl(url?: string | null): string | undefined {
   }
 
   rest = rest.replace(VIDEO_EXT_REGEX, ".jpg$2");
-  return `${prefix}so_0,f_jpg,q_auto/${rest}`;
+  const posterParts = [
+    ...(cropMatch ? [cropMatch[0]] : []),
+    soMatch ? soMatch[1] : "so_0",
+    "f_jpg",
+    "q_auto",
+  ];
+  return `${prefix}${posterParts.join(",")}/${rest}`;
 }

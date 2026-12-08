@@ -82,7 +82,7 @@ const PERSONA_SPECS = [
   { username: "hoangkhang_n", fullName: "Nguyễn Hoàng Khang", gender: "men", checkMark: false, bio: "Đơn giản là hạnh phúc." },
   { username: "thanhthuy.00", fullName: "Hồ Thanh Thủy", gender: "women", checkMark: false, bio: "Ocean breeze 🐚" },
   { username: "minhthuan.sg", fullName: "Đặng Minh Thuận", gender: "men", checkMark: false, bio: "Streetwear & sneakers 👟" },
-  { username: "camtu.tran", fullName: "Trần Cẩm Tú", gender: "women", checkMark: false, bio: "Hoa cỏ mùa xuân 🌼" },
+  { username: "camtu.tran", fullName: "Trần Cẩm Tú", gender: "women", checkMark: true, bio: "Hoa cỏ mùa xuân 🌼" },
   { username: "xuanbach_97", fullName: "Lê Xuân Bách", gender: "men", checkMark: false, bio: "Cycling & nature 🚴" },
   { username: "ngoclan.01", fullName: "Hoàng Ngọc Lan", gender: "women", checkMark: false, bio: "Tận hưởng từng khoảnh khắc ✨" },
   { username: "phuongnam.ho", fullName: "Hồ Phương Nam", gender: "men", checkMark: false, bio: "Mê xê dịch 🧭" },
@@ -90,19 +90,34 @@ const PERSONA_SPECS = [
   { username: "baolong.dn", fullName: "Ngô Bảo Long", gender: "men", checkMark: false, bio: "Bình minh trên biển 🌅" },
 ];
 
+export const STORY_FEATURED_WOMEN_COUNT = 36;
+export const STORY_VIDEO_START_INDEX = STORY_FEATURED_WOMEN_COUNT; // 36..71 (36 exclusive Story videos)
+export const HIGHLIGHT_VIDEO_START_INDEX = STORY_FEATURED_WOMEN_COUNT * 2; // 72..107 (36 exclusive Highlight videos)
+export const EXTRA_REEL_VIDEO_START_INDEX = STORY_FEATURED_WOMEN_COUNT * 3; // 108..end (exclusive Reels/Posts)
+
 let virtualWomenSeq = 0;
 export const VIRTUAL_USERS = PERSONA_SPECS.map((spec, idx) => {
   const num = String(idx + 1).padStart(2, "0");
   const portraitIdx = (idx % 68) + 1;
   let profilePicture = `https://randomuser.me/api/portraits/${spec.gender}/${portraitIdx}.jpg`;
   let primaryRealVideoIndex = null;
+  let storyRealVideoIndex = null;
+  let highlightRealVideoIndex = null;
   if (spec.gender === "women" && REAL_VIRTUAL_VIDEOS.length > 0) {
-    primaryRealVideoIndex = virtualWomenSeq % REAL_VIRTUAL_VIDEOS.length;
-    virtualWomenSeq++;
-    profilePicture = buildFaceAvatarFromVideoUrl(
-      REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
-      2
-    );
+    const seq = virtualWomenSeq++;
+    if (seq < STORY_FEATURED_WOMEN_COUNT && seq < REAL_VIRTUAL_VIDEOS.length) {
+      primaryRealVideoIndex = seq;
+      profilePicture = buildFaceAvatarFromVideoUrl(
+        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
+        2
+      );
+      if (STORY_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
+        storyRealVideoIndex = STORY_VIDEO_START_INDEX + seq;
+      }
+      if (HIGHLIGHT_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
+        highlightRealVideoIndex = HIGHLIGHT_VIDEO_START_INDEX + seq;
+      }
+    }
   }
   return {
     _id: `vuser_${num}`,
@@ -112,6 +127,8 @@ export const VIRTUAL_USERS = PERSONA_SPECS.map((spec, idx) => {
     gender: spec.gender,
     profilePicture,
     primaryRealVideoIndex,
+    storyRealVideoIndex,
+    highlightRealVideoIndex,
     bio: spec.bio,
     checkMark: spec.checkMark,
     isVerified: spec.checkMark,
@@ -245,6 +262,9 @@ const EXTENDED_BIOS = [
 const EXTENDED_USER_COUNT = 2400;
 const usedHandleSet = new Set(VIRTUAL_USERS.map((u) => u.username.toLowerCase()));
 
+let extendedWomenSeq = virtualWomenSeq; // continues from 30
+let extraReelCursor = EXTRA_REEL_VIDEO_START_INDEX; // starts at 108
+
 export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, idx) => {
   const num = String(idx + 1).padStart(4, "0");
   const isWomen = idx % 2 === 0;
@@ -270,13 +290,36 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
 
   const portraitIdx = (idx % 95) + 1;
   const gender = isWomen ? "women" : "men";
-  const profilePicture =
-    isWomen && REAL_VIRTUAL_VIDEOS.length > 0
-      ? buildFaceAvatarFromVideoUrl(
-          REAL_VIRTUAL_VIDEOS[(idx + 17) % REAL_VIRTUAL_VIDEOS.length].url,
-          (idx % 3) + 1
-        )
-      : `https://randomuser.me/api/portraits/${gender}/${portraitIdx}.jpg`;
+  let primaryRealVideoIndex = null;
+  let storyRealVideoIndex = null;
+  let highlightRealVideoIndex = null;
+  let profilePicture = `https://randomuser.me/api/portraits/${gender}/${portraitIdx}.jpg`;
+
+  if (isWomen && REAL_VIRTUAL_VIDEOS.length > 0) {
+    if (extendedWomenSeq < STORY_FEATURED_WOMEN_COUNT) {
+      const seq = extendedWomenSeq++;
+      if (seq < REAL_VIRTUAL_VIDEOS.length) {
+        primaryRealVideoIndex = seq;
+        profilePicture = buildFaceAvatarFromVideoUrl(
+          REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
+          2
+        );
+      }
+      if (STORY_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
+        storyRealVideoIndex = STORY_VIDEO_START_INDEX + seq;
+      }
+      if (HIGHLIGHT_VIDEO_START_INDEX + seq < REAL_VIRTUAL_VIDEOS.length) {
+        highlightRealVideoIndex = HIGHLIGHT_VIDEO_START_INDEX + seq;
+      }
+    } else if (extraReelCursor < REAL_VIRTUAL_VIDEOS.length) {
+      primaryRealVideoIndex = extraReelCursor++;
+      profilePicture = buildFaceAvatarFromVideoUrl(
+        REAL_VIRTUAL_VIDEOS[primaryRealVideoIndex].url,
+        2
+      );
+    }
+  }
+
   return {
     _id: `vuser_e${num}`,
     id: `vuser_e${num}`,
@@ -284,6 +327,9 @@ export const EXTENDED_USERS = Array.from({ length: EXTENDED_USER_COUNT }, (_, id
     fullName: `${surname.text} ${given.text}`,
     gender,
     profilePicture,
+    primaryRealVideoIndex,
+    storyRealVideoIndex,
+    highlightRealVideoIndex,
     bio: EXTENDED_BIOS[idx % EXTENDED_BIOS.length],
     checkMark: idx % 97 === 0,
     isVerified: idx % 97 === 0,
@@ -418,18 +464,44 @@ const POST_CREATOR_IDS = new Set(
   ).map((u) => u._id)
 );
 
-// Assign all 60 real user-provided female videos (with native audio) exclusively to female virtual creators
-const FEMALE_VIDEO_CREATORS = [
-  ...VIRTUAL_USERS.filter((u) => u.gender === "women"),
-  ...EXTENDED_USERS.slice(0, VIRTUAL_VIDEO_CREATOR_COUNT - VIRTUAL_USERS.length).filter(
-    (u) => u.gender === "women"
-  ),
-];
-
-// Map primary priority female creator ID -> index into REAL_VIRTUAL_VIDEOS (first 60 unique female creators)
+// Strict 1-to-1 video ownership:
+// - Every real uploaded video assigned for Reels/Posts belongs EXCLUSIVELY to ONE female creator.
+// - Every stock video in VERIFIED_VIDEO_POOL (excluding the 2 already owned by FLAGSHIP_VIRTUAL_POSTS)
+//   belongs EXCLUSIVELY to ONE unique male creator.
+// Result: ZERO duplicate video URLs across Reels, Home, Explore, and all virtual user profiles.
 const PRIORITY_FEMALE_VIDEO_INDEX = new Map();
-for (let i = 0; i < REAL_VIRTUAL_VIDEOS.length && i < FEMALE_VIDEO_CREATORS.length; i++) {
-  PRIORITY_FEMALE_VIDEO_INDEX.set(FEMALE_VIDEO_CREATORS[i]._id, i);
+for (const u of ALL_COMMENTERS) {
+  if (typeof u.primaryRealVideoIndex === "number") {
+    PRIORITY_FEMALE_VIDEO_INDEX.set(u._id, u.primaryRealVideoIndex);
+  }
+}
+
+const FLAGSHIP_VIDEO_URLS = new Set(
+  VIRTUAL_POST_SPECS.filter((s) => s.type === "video").map((s) => s.fileUrl)
+);
+const REMAINING_STOCK_VIDEOS = VERIFIED_VIDEO_POOL.filter(
+  (v) => !FLAGSHIP_VIDEO_URLS.has(v.url)
+);
+const STOCK_VIDEO_CREATOR_MAP = new Map();
+{
+  const maleCandidates = [
+    ...VIRTUAL_USERS.filter((u) => u.gender === "men"),
+    ...EXTENDED_USERS.filter((u) => u.gender === "men"),
+  ];
+  let mCursor = 0;
+  for (const stockVid of REMAINING_STOCK_VIDEOS) {
+    while (
+      mCursor < maleCandidates.length &&
+      (PRIORITY_FEMALE_VIDEO_INDEX.has(maleCandidates[mCursor]._id) ||
+        maleCandidates[mCursor]._id === "vuser_04" ||
+        maleCandidates[mCursor]._id === "vuser_13")
+    ) {
+      mCursor++;
+    }
+    if (mCursor >= maleCandidates.length) break;
+    STOCK_VIDEO_CREATOR_MAP.set(maleCandidates[mCursor]._id, stockVid);
+    mCursor++;
+  }
 }
 
 function buildAuthorBlock(user) {
@@ -471,10 +543,10 @@ function buildVirtualUserPosts(user) {
   const h = hashString(user._id);
   const isVideoCreator = VIDEO_CREATOR_IDS.has(user._id);
   const isPostCreator = POST_CREATOR_IDS.has(user._id);
-  const isFemale = user.gender === "women";
   const priorityRealIdx = PRIORITY_FEMALE_VIDEO_INDEX.has(user._id)
     ? PRIORITY_FEMALE_VIDEO_INDEX.get(user._id)
     : -1;
+  const assignedStockVideo = STOCK_VIDEO_CREATOR_MAP.get(user._id) || null;
 
   // Flagship legacy post(s) owned by this user if any
   const flagship = FLAGSHIP_VIRTUAL_POSTS.filter(
@@ -488,7 +560,8 @@ function buildVirtualUserPosts(user) {
     ? 6 + (h % 13) // 6–18 posts
     : 4 + (h % 5); // 4–8 posts for other commenters
 
-  const videoSlots = isVideoCreator ? 2 + (h % 3) : 0; // 2–4 video reels for each of the 520 video creators
+  // Strictly 1 exclusive video per video-owning creator -> 0 duplicate videos anywhere
+  const videoSlots = priorityRealIdx >= 0 || assignedStockVideo ? 1 : 0;
   const generated = [];
 
   for (let k = 0; k < totalGenerated; k++) {
@@ -500,21 +573,8 @@ function buildVirtualUserPosts(user) {
     ).toISOString();
 
     if (isVideo) {
-      // Priority female creators get their assigned real user video (native audio!) on slot k === 0
-      // Other female video creators can also draw from REAL_VIRTUAL_VIDEOS on slot 0 (with native audio)
-      const usePrimaryReal = priorityRealIdx >= 0 && k === 0 && REAL_VIRTUAL_VIDEOS.length > 0;
-      const useSecondaryReal =
-        !usePrimaryReal &&
-        isFemale &&
-        k === 0 &&
-        REAL_VIRTUAL_VIDEOS.length > 0 &&
-        h % 3 === 0;
-
-      if (usePrimaryReal || useSecondaryReal) {
-        const rvIdx = usePrimaryReal
-          ? priorityRealIdx
-          : (h + k * 11) % REAL_VIRTUAL_VIDEOS.length;
-        const rv = REAL_VIRTUAL_VIDEOS[rvIdx];
+      if (priorityRealIdx >= 0 && REAL_VIRTUAL_VIDEOS[priorityRealIdx]) {
+        const rv = REAL_VIRTUAL_VIDEOS[priorityRealIdx];
         const isCamtuFeatured = user.username === "camtu.tran" && k === 0;
         generated.push({
           _id: `vpost_u_${user._id}_${k}`,
@@ -536,20 +596,19 @@ function buildVirtualUserPosts(user) {
           createdAt,
           hasStories: false,
           hasNativeAudio: true,
-          isPriorityRealVideo: usePrimaryReal,
+          isPriorityRealVideo: true,
           isFake: true,
           isVirtual: true,
         });
-      } else {
-        const vid = VERIFIED_VIDEO_POOL[(h + k * 7 + (seed % 5)) % VERIFIED_VIDEO_POOL.length];
+      } else if (assignedStockVideo) {
         generated.push({
           _id: `vpost_u_${user._id}_${k}`,
-          caption: vid.caption,
+          caption: assignedStockVideo.caption,
           desc: "",
-          fileUrl: vid.url,
-          media: [{ url: vid.url, type: "video" }],
+          fileUrl: assignedStockVideo.url,
+          media: [{ url: assignedStockVideo.url, type: "video" }],
           type: "video",
-          topic: vid.topic,
+          topic: assignedStockVideo.topic,
           author: buildAuthorBlock(user),
           baseLikes: 85 + (seed % 920),
           createdAt,
@@ -621,34 +680,62 @@ const rawPriorityRealReels = [];
 const rawSecondaryReels = [];
 const rawPriorityHomeVideos = [];
 const rawVirtualFeedExtras = [];
+const seenReelVideoUrls = new Set();
 
-// Collect featured videos & posts from all 520 video creators
-for (const creator of VIRTUAL_VIDEO_CREATOR_LIST) {
+// Ensure every creator who owns an exclusive real or stock video is included in feed collection
+const FEED_VIDEO_CREATOR_LIST = (() => {
+  const seen = new Set();
+  const list = [];
+  for (const u of VIRTUAL_VIDEO_CREATOR_LIST) {
+    if (!seen.has(u._id)) {
+      seen.add(u._id);
+      list.push(u);
+    }
+  }
+  for (const u of ALL_COMMENTERS) {
+    if (
+      !seen.has(u._id) &&
+      (PRIORITY_FEMALE_VIDEO_INDEX.has(u._id) || STOCK_VIDEO_CREATOR_MAP.has(u._id))
+    ) {
+      seen.add(u._id);
+      list.push(u);
+    }
+  }
+  return list;
+})();
+
+for (const creator of FEED_VIDEO_CREATOR_LIST) {
   const posts = buildVirtualUserPosts(creator);
   const videos = posts.filter((p) => p.type === "video");
   const photos = posts.filter((p) => p.type === "image");
 
-  for (const v of videos.slice(0, 2)) {
+  for (const v of videos) {
+    if (!v.fileUrl || seenReelVideoUrls.has(v.fileUrl)) continue;
+    seenReelVideoUrls.add(v.fileUrl);
     if (v.isPriorityRealVideo) {
       rawPriorityRealReels.push(v);
       rawPriorityHomeVideos.push(v);
     } else {
       rawSecondaryReels.push(v);
+      if (!v._id.startsWith("vpost_0") && !v._id.startsWith("vpost_1")) {
+        rawVirtualFeedExtras.push(v);
+      }
     }
   }
 
-  if (videos[0] && !videos[0]._id.startsWith("vpost_0") && !videos[0].isPriorityRealVideo) {
-    rawVirtualFeedExtras.push(videos[0]);
-  }
-  if (photos[0] && !photos[0]._id.startsWith("vpost_0")) {
+  if (photos[0] && !photos[0]._id.startsWith("vpost_0") && !photos[0]._id.startsWith("vpost_1")) {
     rawVirtualFeedExtras.push(photos[0]);
   }
 }
 
 // Collect featured posts from all 800 random post creators (2 posts each -> 1,600 feed posts)
+// Skip any video already collected in seenReelVideoUrls so Home never has duplicate videos
 for (const creator of VIRTUAL_POST_CREATOR_LIST) {
   const posts = buildVirtualUserPosts(creator);
   for (const p of posts.slice(0, 2)) {
+    if (p.type === "video" && p.fileUrl && seenReelVideoUrls.has(p.fileUrl)) {
+      continue;
+    }
     rawVirtualFeedExtras.push(p);
   }
 }
@@ -659,11 +746,16 @@ export const VIRTUAL_REELS_FEED = [
   ...deterministicShuffle(rawSecondaryReels, "ig_virtual_reels_v1"),
 ];
 
+const shuffledPriorityHomeVideos = deterministicShuffle(
+  rawPriorityHomeVideos,
+  "ig_virtual_priority_home_v1"
+);
+
 export const VIRTUAL_HOME_FEED = [
-  ...deterministicShuffle(rawPriorityHomeVideos, "ig_virtual_priority_home_v1").slice(0, 12),
+  ...shuffledPriorityHomeVideos.slice(0, 12),
   ...FLAGSHIP_VIRTUAL_POSTS,
   ...deterministicShuffle(
-    [...rawPriorityHomeVideos.slice(12), ...rawVirtualFeedExtras],
+    [...shuffledPriorityHomeVideos.slice(12), ...rawVirtualFeedExtras],
     "ig_virtual_home_v1"
   ),
 ];
@@ -1086,12 +1178,24 @@ export function getVirtualPostsByUsername(identifier) {
   return [];
 }
 
+const BUFFED_FOLLOWERS_BY_USERNAME = new Map([
+  ["_huyenn.004", 462000],
+  ["vanloc19_6", 827000],
+  ["camtu.tran", 378000],
+]);
+
+export function getBuffedFollowersForUsername(username) {
+  if (!username) return 0;
+  return BUFFED_FOLLOWERS_BY_USERNAME.get(String(username).toLowerCase()) || 0;
+}
+
 export function getVirtualUserByIdentifier(identifier) {
   if (!identifier) return null;
   const lower = String(identifier).toLowerCase();
   const user = ALL_VIRTUAL_USERS_BY_KEY.get(lower);
   if (!user) return null;
   const userPosts = getVirtualPostsByUsername(user._id);
+  const buffedBase = getBuffedFollowersForUsername(user.username);
   return {
     ...user,
     posts: userPosts.map((p) => p._id),
@@ -1101,7 +1205,7 @@ export function getVirtualUserByIdentifier(identifier) {
     isOnline: false,
     isPrivate: false,
     authType: "local",
-    followersCount: 120 + (hashString(user._id) % 850),
+    followersCount: buffedBase || 120 + (hashString(user._id) % 850),
     followingCount: 45 + (hashString(user.username) % 180),
     archivedStoriesCount: 0,
     hasStories: false,

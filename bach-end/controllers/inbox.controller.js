@@ -3,11 +3,13 @@ import Message from '../models/messenger.model.js';
 import Group from '../models/groupConversation.model.js';
 import GroupMessage from '../models/groupMessage.model.js';
 import User from '../models/user.model.js';
+import Story from '../models/story.model.js';
 import ChatPreference from '../models/chatPreference.model.js';
 import { groupView } from './group.controller.js';
 import { validId } from '../server/groupAuth.js';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { ensureVirtualMessengerSeeded } from '../helper/virtualMessengerSeed.js';
+import { getVirtualStoryStatusMap } from '../helper/virtualStories.js';
 
 export async function getInbox(req, res) {
   try {
@@ -54,6 +56,26 @@ export async function getInbox(req, res) {
     const peerIds = page.filter(row => row.kind !== 'group').map(row => row._id);
     const users = await User.find({ _id: { $in: peerIds } }).select('username fullName profilePicture checkMark lastActive lastOnline showActivityStatus').lean();
     const identities = new Map(users.map(user => [String(user._id), user]));
+    const ownerStr = String(owner);
+    const virtualStoryMap = getVirtualStoryStatusMap(ownerStr);
+    const vanlocUser = users.find((u) => u.username === 'vanloc19_6');
+    const activeStories = peerIds.length > 0
+      ? await Story.find({
+          author: { $in: peerIds },
+          isArchived: false,
+          $or: [
+            { expiresAt: { $gt: new Date() } },
+            ...(vanlocUser ? [{ author: vanlocUser._id }] : []),
+          ],
+        }).select('author viewers').lean()
+      : [];
+    const storiesByAuthor = new Map();
+    for (const s of activeStories) {
+      const aid = s.author?.toString();
+      if (!aid) continue;
+      if (!storiesByAuthor.has(aid)) storiesByAuthor.set(aid, []);
+      storiesByAuthor.get(aid).push(s);
+    }
     const prefsMap = new Map();
     if (mongoose.connection.readyState === 1 && peerIds.length > 0) {
       const prefs = await ChatPreference.find({ ownerId: owner, targetUserId: { $in: peerIds } }).lean();
@@ -74,10 +96,26 @@ export async function getInbox(req, res) {
       const user = identities.get(String(row._id));
       if (!user) return null;
       const pref = prefsMap.get(String(user._id));
+      const uid = String(user._id);
+      const authorStories = storiesByAuthor.get(uid) || [];
+      const virtualStatus = virtualStoryMap.get(user.username);
+      const hasStory = authorStories.length > 0 || Boolean(virtualStatus?.hasStory);
+      const realAllViewed =
+        authorStories.length > 0 &&
+        authorStories.every(
+          (s) =>
+            Array.isArray(s.viewers) &&
+            s.viewers.some((v) => (v.user || v._id)?.toString() === ownerStr)
+        );
+      const hasViewedStories =
+        hasStory &&
+        (authorStories.length > 0 ? realAllViewed : Boolean(virtualStatus?.hasViewedStories));
       const userPayload = {
         ...user,
         isOnline: isOnlineFor(user),
         checkMark: !!user.checkMark,
+        hasStory,
+        hasViewedStories,
         ...(pref?.nickname ? { nickname: pref.nickname } : {}),
         ...(pref?.muted ? { muted: true } : {}),
       };

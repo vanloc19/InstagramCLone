@@ -54,44 +54,64 @@ function buildVideoThumb(videoUrl) {
 export function getVirtualHighlightsForUser(virtualUser) {
   if (!virtualUser?.username) return [];
   const seedBase = hashString(virtualUser.username);
-  const albumCount = 4 + (seedBase % 3); // 4 to 6 rich albums per creator
+  const albumCount = 4 + (seedBase % 2); // 4 to 5 clean albums per creator
   const highlights = [];
-  const baseVideoIdx =
-    typeof virtualUser.primaryRealVideoIndex === 'number'
-      ? virtualUser.primaryRealVideoIndex
-      : seedBase % Math.max(1, REAL_VIRTUAL_VIDEOS.length);
+  const usedUrls = new Set();
+
+  // Strictly exclusive highlight video ownership:
+  // Featured women (36) use their dedicated highlightRealVideoIndex (72..107) — zero overlap with Reels, Stories, or any other creator!
+  // Other virtual creators never borrow another creator's videos.
+  const exclusiveHighlightVid =
+    typeof virtualUser.highlightRealVideoIndex === 'number' &&
+    REAL_VIRTUAL_VIDEOS[virtualUser.highlightRealVideoIndex]
+      ? REAL_VIRTUAL_VIDEOS[virtualUser.highlightRealVideoIndex]
+      : null;
+
+  // Deterministic permutation of PHOTO_POOL per user so zero photos repeat across albums
+  const photoTotal = PHOTO_POOL.length;
+  const photoStep = photoTotal > 7 ? 7 : 1;
+  let photoCursor = photoTotal > 0 ? seedBase % photoTotal : 0;
+
+  const takeUniquePhoto = () => {
+    if (photoTotal === 0) return null;
+    for (let tries = 0; tries < photoTotal; tries++) {
+      const candidate = PHOTO_POOL[(photoCursor + tries * photoStep) % photoTotal];
+      if (candidate?.url && !usedUrls.has(candidate.url)) {
+        photoCursor = (photoCursor + (tries + 1) * photoStep) % photoTotal;
+        usedUrls.add(candidate.url);
+        return candidate;
+      }
+    }
+    return null;
+  };
 
   for (let a = 0; a < albumCount; a++) {
     const theme = HIGHLIGHT_THEMES[(seedBase + a * 3) % HIGHLIGHT_THEMES.length];
-    const slideCount = 3 + ((seedBase + a) % 4); // 3 to 6 slides mixing photos + videos
+    const slideCount = 3 + ((seedBase + a) % 2); // 3 to 4 unique slides per album
     const items = [];
     let coverUrl = '';
 
     for (let s = 0; s < slideCount; s++) {
-      const preferVideo =
-        REAL_VIRTUAL_VIDEOS.length > 0 &&
-        (s % 2 === 1 || (a === 0 && s === 0 && virtualUser.gender === 'women'));
-
       const createdAt = new Date(
         Date.now() - ((a * 19 + s * 4 + 2) % 90) * 86400000
       ).toISOString();
 
-      if (preferVideo) {
-        const vIdx = (baseVideoIdx + a * 11 + s * 7) % REAL_VIRTUAL_VIDEOS.length;
-        const vid = REAL_VIRTUAL_VIDEOS[vIdx];
-        if (!coverUrl) {
-          coverUrl = buildVideoThumb(vid.url);
-        }
+      // Place creator's own exclusive highlight video on album 0, slide 0 only
+      if (a === 0 && s === 0 && exclusiveHighlightVid && !usedUrls.has(exclusiveHighlightVid.url)) {
+        usedUrls.add(exclusiveHighlightVid.url);
+        coverUrl = buildVideoThumb(exclusiveHighlightVid.url);
         items.push({
           _id: `vhitem_${virtualUser.username}_${a}_${s}`,
-          media: vid.url,
+          media: exclusiveHighlightVid.url,
           mediaType: 'video',
-          caption: vid.caption || theme.captions[s % theme.captions.length],
+          caption: exclusiveHighlightVid.caption || theme.captions[0],
           createdAt,
         });
-      } else if (PHOTO_POOL.length > 0) {
-        const pIdx = (seedBase + a * 13 + s * 5) % PHOTO_POOL.length;
-        const photo = PHOTO_POOL[pIdx];
+        continue;
+      }
+
+      const photo = takeUniquePhoto();
+      if (photo) {
         if (!coverUrl) {
           coverUrl = photo.url;
         }

@@ -80,8 +80,9 @@
 .filterVideo {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   background: #000000;
+  display: block;
 }
 
 .slideNavBtn {
@@ -419,6 +420,347 @@
 .sliderValueActive {
   color: var(--ig-primary-text);
   font-weight: 600;
+}
+
+/* Official Instagram Video Editor (Step 2: Ảnh bìa, Thu ngắn, Bật âm thanh) */
+.videoStageContainer {
+  background-color: #262b31;
+}
+
+.videoCropPreviewBox {
+  position: relative;
+  overflow: hidden;
+  background: #000000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.customCoverOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 3;
+}
+
+.videoCodecNotice {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px 24px;
+  text-align: center;
+  background: radial-gradient(circle at center, rgba(32, 36, 44, 0.92), rgba(12, 16, 20, 0.96));
+  pointer-events: none;
+
+  strong {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f5f5f5;
+  }
+
+  span {
+    max-width: 280px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #a8a8a8;
+  }
+}
+
+.igPlayTriangle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 16px rgba(0, 0, 0, 0.55));
+}
+
+.igVideoPanel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
+}
+
+.igVideoSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.igSectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #f5f5f5;
+  }
+}
+
+.igBlueAction {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #708dff;
+  cursor: pointer;
+
+  &:hover {
+    color: #a3bcff;
+  }
+}
+
+.coverFilmstrip {
+  position: relative;
+  width: 100%;
+  height: 96px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #14171a;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.filmstripRow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.filmstripImg {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.filmstripPlaceholder {
+  flex: 1 1 0;
+  height: 100%;
+  background: #1c2026;
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.filmstripDim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.coverSelectorFrame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24%;
+  border-radius: 6px;
+  border: 2px solid #ffffff;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  background: #0c1014;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.coverSelectorImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.trimFilmstrip {
+  position: relative;
+  width: 100%;
+  height: 62px;
+  border-radius: 6px;
+  overflow: visible;
+  background: #14171a;
+  user-select: none;
+  touch-action: none;
+
+  .filmstripRow {
+    border-radius: 6px;
+    overflow: hidden;
+  }
+}
+
+.trimMaskLeft,
+.trimMaskRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(12, 16, 20, 0.68);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.trimMaskLeft {
+  left: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+.trimMaskRight {
+  right: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.trimActiveWindow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-top: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.trimPlayhead {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.trimHandle {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 14px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ew-resize;
+  pointer-events: auto;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.trimHandleLeft {
+  left: 0;
+  border-radius: 6px 2px 2px 6px;
+}
+
+.trimHandleRight {
+  right: 0;
+  border-radius: 2px 6px 6px 2px;
+}
+
+.trimHandleBar {
+  width: 2px;
+  height: 18px;
+  border-radius: 999px;
+  background: #262b31;
+}
+
+.trimRuler {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: -2px;
+}
+
+.trimRulerDots {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.rulerDotMajor {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #a8a8a8;
+}
+
+.rulerDotMinor {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #666c74;
+}
+
+.trimRulerLabels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #a8a8a8;
+  font-variant-numeric: tabular-nums;
+}
+
+.igSoundRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+
+  span {
+    font-size: 15px;
+    font-weight: 500;
+    color: #f5f5f5;
+  }
+}
+
+.igWhiteToggle {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  padding: 3px;
+  background: #363a40;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+  flex-shrink: 0;
+}
+
+.igWhiteToggleOn {
+  background: #ffffff;
+}
+
+.igWhiteToggleThumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #1c1e21;
+  transition: transform 180ms ease;
+}
+
+.igWhiteToggleOn .igWhiteToggleThumb {
+  transform: translateX(18px);
 }
 
 @media (prefers-reduced-motion: reduce) {

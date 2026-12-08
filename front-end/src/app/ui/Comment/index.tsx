@@ -88,16 +88,12 @@ export default function Comment({
   const searchParams = useSearchParams();
   const commentId = searchParams?.get("commentId");
   const [activeHighlightId, setActiveHighlightId] = useState<string | null>(null);
-  const [mobileViewportBox, setMobileViewportBox] = useState<{
-    height: number;
-    offsetTop: number;
-    keyboardOpen: boolean;
-  } | null>(null);
+  const [mobileKeyboardInset, setMobileKeyboardInset] = useState<number>(0);
   const scrolledTargetKeyRef = useRef<string | null>(null);
   const autoLoadPagesRef = useRef(0);
 
-  // Sync mobile comment sheet with iOS Safari / Android visualViewport so opening the virtual keyboard
-  // docks the comment composer flush above the keyboard with zero background video peeking through.
+  // TikTok-style mobile keyboard docking: keep the comment sheet anchored below the video
+  // and lift ONLY the footer composer dock flush above the iOS Safari / Android virtual keyboard.
   useEffect(() => {
     if (!onClose || typeof window === "undefined") return;
     const vv = window.visualViewport;
@@ -106,15 +102,13 @@ export default function Comment({
     const syncViewport = () => {
       const keyboardOpen = window.innerHeight - vv.height > 110;
       if (keyboardOpen) {
-        // Keep the sheet strictly inside the visible area above the iOS/Android keyboard
-        const sheetHeight = Math.max(240, Math.round(vv.height));
-        setMobileViewportBox({
-          height: sheetHeight,
-          offsetTop: Math.max(0, Math.round(vv.offsetTop)),
-          keyboardOpen: true,
-        });
+        const inset = Math.max(
+          0,
+          Math.round(window.innerHeight - (vv.height + vv.offsetTop))
+        );
+        setMobileKeyboardInset(inset);
       } else {
-        setMobileViewportBox(null);
+        setMobileKeyboardInset(0);
       }
     };
 
@@ -525,27 +519,33 @@ export default function Comment({
   );
 
   if (onClose) {
-    const mobileSheetStyle: React.CSSProperties | undefined =
-      mobileViewportBox?.keyboardOpen
-        ? {
-            top: `${mobileViewportBox.offsetTop}px`,
-            bottom: "auto",
-            height: `${mobileViewportBox.height}px`,
-            maxHeight: `${mobileViewportBox.height}px`,
-            borderTopLeftRadius: 0,
-            borderTopRightRadius: 0,
-            transition: "none",
-          }
-        : commentId
-        ? {
-            height: "min(92dvh, 780px)",
-            maxHeight: "94dvh",
-          }
-        : undefined;
+    const isKeyboardDocked = mobileKeyboardInset > 0;
+    const mobileSheetStyle: React.CSSProperties | undefined = commentId
+      ? {
+          height: "min(92lvh, 780px)",
+          maxHeight: "94lvh",
+        }
+      : undefined;
+
+    const mobileDockStyle: React.CSSProperties | undefined = isKeyboardDocked
+      ? ({
+          "--keyboard-inset": `${mobileKeyboardInset}px`,
+        } as React.CSSProperties)
+      : undefined;
+
+    const dismissMobileKeyboard = (e: React.MouseEvent) => {
+      e.stopPropagation();
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (activeEl && typeof activeEl.blur === "function") {
+        activeEl.blur();
+      }
+    };
 
     return (
       <div
-        className={`${styles.commentsSectionMobile} ${styles[animationClass]}`}
+        className={`${styles.commentsSectionMobile} ${styles[animationClass]} ${
+          isKeyboardDocked ? styles.commentsSectionMobileKeyboardOpen : ""
+        }`}
         style={mobileSheetStyle}
         onClick={handleCommentsClick}
       >
@@ -596,7 +596,19 @@ export default function Comment({
         >
           {commentsContent}
         </div>
-        <div className={styles.mobileComposerDock}>
+        {isKeyboardDocked && (
+          <div
+            className={styles.mobileComposerScrim}
+            onClick={dismissMobileKeyboard}
+            aria-hidden="true"
+          />
+        )}
+        <div
+          className={`${styles.mobileComposerDock} ${
+            isKeyboardDocked ? styles.mobileComposerDockFloating : ""
+          }`}
+          style={mobileDockStyle}
+        >
           <CommentInput
             post={post}
             replyTo={replyTo}
