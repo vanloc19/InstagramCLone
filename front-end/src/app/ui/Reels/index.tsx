@@ -98,6 +98,7 @@ function persistIdSet(key: string, set: Set<string>) {
 interface ReelSlideCardProps {
   reel: ReelPost;
   isActive: boolean;
+  preloadVideo?: boolean;
   pausedByOverlay?: boolean;
   isMobile: boolean;
   isOwnPost: boolean;
@@ -118,6 +119,7 @@ interface ReelSlideCardProps {
 function ReelSlideCard({
   reel,
   isActive,
+  preloadVideo = false,
   pausedByOverlay = false,
   isMobile,
   isOwnPost,
@@ -275,6 +277,7 @@ function ReelSlideCard({
             <VideoPlayer
               src={videoUrl}
               autoPlay={isActive}
+              preload={isActive || preloadVideo ? "auto" : "metadata"}
               loop
               playsInline
               objectFit="cover"
@@ -989,8 +992,11 @@ export default function ReelsView({
           return;
         }
         const delta = currentTop - prevTop;
-        if (Math.abs(delta) > 12) {
-          emitVisibility(delta > 0);
+        if (delta > 18) {
+          emitVisibility(true);
+          prevTop = currentTop;
+        } else if (delta < -28) {
+          emitVisibility(false);
           prevTop = currentTop;
         }
       });
@@ -1113,6 +1119,7 @@ export default function ReelsView({
               <ReelSlideCard
                 reel={reel}
                 isActive={idx === activeIndex}
+                preloadVideo={Math.abs(idx - activeIndex) <= 1}
                 pausedByOverlay={mobileCommentOpen}
                 isMobile={isMobile}
                 isOwnPost={isOwnPost}

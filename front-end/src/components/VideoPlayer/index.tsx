@@ -92,6 +92,7 @@ interface VideoPlayerProps {
   loop?: boolean;
   muted?: boolean;
   playsInline?: boolean;
+  preload?: "auto" | "metadata" | "none";
   showFullscreen?: boolean;
   isModalPlayer?: boolean;
   compact?: boolean;
@@ -120,6 +121,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       loop = true,
       muted: mutedProp,
       playsInline = true,
+      preload: preloadProp,
       showFullscreen = false,
       isModalPlayer = false,
       compact = false,
@@ -153,6 +155,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [showControls, setShowControls] = useState(false);
     const [showCenterBadge, setShowCenterBadge] = useState(false);
     const [hasError, setHasError] = useState(false);
+    const [hasFirstFrame, setHasFirstFrame] = useState(false);
+    const [posterFailed, setPosterFailed] = useState(false);
     const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -165,6 +169,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     useEffect(() => {
       setHasError(false);
+      setHasFirstFrame(false);
+      setPosterFailed(false);
       setFallbackStage(0);
       if (retryTimerRef.current) {
         clearTimeout(retryTimerRef.current);
@@ -489,7 +495,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           crossOrigin={
             compatibleSrc.startsWith("http") ? "anonymous" : undefined
           }
-          poster={posterSrc}
+          poster={compact ? posterSrc : undefined}
           data-modal-player={isModalPlayer ? "true" : undefined}
           className={[
             styles.video,
@@ -502,12 +508,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           muted={isMutedState}
           loop={loop}
           playsInline={playsInline}
-          preload={autoPlay || isModalPlayer ? "auto" : "metadata"}
+          preload={preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata")}
           controlsList="nodownload"
           draggable={false}
           onTimeUpdate={() => {
             if (localRef.current) {
               const t = localRef.current.currentTime;
+              if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
               setCurrentTime(t);
               if (isModalPlayer) {
                 activeModalPlayback = { src: compatibleSrc, currentTime: t };
@@ -526,12 +533,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           }}
           onLoadedData={() => {
             setHasError(false);
+            setHasFirstFrame(true);
             if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
               attemptPlay();
             }
           }}
           onCanPlay={() => {
             setHasError(false);
+            setHasFirstFrame(true);
             setIsBuffering(false);
             if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
               attemptPlay();
@@ -546,6 +555,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             if (localRef.current) {
               registerExclusiveVideoPlay(localRef.current);
             }
+            setHasFirstFrame(true);
             setIsBuffering(false);
             setIsPlayingState(true);
           }}
@@ -588,6 +598,20 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             setHasError(true);
           }}
         />
+
+        {/* Custom poster <img> overlay so mobile Safari/Chrome ALWAYS honor object-fit: cover before first frame decodes */}
+        {!compact && posterSrc && !hasFirstFrame && !posterFailed && !hasError && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={posterSrc}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            onError={() => setPosterFailed(true)}
+            className="absolute inset-0 w-full h-full pointer-events-none select-none z-[1]"
+            style={{ objectFit }}
+          />
+        )}
 
         {/* Subtle loading spinner while buffering */}
         {isBuffering && !hasError && (

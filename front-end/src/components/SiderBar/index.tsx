@@ -147,14 +147,19 @@ function SiderBarComponent() {
 
   // Collapse desktop sidebar to 72px icon-rail on Reels, Explore, Profile, Setting, Messages, and Post detail
   const isHomeRoute = !pathname || pathname === "/";
-  const isMobileAutoHideRoute =
-    isHomeRoute || Boolean(pathname?.startsWith("/reels"));
+  const mobileAutoHideScope: "home" | "reels" | "none" = isHomeRoute
+    ? "home"
+    : pathname?.startsWith("/reels")
+    ? "reels"
+    : "none";
+  const isMobileAutoHideRoute = mobileAutoHideScope !== "none";
   const collapsed =
     !isHomeRoute ||
     isSearchOpen ||
     isNotificationOpen;
 
-  // Hide mobile bottom SiderBar on scroll down (Home & Reels mobile ONLY) matching mobile header behavior
+  // Hide mobile bottom SiderBar on scroll down (Home & Reels mobile ONLY) matching mobile header behavior.
+  // Depend on mobileAutoHideScope (NOT raw pathname) so /reels/:id replaceState URL sync never flashes the bar back on!
   useEffect(() => {
     if (!isMobileViewport || !isMobileAutoHideRoute) {
       setMobileNavHidden(false);
@@ -171,7 +176,7 @@ function SiderBarComponent() {
     return () => {
       window.removeEventListener("ig:mobile-nav-visibility", onVisibilityChange);
     };
-  }, [isMobileViewport, isMobileAutoHideRoute, pathname]);
+  }, [isMobileViewport, isMobileAutoHideRoute, mobileAutoHideScope]);
 
   const handleClosePanels = useCallback(() => {
     setIsSearchOpen(false);

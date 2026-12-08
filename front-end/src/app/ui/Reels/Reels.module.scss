@@ -536,11 +536,9 @@
 @media (max-width: 768px) {
   .reelsPage {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 100dvh;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     padding: 0;
     margin: 0;
     background-color: #000000;
@@ -587,8 +585,21 @@
   }
 
   .videoFrame {
+    position: relative;
+    width: 100%;
+    height: 100%;
     border-radius: 0;
     box-shadow: none;
+
+    :global([class*="videoContainer"]),
+    :global([class*="videoContainer"]) video {
+      position: absolute;
+      inset: 0;
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+      border-radius: 0 !important;
+    }
 
     /* Move VideoPlayer's mute button to top-right on mobile so it never collides with TikTok action rail */
     :global(button[aria-label*="âm thanh"]) {
