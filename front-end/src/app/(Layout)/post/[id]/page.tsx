@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import PostDetailClient from "./PostDetailClient";
 import { fetchPublicPostSeo } from "@/lib/postSeo";
 import {
@@ -6,6 +7,7 @@ import {
   SITE_BRAND_LABEL,
   SITE_NAME,
   getSiteUrl,
+  serializeJsonLd,
 } from "@/lib/seo";
 
 interface PostPageProps {
@@ -203,8 +205,25 @@ export default async function PostPageDetail({ params }: PostPageProps) {
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
+      )}
+      {post && (
+        <article className="sr-only" aria-label={`Bài viết của ${post.author.username}`}>
+          <h1>
+            {post.caption ||
+              `Bài viết của ${post.author.fullName || post.author.username} trên ${SITE_NAME}`}
+          </h1>
+          <p>
+            Đăng bởi{" "}
+            <Link href={`/${encodeURIComponent(post.author.username)}`}>
+              {post.author.fullName || post.author.username} (@{post.author.username})
+            </Link>
+          </p>
+          <p>
+            {post.likesCount} lượt thích • {post.commentsCount} bình luận
+          </p>
+        </article>
       )}
       <PostDetailClient />
     </>

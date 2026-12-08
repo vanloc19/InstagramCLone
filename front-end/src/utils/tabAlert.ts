@@ -1,6 +1,6 @@
 "use client";
 
-const ORIGINAL_FAVICON = "/favicon.ico";
+const ORIGINAL_FAVICON = "/favicon.ico?v=2";
 
 let baseTitle = "";
 let blinkTimer: number | null = null;

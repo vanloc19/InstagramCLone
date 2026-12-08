@@ -30,8 +30,8 @@ router.post(
   ]),
   createPost
 );
-router.get("/getPostUser/:userId", verifyToken, getPostUser);
-router.get("/getPostUser", verifyToken, (req, res, next) => {
+router.get("/getPostUser/:userId", optionalVerifyToken, getPostUser);
+router.get("/getPostUser", optionalVerifyToken, (req, res, next) => {
   req.params.userId = String(req.query.username || "");
   return getPostUser(req, res, next);
 });

@@ -108,7 +108,10 @@ function SiderBarComponent() {
   useEffect(() => {
     const updateCapacity = () => {
       if (typeof window === "undefined") return;
-      if (window.innerWidth <= 768) {
+      const isMobile =
+        window.innerWidth <= 768 ||
+        window.matchMedia("(max-width: 768px)").matches;
+      if (isMobile) {
         setVisibleMainCount(8);
         return;
       }

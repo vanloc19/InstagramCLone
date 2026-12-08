@@ -1,125 +1,193 @@
-"use client";
+import type { Metadata } from "next";
+import Link from "next/link";
+import ProfileClient from "./ProfileClient";
+import { fetchPublicProfileSeo } from "@/lib/postSeo";
+import {
+  SEO_KEYWORDS,
+  SITE_BRAND_LABEL,
+  SITE_NAME,
+  getSiteUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { getUser } from "@/server/user";
-import { GetUserResponse, User } from "@/types/user.type";
-import Profile from "@/app/ui/Profile/index";
-import { ProfileSkeleton } from "@/Skeleton";
-import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
-import { USER_UPDATED_EVENT } from "@/contexts/UserContext";
+interface ProfilePageProps {
+  params: Promise<{ id: string }>;
+}
 
-const profileCache = new Map<string, GetUserResponse["user"]>();
+function truncateText(text: string, maxLength: number): string {
+  const cleaned = text.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= maxLength) return cleaned;
+  return `${cleaned.slice(0, maxLength - 1).trim()}…`;
+}
 
-export default function ProfileUserId() {
-  const params = useParams();
-  const router = useRouter();
-  const rawId = params?.id ? decodeURIComponent(String(params.id)) : "";
-  const cachedUser = rawId ? profileCache.get(rawId) || null : null;
+export async function generateMetadata({
+  params,
+}: ProfilePageProps): Promise<Metadata> {
+  const { id } = await params;
+  const decodedId = decodeURIComponent(id);
+  const siteUrl = getSiteUrl();
+  const profile = await fetchPublicProfileSeo(decodedId);
 
-  const [user, setUser] = useState<GetUserResponse["user"] | null>(cachedUser);
-  const [loading, setLoading] = useState<boolean>(!cachedUser);
-  const [error, setError] = useState<string | null>(null);
-  const showSkeleton = useDelayedLoading(loading && !user, 220);
+  if (!profile) {
+    const canonicalPath = `/${encodeURIComponent(decodedId)}`;
+    return {
+      title: `Trang cá nhân @${decodedId}`,
+      description: `Xem trang cá nhân, ảnh và video trên ${SITE_NAME} (Instagram Clone).`,
+      alternates: { canonical: canonicalPath },
+      robots: {
+        index: false,
+        follow: true,
+      },
+    };
+  }
 
-  // Keep module-level profileCache fresh whenever current user updates avatar/profile without reload
-  useEffect(() => {
-    const onUserUpdated = (evt: Event) => {
-      const updated = (evt as CustomEvent<User>).detail;
-      if (!updated) return;
-      const keys = [updated.username, updated._id, updated.id].filter(Boolean);
-      keys.forEach((k) => {
-        const existing = profileCache.get(k);
-        if (existing) {
-          profileCache.set(k, { ...existing, ...updated });
-        }
-      });
-      if (keys.includes(rawId)) {
-        setUser((prev) => (prev ? { ...prev, ...updated } : prev));
+  const username = profile.username;
+  const displayName = profile.fullName || username;
+  const canonicalPath = `/${encodeURIComponent(username)}`;
+  const fullUrl = `${siteUrl}${canonicalPath}`;
+  const pageTitle = `${displayName} (@${username}) • Ảnh và video`;
+  const bioSnippet = profile.bio ? ` — ${truncateText(profile.bio, 90)}` : "";
+  const description = truncateText(
+    `${profile.followersCount.toLocaleString("vi-VN")} người theo dõi, ${profile.followingCount.toLocaleString("vi-VN")} đang theo dõi, ${profile.postsCount.toLocaleString("vi-VN")} bài viết — Xem ảnh và video của ${displayName} (@${username}) trên ${SITE_NAME}${bioSnippet}`,
+    160
+  );
+
+  const primaryImage = profile.profilePicture || "/og-image.png";
+
+  return {
+    title: pageTitle,
+    description,
+    keywords: [
+      displayName,
+      username,
+      `@${username}`,
+      `trang cá nhân ${username}`,
+      `ảnh ${username}`,
+      ...SEO_KEYWORDS.slice(0, 12),
+    ],
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "profile",
+      locale: "vi_VN",
+      alternateLocale: ["en_US"],
+      url: fullUrl,
+      siteName: SITE_BRAND_LABEL,
+      title: `${pageTitle} • ${SITE_NAME}`,
+      description,
+      username,
+      images: [
+        ...(profile.profilePicture
+          ? [{ url: profile.profilePicture, alt: `${displayName} (@${username})` }]
+          : []),
+        {
+          url: "/og-image.png",
+          width: 1200,
+          height: 630,
+          alt: SITE_BRAND_LABEL,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${pageTitle} • ${SITE_NAME}`,
+      description,
+      images: [primaryImage],
+    },
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-video-preview": -1,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
+    },
+  };
+}
+
+export default async function ProfilePage({ params }: ProfilePageProps) {
+  const { id } = await params;
+  const decodedId = decodeURIComponent(id);
+  const siteUrl = getSiteUrl();
+  const profile = await fetchPublicProfileSeo(decodedId);
+
+  const profileUrl = profile
+    ? `${siteUrl}/${encodeURIComponent(profile.username)}`
+    : `${siteUrl}/${encodeURIComponent(decodedId)}`;
+
+  const jsonLd = profile
+    ? {
+        "@context": "https://schema.org",
+        "@type": "ProfilePage",
+        "@id": profileUrl,
+        url: profileUrl,
+        ...(profile.updatedAt ? { dateModified: profile.updatedAt } : {}),
+        mainEntity: {
+          "@type": "Person",
+          name: profile.fullName || profile.username,
+          alternateName: `@${profile.username}`,
+          identifier: profile.username,
+          url: profileUrl,
+          ...(profile.bio ? { description: profile.bio } : {}),
+          ...(profile.profilePicture ? { image: profile.profilePicture } : {}),
+          interactionStatistic: [
+            {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/FollowAction",
+              userInteractionCount: profile.followersCount,
+            },
+          ],
+        },
+        publisher: {
+          "@id": `${siteUrl}/#organization`,
+        },
       }
-    };
-    window.addEventListener(USER_UPDATED_EVENT, onUserUpdated);
-    return () => window.removeEventListener(USER_UPDATED_EVENT, onUserUpdated);
-  }, [rawId]);
-
-  useEffect(() => {
-    if (!rawId) return;
-    let cancelled = false;
-
-    const existing = profileCache.get(rawId) || null;
-    if (existing) {
-      setUser(existing);
-      setLoading(false);
-    } else {
-      setUser(null);
-      setLoading(true);
-    }
-
-    const fetchUser = async () => {
-      try {
-        const response = await getUser(rawId);
-        if (cancelled) return;
-        if (response?.user) {
-          profileCache.set(rawId, response.user);
-          if (response.user.username) {
-            profileCache.set(response.user.username, response.user);
-          }
-          if (response.user._id) {
-            profileCache.set(response.user._id, response.user);
-          }
-          setUser(response.user);
-          setError(null);
-        }
-      } catch {
-        if (cancelled) return;
-        if (!profileCache.get(rawId)) {
-          setError("Không thể tải thông tin người dùng");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    };
-
-    fetchUser();
-    return () => {
-      cancelled = true;
-    };
-  }, [rawId]);
+    : null;
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#0c1014]">
-      {loading && !user ? (
-        showSkeleton ? (
-          <ProfileSkeleton />
-        ) : null
-      ) : error && !user ? (
-        <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-[#ed4956]">Lỗi</h1>
-          <p className="text-[#a8a8a8]">{error}</p>
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="mt-4 px-4 py-2 bg-[#4a5df9] text-white rounded-lg hover:bg-[#4150f7]"
-          >
-            Về trang chủ
-          </button>
-        </div>
-      ) : !user ? (
-        <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-[#f5f5f5]">Không tìm thấy người dùng</h1>
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            className="mt-4 px-4 py-2 bg-[#4a5df9] text-white rounded-lg hover:bg-[#4150f7]"
-          >
-            Về trang chủ
-          </button>
-        </div>
-      ) : (
-        <Profile user={user} />
+    <>
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+        />
       )}
-    </div>
+      {profile && (
+        <section className="sr-only" aria-label={`Hồ sơ công khai ${profile.username}`}>
+          <h1>
+            {profile.fullName || profile.username} (@{profile.username}) trên {SITE_NAME}
+          </h1>
+          {profile.bio && <p>{profile.bio}</p>}
+          <p>
+            {profile.postsCount} bài viết • {profile.followersCount} người theo dõi •{" "}
+            {profile.followingCount} đang theo dõi
+          </p>
+          {profile.recentPosts.length > 0 && (
+            <nav aria-label={`Bài viết công khai của ${profile.username}`}>
+              <ul>
+                {profile.recentPosts.map((post) => (
+                  <li key={post._id}>
+                    <Link
+                      href={
+                        post.type === "video"
+                          ? `/reels/${encodeURIComponent(post._id)}`
+                          : `/post/${encodeURIComponent(post._id)}`
+                      }
+                    >
+                      {post.caption || `Bài viết của @${profile.username}`}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </section>
+      )}
+      <ProfileClient />
+    </>
   );
 }

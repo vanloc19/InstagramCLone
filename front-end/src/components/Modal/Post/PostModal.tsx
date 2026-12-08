@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import styles from "./PostModal.module.scss";
+import IgSlideArrow from "@/components/IgSlideArrow";
 import { ChevronLeft, X } from "lucide-react";
 import { useTime } from "@/app/hooks/useTime";
 import PostSetting from "./PostSetting";
@@ -476,7 +477,11 @@ export default function PostModal({
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
+          {isMobileViewport && (onPrevPost || onNextPost) && <>
+            <IgSlideArrow direction="prev" ariaLabel="Bài viết trước" disabled={!hasPrevPost} onClick={onPrevPost} />
+            <IgSlideArrow direction="next" ariaLabel="Bài viết tiếp theo" disabled={!hasNextPost} onClick={onNextPost} />
+          </>}
           <button
             type="button"
             className={styles.moreButton}

@@ -7,6 +7,7 @@ import {
   VIRTUAL_USERS,
   EXTENDED_USERS,
   getVirtualUserByIdentifier,
+  getVirtualPostsByUsername,
 } from "../helper/realisticEngagement.js";
 import { getVirtualStoryStatusMap } from "../helper/virtualStories.js";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
@@ -103,6 +104,264 @@ export const deleteUser = async (req, res) => {
   }
 };
 
+function sanitizePublicUserProfile(user, { hidePrivateContent = false } = {}) {
+  return {
+    _id: user._id,
+    id: user.id || String(user._id || ""),
+    username: user.username || "",
+    fullName: user.fullName || "",
+    profilePicture: user.profilePicture || "",
+    bio: user.bio || "",
+    website: user.website || "",
+    checkMark: Boolean(user.checkMark),
+    isVerified: Boolean(user.isVerified),
+    isPrivate: Boolean(user.isPrivate),
+    showThreadsBadge: Boolean(user.showThreadsBadge),
+    posts: hidePrivateContent
+      ? []
+      : Array.isArray(user.posts)
+      ? user.posts
+      : [],
+    postsCount: Array.isArray(user.posts)
+      ? user.posts.length
+      : Number(user.postsCount || 0),
+    followersCount: Number(user.followersCount || 0),
+    followingCount: Number(user.followingCount || 0),
+    isFollowing: Boolean(user.isFollowing),
+    isBuffed: Boolean(user.isBuffed),
+    isVirtual: Boolean(user.isVirtual),
+    hasStories: hidePrivateContent ? false : Boolean(user.hasStories),
+    hasViewedStories: hidePrivateContent
+      ? false
+      : Boolean(user.hasViewedStories),
+    createdAt: user.createdAt || null,
+  };
+}
+
+function toPublicVideoPosterUrl(url) {
+  if (!url || typeof url !== "string") return "";
+  if (url.includes("/video/upload/")) {
+    return url
+      .replace("/video/upload/", "/video/upload/so_0,f_jpg,q_auto/")
+      .replace(/\.(mp4|mov|webm|m3u8)(\?.*)?$/i, ".jpg");
+  }
+  return "";
+}
+
+function extractPostThumbnail(post) {
+  const mediaList = Array.isArray(post?.media) ? post.media : [];
+  for (const item of mediaList) {
+    if (!item?.url) continue;
+    if (item.type === "video") {
+      const poster = toPublicVideoPosterUrl(item.url);
+      if (poster) return poster;
+    } else {
+      return item.url;
+    }
+  }
+  if (post?.fileUrl) {
+    return post.type === "video"
+      ? toPublicVideoPosterUrl(post.fileUrl)
+      : post.fileUrl;
+  }
+  return "";
+}
+
+export const getPublicProfileSeo = async (req, res) => {
+  try {
+    const rawIdentifier = String(req.params.identifier || "").trim();
+    if (!rawIdentifier) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy người dùng" });
+    }
+
+    let user = null;
+    if (mongoose.Types.ObjectId.isValid(rawIdentifier)) {
+      user = await User.findById(rawIdentifier)
+        .select(
+          "_id username fullName profilePicture bio website checkMark isVerified isPrivate followers following createdAt updatedAt email isFake isVirtual"
+        )
+        .lean();
+    }
+    if (!user) {
+      user = await User.findOne({ username: rawIdentifier })
+        .select(
+          "_id username fullName profilePicture bio website checkMark isVerified isPrivate followers following createdAt updatedAt email isFake isVirtual"
+        )
+        .lean();
+    }
+
+    let virtualMeta = null;
+    if (!user) {
+      virtualMeta = getVirtualUserByIdentifier(rawIdentifier);
+      if (!virtualMeta) {
+        return res
+          .status(404)
+          .json({ success: false, message: "Không tìm thấy người dùng" });
+      }
+      user = await User.findOne({ username: virtualMeta.username })
+        .select(
+          "_id username fullName profilePicture bio website checkMark isVerified isPrivate followers following createdAt updatedAt email isFake isVirtual"
+        )
+        .lean();
+    }
+
+    if (!user && virtualMeta) {
+      const vPosts = getVirtualPostsByUsername(virtualMeta._id) || [];
+      const recentPosts = vPosts.slice(0, 12).map((p) => ({
+        _id: String(p._id),
+        caption: String(p.caption || "").trim().slice(0, 180),
+        type: p.type === "video" ? "video" : "image",
+        thumbnailUrl: extractPostThumbnail(p),
+        createdAt: p.createdAt || null,
+      }));
+      res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+      return res.status(200).json({
+        success: true,
+        profile: {
+          _id: String(virtualMeta._id),
+          username: virtualMeta.username,
+          fullName: virtualMeta.fullName || virtualMeta.username,
+          bio: virtualMeta.bio || "",
+          website: virtualMeta.website || "",
+          profilePicture: virtualMeta.profilePicture || "",
+          checkMark: Boolean(virtualMeta.checkMark),
+          isPrivate: false,
+          postsCount: vPosts.length,
+          followersCount: Number(virtualMeta.followersCount || 0),
+          followingCount: Number(virtualMeta.followingCount || 0),
+          updatedAt: null,
+          recentPosts,
+        },
+      });
+    }
+
+    const isSeededVirtual = Boolean(
+      user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
+    );
+    if (!virtualMeta && isSeededVirtual) {
+      virtualMeta = getVirtualUserByIdentifier(user.username);
+    }
+
+    const isPrivate = Boolean(user.isPrivate);
+    const realPostsCount = await Post.countDocuments({ author: user._id });
+    const vPosts = virtualMeta
+      ? getVirtualPostsByUsername(virtualMeta._id) || []
+      : [];
+
+    let recentPosts = [];
+    if (!isPrivate) {
+      const dbRecent = await Post.find({ author: user._id })
+        .sort({ createdAt: -1 })
+        .limit(12)
+        .select("_id caption desc type fileUrl media createdAt")
+        .lean();
+      recentPosts = [
+        ...dbRecent.map((p) => ({
+          _id: String(p._id),
+          caption: String(p.caption || p.desc || "").trim().slice(0, 180),
+          type: p.type === "video" ? "video" : "image",
+          thumbnailUrl: extractPostThumbnail(p),
+          createdAt: p.createdAt || null,
+        })),
+        ...vPosts.slice(0, Math.max(0, 12 - dbRecent.length)).map((p) => ({
+          _id: String(p._id),
+          caption: String(p.caption || "").trim().slice(0, 180),
+          type: p.type === "video" ? "video" : "image",
+          thumbnailUrl: extractPostThumbnail(p),
+          createdAt: p.createdAt || null,
+        })),
+      ];
+    }
+
+    const realFollowersLen = Array.isArray(user.followers)
+      ? user.followers.length
+      : 0;
+    const realFollowingLen = Array.isArray(user.following)
+      ? user.following.length
+      : 0;
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    return res.status(200).json({
+      success: true,
+      profile: {
+        _id: String(user._id),
+        username: user.username,
+        fullName: user.fullName || user.username,
+        bio: user.bio || "",
+        website: user.website || "",
+        profilePicture: user.profilePicture || "",
+        checkMark: Boolean(user.checkMark),
+        isPrivate,
+        postsCount: realPostsCount + vPosts.length,
+        followersCount:
+          (virtualMeta?.followersCount || 0) + realFollowersLen,
+        followingCount:
+          (virtualMeta?.followingCount || 0) + realFollowingLen,
+        updatedAt: user.updatedAt || user.createdAt || null,
+        recentPosts,
+      },
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy SEO trang cá nhân:", error);
+    return res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+};
+
+export const getPublicSitemapUsers = async (req, res) => {
+  try {
+    const requestedLimit = Number.parseInt(String(req.query.limit || "200"), 10);
+    const limit = Number.isNaN(requestedLimit)
+      ? 200
+      : Math.min(Math.max(requestedLimit, 1), 500);
+
+    const dbUsers = await User.find({
+      isPrivate: { $ne: true },
+      username: { $exists: true, $ne: "" },
+    })
+      .sort({ updatedAt: -1, createdAt: -1 })
+      .limit(limit)
+      .select("username profilePicture updatedAt createdAt")
+      .lean();
+
+    const seen = new Set();
+    const users = [];
+
+    for (const u of dbUsers) {
+      const uname = String(u.username || "").trim();
+      if (!uname || seen.has(uname.toLowerCase())) continue;
+      seen.add(uname.toLowerCase());
+      users.push({
+        username: uname,
+        profilePicture: u.profilePicture || "",
+        updatedAt: u.updatedAt || u.createdAt || null,
+      });
+    }
+
+    for (const vu of VIRTUAL_USERS) {
+      if (users.length >= limit) break;
+      const uname = String(vu?.username || "").trim();
+      if (!uname || vu.isPrivate || seen.has(uname.toLowerCase())) continue;
+      seen.add(uname.toLowerCase());
+      users.push({
+        username: uname,
+        profilePicture: vu.profilePicture || "",
+        updatedAt: null,
+      });
+    }
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    return res.status(200).json({
+      success: true,
+      users,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy sitemap người dùng:", error);
+    return res.status(500).json({ success: false, message: "Lỗi máy chủ" });
+  }
+};
+
 export const getUser = async (req, res) => {
   try {
     const { identifier } = req.params;
@@ -148,12 +407,12 @@ export const getUser = async (req, res) => {
           );
           return res.status(200).json({
             success: true,
-            user: {
+            user: sanitizePublicUserProfile({
               ...virtualUser,
               isFollowing: false,
               hasStories: Boolean(virtualStoryStatus?.hasStory),
               hasViewedStories: Boolean(virtualStoryStatus?.hasViewedStories),
-            },
+            }),
           });
         }
       } else {
@@ -236,9 +495,18 @@ export const getUser = async (req, res) => {
           )
         : Boolean(virtualStoryStatus?.hasViewedStories);
 
+    const isOwner = Boolean(
+      viewerId && user._id && viewerId === user._id.toString()
+    );
+    const hidePrivateContent = Boolean(
+      user.isPrivate && !isOwner && !user.isFollowing
+    );
+
     res.status(200).json({
       success: true,
-      user,
+      user: isOwner
+        ? user
+        : sanitizePublicUserProfile(user, { hidePrivateContent }),
     });
   } catch (error) {
     console.error("Lỗi khi lấy thông tin người dùng:", error);

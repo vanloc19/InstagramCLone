@@ -6,11 +6,43 @@ import { checkAuth } from "@/server/auth";
 import type { User } from "@/types/auth.type";
 import LoadingSpinner from "@/components/Loading/Loading";
 
+const PRIVATE_ROUTE_PREFIXES = [
+  "/messages",
+  "/setting",
+  "/call-modal",
+  "/accounts",
+  "/api",
+  "/_next",
+];
+
+function isPublicViewRoute(pathname: string | null): boolean {
+  if (!pathname || pathname === "/") return false;
+
+  const isPrivatePrefix = PRIVATE_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  if (isPrivatePrefix) return false;
+
+  if (
+    pathname === "/explore" ||
+    pathname.startsWith("/explore/") ||
+    pathname === "/reels" ||
+    pathname.startsWith("/reels/") ||
+    pathname.startsWith("/post/") ||
+    pathname.startsWith("/story/")
+  ) {
+    return true;
+  }
+
+  // Single-segment public profile route (e.g. /vanloc19_6)
+  return /^\/[^/]+$/.test(pathname);
+}
+
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isPublicPostRoute = Boolean(pathname && pathname.startsWith("/post/"));
+  const isPublicRoute = isPublicViewRoute(pathname);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState<boolean>(!isPublicPostRoute);
+  const [loading, setLoading] = useState<boolean>(!isPublicRoute);
   const router = useRouter();
 
   // Optimistic auth unlock before first paint when token already exists locally
@@ -53,7 +85,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
           setIsAuthenticated(false);
           localStorage.removeItem("authToken");
           localStorage.removeItem("cached_user_profile");
-          if (!isPublicPostRoute) {
+          if (!isPublicRoute) {
             router.replace("/accounts/login");
           }
         }
@@ -62,7 +94,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
         setIsAuthenticated(false);
         localStorage.removeItem("authToken");
         localStorage.removeItem("cached_user_profile");
-        if (!isPublicPostRoute) {
+        if (!isPublicRoute) {
           router.replace("/accounts/login");
         }
       } finally {
@@ -76,9 +108,9 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [router, isPublicPostRoute]);
+  }, [router, isPublicRoute]);
 
-  if (isPublicPostRoute) {
+  if (isPublicRoute) {
     return <>{children}</>;
   }
 

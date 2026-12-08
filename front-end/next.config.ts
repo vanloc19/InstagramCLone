@@ -104,7 +104,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/:asset(favicon\\.ico|apple-touch-icon\\.png|og-image\\.png|og-square\\.png|icon-48\\.png|icon-96\\.png|icon-192\\.png|icon-512\\.png)",
+        source: "/:asset(favicon\\.ico|apple-touch-icon\\.png|og-image\\.png|og-square\\.png|icon-32\\.png|icon-48\\.png|icon-96\\.png|icon-192\\.png|icon-512\\.png)",
         headers: [
           {
             key: "Cache-Control",

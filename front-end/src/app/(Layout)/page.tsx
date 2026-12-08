@@ -327,7 +327,7 @@ export default function Home() {
             />
           )}
           // itemHeight={600}
-          overscan={2}
+          overscan={3}
           onLoadMore={loadMorePosts}
           loading={loadingMore}
           hasMore={hasMore}

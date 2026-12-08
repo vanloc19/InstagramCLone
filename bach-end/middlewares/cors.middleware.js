@@ -15,12 +15,12 @@ export const getAllowedOrigins = () => {
       [
         'http://localhost:3000',
         'http://localhost:3001',
+        'https://insstagramz.vercel.app',
         'https://instagramclone-app.vercel.app',
         'https://randomuser.me/api/portraits',
         'https://randomuser.me',
         'https://randomuser.me/api',
         normalizeOrigin(process.env.FRONTEND_URL),
-        normalizeOrigin(process.env.SITE_DOMAIN),
         ...envOrigins,
       ].filter(Boolean)
     )
@@ -41,7 +41,7 @@ const corsMiddleware = () => {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'CF-Connecting-IP'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
     exposedHeaders: ['Set-Cookie', 'Authorization'],
   };
 

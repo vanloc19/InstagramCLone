@@ -30,13 +30,26 @@ export default function CallProvider({ userId }: { userId: string }) {
   const [incoming, setCurrent] = useState<Invitation | null>(null);
   const [metadata, setMetadata] = useState<GroupMember | null>(null);
   const [error, setError] = useState('');
+  const [ringBlocked, setRingBlocked] = useState(false);
   const ringtone = useRef<HTMLAudioElement>(null);
   const current = useRef<Invitation | null>(null);
   const busy = useRef(false);
   const popup = useRef<Window | null>(null);
   busy.current = inCall || !!(popup.current && !popup.current.closed);
+  const playRingtone = () => {
+    const audio = ringtone.current;
+    if (!audio || !current.current || busy.current) return;
+    audio.muted = false;
+    audio.volume = 1;
+    void audio.play().then(() => {
+      if (current.current && !busy.current) setRingBlocked(false);
+      else { audio.pause(); audio.currentTime = 0; }
+    }).catch(() => {
+      if (current.current && !busy.current) { setRingBlocked(true); playSoftNotificationChime(); }
+    });
+  };
   const clear = () => {
-    current.current = null; setCurrent(null); setMetadata(null); setError(''); dispatch(setIncoming(null));
+    current.current = null; setCurrent(null); setMetadata(null); setError(''); setRingBlocked(false); dispatch(setIncoming(null));
     stopCallTabAlert();
     closeAll();
     if (ringtone.current) { ringtone.current.pause(); ringtone.current.currentTime = 0; }
@@ -68,6 +81,7 @@ export default function CallProvider({ userId }: { userId: string }) {
     socketService.registerUser(userId);
     const receive = (data: Invitation) => {
       if (!data.callerId || !['audio', 'video'].includes(data.callType)) return;
+      if (data.directCallId && current.current?.directCallId === data.directCallId) return;
       if (busy.current || current.current) {
         if (current.current?.call?.callId && current.current.call.callId === data.call?.callId) return;
         if (data.call) socket.emit('group:call-decline', { callId: data.call.callId });
@@ -90,9 +104,7 @@ export default function CallProvider({ userId }: { userId: string }) {
           icon: data.callerProfilePicture || data.caller?.profilePicture || '/favicon.ico',
         }
       );
-      void ringtone.current?.play().catch(() => {
-        playSoftNotificationChime();
-      });
+      playRingtone();
     };
     const direct = (data: Invitation) => receive(data);
     const group = ({ call, caller }: { call: GroupCall; caller: GroupMember }) => receive({ call, caller, callerId: caller._id, callType: call.type });
@@ -103,11 +115,27 @@ export default function CallProvider({ userId }: { userId: string }) {
     const groupEnded = ({ callId }: { callId: string }) => { if (current.current?.call?.callId === callId) clear(); };
     socket.on('incomingCall', direct); socket.on('group:call-incoming', group);
     socket.on('callEnded', ended); socket.on('group:call-ended', groupEnded);
+    const audio = ringtone.current;
+    let primed = false;
+    const unlock = () => {
+      if (current.current) { playRingtone(); return; }
+      if (!audio || primed) return;
+      audio.muted = true;
+      void audio.play().then(() => {
+        primed = true;
+        if (!current.current) { audio.pause(); audio.currentTime = 0; }
+        audio.muted = false;
+      }).catch(() => { audio.muted = false; });
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
     return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
       socket.off('incomingCall', direct); socket.off('group:call-incoming', group);
       socket.off('callEnded', ended); socket.off('group:call-ended', groupEnded);
       stopCallTabAlert();
-      ringtone.current?.pause();
+      audio?.pause();
     };
     // Listener identity is stable; mutable refs carry current invitation/busy state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -142,6 +170,7 @@ export default function CallProvider({ userId }: { userId: string }) {
     const child = value.call ? openGroupCall(value.call) : window.open('about:blank', 'CallWindow', 'width=1100,height=760,resizable=yes');
     if (!child) { setError('Trình duyệt đã chặn cửa sổ cuộc gọi. Hãy cho phép cửa sổ bật lên rồi thử lại.'); return; }
     busy.current = true; popup.current = child; dispatch(setInCall(true));
+    if (ringtone.current) { ringtone.current.pause(); ringtone.current.currentTime = 0; }
     try {
       if (!value.call) {
         const result = await callAck<{ ok: boolean; directCallId: string }>(socket, 'acceptCall', { callerId: value.callerId, directCallId: value.directCallId });
@@ -156,7 +185,7 @@ export default function CallProvider({ userId }: { userId: string }) {
       clear();
     } catch (error) {
       child.close(); popup.current = null; busy.current = false; dispatch(setInCall(false));
-      if (current.current === value) setError(error instanceof Error ? error.message : 'Không thể nhận cuộc gọi.');
+      if (current.current === value) { setError(error instanceof Error ? error.message : 'Không thể nhận cuộc gọi.'); playRingtone(); }
     }
   };
   const matchedUser = availableUsers.find(u => u._id === incoming?.callerId);
@@ -169,5 +198,5 @@ export default function CallProvider({ userId }: { userId: string }) {
       fullName: incoming?.callerFullName || incoming?.callerName || 'Người dùng',
       profilePicture: incoming?.callerProfilePicture || '',
     };
-  return <><audio ref={ringtone} src="/RingTone.mp3" loop />{incoming && <IncomingCall caller={caller} groupName={incoming.call?.groupName} type={incoming.callType} onAccept={accept} onReject={reject} error={error} />}</>;
+  return <><audio ref={ringtone} src="/RingTone.mp3" loop preload="auto" />{incoming && <IncomingCall caller={caller} groupName={incoming.call?.groupName} type={incoming.callType} onAccept={accept} onReject={reject} error={error} onEnableSound={ringBlocked ? playRingtone : undefined} />}</>;
 }

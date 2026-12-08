@@ -95,7 +95,7 @@ export function useMobileTabSwipe(containerRef: React.RefObject<HTMLElement | nu
     const getCurrentTabIndex = (tabs: string[]): number => {
       const currentPath = pathnameRef.current || window.location.pathname;
       if (!currentPath || currentPath === "/") return 0;
-      if (currentPath.startsWith("/reels")) return 1;
+      if (currentPath.startsWith("/reels")) return -1;
       if (currentPath.startsWith("/messages")) {
         const hasOpenChat =
           window.location.search.includes("id=") ||

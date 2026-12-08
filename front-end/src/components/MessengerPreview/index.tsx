@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { DirectIcon as Send } from '../ReferenceIcons';
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchAvailableUsers } from "@/store/messengerSlice";
+import { useUser } from "@/app/hooks/useUser";
 import MessengerModal from "./MessengerModal";
 import Image from "next/image";
 import styles from "./MessengerPreview.module.scss";
@@ -13,12 +14,19 @@ export default function MessengerPreview() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
-  const hidden = pathname?.startsWith('/messages') || pathname?.startsWith('/call');
+  const { user } = useUser();
+  const isAuthenticated = Boolean(user?._id);
+  const hidden =
+    !isAuthenticated ||
+    pathname?.startsWith('/messages') ||
+    pathname?.startsWith('/call');
   const dispatch = useAppDispatch();
   const availableUsers = useAppSelector(state => state.messenger.availableUsers);
   useEffect(() => {
-    if (!hidden && availableUsers.length === 0) dispatch(fetchAvailableUsers());
-  }, [dispatch, availableUsers.length, hidden]);
+    if (!hidden && isAuthenticated && availableUsers.length === 0) {
+      dispatch(fetchAvailableUsers());
+    }
+  }, [dispatch, availableUsers.length, hidden, isAuthenticated]);
   const top3Users = availableUsers.filter(u => !u.isSelf).slice(0, 3);
   const wasOpen = useRef(false);
   useEffect(() => {

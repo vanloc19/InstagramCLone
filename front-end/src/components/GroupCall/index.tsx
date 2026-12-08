@@ -7,7 +7,7 @@ import { notifyCallComplete } from './lifecycle';
 import { useUser } from '@/app/hooks/useUser';
 import { socketService } from '@/server/socket';
 import { createPeerConnection } from '@/server/messenger';
-import { hasGrantedMediaPermission } from '@/utils/tabAlert';
+import { startCallMedia } from '@/utils/callMedia';
 import { addGroupMembers, getActiveGroupCall, getGroup, inviteGroupCall, type CallParticipant, type GroupCall as Call } from '@/server/groups';
 import { Mesh, type Signal } from './call';
 import InvitePeople from './InvitePeople';
@@ -97,20 +97,11 @@ export default function GroupCall({ callId, groupId, onEnd }: { callId: string; 
         if (!active || active.callId !== callId) throw new Error('Cuộc gọi không còn hoạt động.');
         if (cancelled) return;
         setCall(active);
-        const [micGranted, camGranted] = await Promise.all([
-          hasGrantedMediaPermission('microphone'),
-          active.type === 'video' ? hasGrantedMediaPermission('camera') : Promise.resolve(false),
-        ]);
+        const local = new MediaStream();
+        stream.current = local;
+        const mediaError = await startCallMedia(local, active.type, () => cancelled);
         if (cancelled) return;
-        let local = new MediaStream();
-        if (micGranted || camGranted) {
-          try {
-            local = await navigator.mediaDevices.getUserMedia({ audio: micGranted, video: camGranted });
-          } catch {
-            local = new MediaStream();
-          }
-        }
-        if (cancelled) { local.getTracks().forEach(track => track.stop()); return; }
+        if (mediaError) setError(mediaError);
         const hasAudio = local.getAudioTracks().length > 0;
         const hasVideo = local.getVideoTracks().length > 0;
         stream.current = local; setVideoOff(!hasVideo); setMuted(!hasAudio);

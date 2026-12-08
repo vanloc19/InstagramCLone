@@ -3,7 +3,6 @@ import "../globals.css";
 import Footer from "@/components/Footer";
 import styles from "./Layout.module.scss";
 import JsonLd from "@/components/Seo/JsonLd";
-import CloudflareAnalytics from "@/components/Seo/CloudflareAnalytics";
 import { createBaseMetadata, sharedViewport } from "@/lib/seo";
 
 export const metadata: Metadata = createBaseMetadata();
@@ -18,7 +17,6 @@ export default function RootLayout({
     <html lang="vi">
       <body className="antialiased">
         <JsonLd />
-        <CloudflareAnalytics />
         <div className={styles.container}>
           {children}
           <Footer type="login" />

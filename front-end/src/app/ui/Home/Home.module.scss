@@ -31,7 +31,8 @@
   @media (max-width: 768px) {
     width: 100% !important;
     max-width: 100% !important;
-    max-height: 82dvh;
+    /* Width-locked height ceiling so mobile browser toolbar collapse/expand never resizes feed videos */
+    max-height: min(calc(100vw * 1.45), 620px);
     border-radius: 0 !important;
 
     :global([class*="videoContainer"]),

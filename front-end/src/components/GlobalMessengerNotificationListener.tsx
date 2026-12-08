@@ -54,7 +54,7 @@ export default function GlobalMessengerNotificationListener() {
 
         notify("Tin nhắn mới", {
           body: `Bạn có tin nhắn mới từ ${senderName}`,
-          icon: "/instagram.png",
+          icon: "/icon-192.png",
           onClick: () => {
             // Chuyển hướng đến trang messages với id của sender
             router.push(`/messages?id=${senderId}`);
@@ -84,7 +84,7 @@ export default function GlobalMessengerNotificationListener() {
 
       notify("Cuộc gọi mới", {
         body: `Bạn có ${callTypeText} đến từ ${senderName}`,
-        icon: "/instagram.png",
+        icon: "/icon-192.png",
         requireInteraction: true,
         onClick: () => {
           // Có thể chuyển hướng đến trang call hoặc messages

@@ -4,6 +4,7 @@ import {
   SITE_BRAND_LABEL,
   SITE_NAME,
   getSiteUrl,
+  serializeJsonLd,
 } from "@/lib/seo";
 
 export default function JsonLd() {
@@ -16,7 +17,7 @@ export default function JsonLd() {
         "@type": "Organization",
         "@id": `${siteUrl}/#organization`,
         name: SITE_BRAND_LABEL,
-        alternateName: ["Instagram-clone", "Next.js Social Demo"],
+        alternateName: ["Insstagramz", "Instagram-clone", "Instagram Clone Web"],
         url: siteUrl,
         logo: {
           "@type": "ImageObject",
@@ -36,8 +37,9 @@ export default function JsonLd() {
         "@id": `${siteUrl}/#website`,
         name: SITE_NAME,
         alternateName: [
+          "Insstagramz",
           "Instagram-clone Web",
-          "Next.js Photo Sharing Demo",
+          "Instagram Clone",
         ],
         url: siteUrl,
         description: DEFAULT_SEO_DESCRIPTION,
@@ -60,7 +62,7 @@ export default function JsonLd() {
         "@type": "WebApplication",
         "@id": `${siteUrl}/#webapp`,
         name: DEFAULT_SEO_TITLE,
-        alternateName: ["Instagram-clone", "Instagram-clone Web"],
+        alternateName: ["Insstagramz", "Instagram-clone", "Instagram Clone"],
         url: siteUrl,
         description: DEFAULT_SEO_DESCRIPTION,
         applicationCategory: "SocialNetworkingApplication",
@@ -84,7 +86,7 @@ export default function JsonLd() {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }}
     />
   );
 }

@@ -17,6 +17,7 @@ import styles from "./StoryModal.module.scss";
 import SwiperCore from "swiper";
 import { useAdaptiveBackground } from "@/app/hooks/useAdaptiveBackground";
 import { timeStory } from "@/app/hooks/useTimeStory";
+import { useUser } from "@/app/hooks/useUser";
 import IsProfile from "@/components/isProfile";
 import { sendMessage as sendMessageApi } from "@/server/messenger";
 import { socketService } from "@/server/socket";
@@ -155,7 +156,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const [isMobile, setIsMobile] = React.useState(false);
   const [viewportWidth, setViewportWidth] = React.useState(1440);
   const [viewportHeight, setViewportHeight] = React.useState(900);
-  const [viewers, setViewers] = React.useState<Viewer[]>([]);
+  const [viewersByStory, setViewersByStory] = React.useState<
+    Record<string, Viewer[]>
+  >({});
   const [mediaDims, setMediaDims] = React.useState<
     Record<string, { w: number; h: number }>
   >({});
@@ -168,6 +171,8 @@ const StoryUi: React.FC<StoryUiProps> = ({
   } | null>(null);
   // Track index at touch start so edge-swiping past first/last slide jumps cleanly to prev/next author
   const touchStartSlideRef = React.useRef<number>(current + leadOffset);
+  const stageRef = React.useRef<HTMLDivElement | null>(null);
+  const mediaWrapRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
     const checkMobile = () => {
@@ -192,16 +197,39 @@ const StoryUi: React.FC<StoryUiProps> = ({
     return () => window.removeEventListener("resize", checkMobile);
   }, [setStoryFitStyles]);
 
+  const { user } = useUser();
+  const userId =
+    user?.id ||
+    user?._id ||
+    (typeof window !== "undefined" ? localStorage.getItem("id") : null);
+  const currentUsername =
+    user?.username ||
+    (typeof window !== "undefined" ? localStorage.getItem("username") : null);
+  const receiverId = author._id;
+  const isOwner = Boolean(
+    (userId && author._id && userId === author._id) ||
+      (currentUsername && author.username && currentUsername === author.username)
+  );
+  const canShowViewers = isOwner && showViewers;
+  const viewers = React.useMemo(
+    () => (isOwner && story?._id ? viewersByStory[story._id] || [] : []),
+    [isOwner, story?._id, viewersByStory]
+  );
+
+  // Immediately close viewers sheet/panel and clear viewer state whenever switching to another user's story
   React.useEffect(() => {
-    onViewersOpenChange?.(showViewers);
+    if (!isOwner) {
+      setShowViewers(false);
+      setViewersByStory({});
+    }
+  }, [isOwner, author._id]);
+
+  React.useEffect(() => {
+    onViewersOpenChange?.(canShowViewers);
     return () => {
       onViewersOpenChange?.(false);
     };
-  }, [showViewers, onViewersOpenChange]);
-
-  const userId =
-    typeof window !== "undefined" ? localStorage.getItem("id") : null;
-  const receiverId = author._id;
+  }, [canShowViewers, onViewersOpenChange]);
 
   const showFeedback = React.useCallback((text: string) => {
     setFeedbackToast(text);
@@ -271,29 +299,33 @@ const StoryUi: React.FC<StoryUiProps> = ({
     if (e.key === "Enter") handleSendMessage();
   };
 
-  const isOwner =
-    typeof window !== "undefined" &&
-    localStorage.getItem("username") === author.username;
-
   React.useEffect(() => {
-    if (!showViewers || !story?._id) return;
+    if (!isOwner || !showViewers || !story?._id) return;
+    const activeStoryId = story._id;
     const handleViewed = (data: { storyId: string; viewers: Viewer[] }) => {
-      if (data && data.storyId === story._id && Array.isArray(data.viewers)) {
-        setViewers(data.viewers);
+      if (data && data.storyId === activeStoryId && Array.isArray(data.viewers)) {
+        setViewersByStory((prev) => ({
+          ...prev,
+          [activeStoryId]: data.viewers,
+        }));
       }
     };
     socketService.onStoryViewed(handleViewed);
     if (userId && typeof userId === "string") {
-      socketService.emitStoryView({ storyId: story._id, userId });
+      socketService.emitStoryView({ storyId: activeStoryId, userId });
     }
     return () => {
       socketService.offStoryViewed(handleViewed);
     };
-  }, [showViewers, story?._id, userId]);
+  }, [isOwner, showViewers, story?._id, userId]);
 
-  // Clicking backdrop outside the Story card immediately jumps to prev/next story or author
+  // Clicking backdrop outside the Story card closes desktop side viewers panel if open, otherwise jumps to prev/next story
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
+    if (canShowViewers) {
+      setShowViewers(false);
+      return;
+    }
     const midX = window.innerWidth / 2;
     if (e.clientX < midX) {
       if (hasPrev) prevStory();
@@ -406,21 +438,77 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const isLandscapeOnDesktop = Boolean(
     !isMobile && activeRatio && activeRatio > 1.12
   );
+  const wideDesktop = isLandscapeOnDesktop;
+  const useDesktopSidePanel = !isMobile;
+
   const landscapeStageStyle = React.useMemo<React.CSSProperties | undefined>(() => {
-    if (!isLandscapeOnDesktop || !activeRatio) return undefined;
-    // Moderate, balanced horizontal Story size on PC (wide enough to read clearly without dominating the viewport)
-    const targetHeight = Math.min(540, Math.round(viewportHeight * 0.64));
-    const idealWidth = Math.round(targetHeight * activeRatio);
-    const clampedWidth = Math.max(
-      540,
-      Math.min(idealWidth, 720, Math.round(viewportWidth * 0.56))
-    );
+    if (!wideDesktop || !activeRatio) return undefined;
+    const clampedRatio = Math.max(1.2, Math.min(2.15, activeRatio));
+    const maxCardWidth = canShowViewers
+      ? Math.min(740, Math.max(420, viewportWidth - 560))
+      : Math.min(820, Math.round(viewportWidth * 0.66), Math.max(420, viewportWidth - 140));
+    const cardHeight = Math.min(860, Math.max(420, viewportHeight - 28));
+    const availableMediaHeight = Math.max(240, cardHeight - 160);
+    const idealWidth = Math.round(availableMediaHeight * clampedRatio);
+    const cardWidth = Math.max(420, Math.min(idealWidth, maxCardWidth));
     return {
-      width: `${clampedWidth}px`,
-      maxWidth: "min(56vw, 720px)",
-      height: `${targetHeight}px`,
+      width: `${cardWidth}px`,
+      maxWidth: `${maxCardWidth}px`,
     };
-  }, [isLandscapeOnDesktop, activeRatio, viewportWidth, viewportHeight]);
+  }, [wideDesktop, activeRatio, canShowViewers, viewportWidth, viewportHeight]);
+
+  // Keep Swiper slide widths & translate offset strictly synchronized whenever the Story card resizes
+  // (e.g. portrait -> landscape expansion or opening/closing desktop viewers panel) so adjacent slides never peek in.
+  const syncSwiperLayout = React.useCallback(() => {
+    const sw = swiperRef.current;
+    if (!sw || sw.destroyed) return;
+    sw.updateSize();
+    sw.updateSlides();
+    sw.updateProgress();
+    sw.updateSlidesClasses();
+    sw.slideTo(sw.activeIndex, 0, false);
+  }, [swiperRef]);
+
+  React.useEffect(() => {
+    const el = mediaWrapRef.current;
+    const stageEl = stageRef.current;
+    const onTransitionEnd = (e: TransitionEvent) => {
+      if (e.propertyName === "width" || e.propertyName === "max-width") {
+        syncSwiperLayout();
+      }
+    };
+    stageEl?.addEventListener("transitionend", onTransitionEnd);
+
+    let ro: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        syncSwiperLayout();
+      });
+      ro.observe(el);
+    }
+
+    return () => {
+      stageEl?.removeEventListener("transitionend", onTransitionEnd);
+      ro?.disconnect();
+    };
+  }, [syncSwiperLayout, wideDesktop]);
+
+  React.useLayoutEffect(() => {
+    syncSwiperLayout();
+    const raf = window.requestAnimationFrame(syncSwiperLayout);
+    return () => window.cancelAnimationFrame(raf);
+  }, [syncSwiperLayout, wideDesktop, canShowViewers, landscapeStageStyle]);
+
+  const viewerSheet = canShowViewers && (
+    <ViewStoryUi
+      sidePanel={useDesktopSidePanel}
+      onClose={() => setShowViewers(false)}
+      viewers={viewers}
+      stories={stories}
+      currentIndex={current}
+      onSelectStory={(idx) => swiperRef.current?.slideTo(idx + leadOffset)}
+    />
+  );
 
   return (
     <div
@@ -453,16 +541,21 @@ const StoryUi: React.FC<StoryUiProps> = ({
       <div
         onClick={handleBackdropClick}
         className={`flex items-center justify-center w-full flex-1 min-h-0 relative transition-all duration-300 ease-in-out px-4 max-[768px]:px-0 ${
-          isMobile && showViewers
+          isMobile && canShowViewers
             ? "transform blur-[2px] scale-90 opacity-75"
             : "transform blur-0 scale-100 opacity-100"
         }`}
       >
-        {/* Centered Full-Height Story Stage Wrapper — expands responsively for landscape stories on PC */}
+        {/* Centered Stage Row — places side viewers panel beside desktop story (both portrait & wide) cleanly past arrows */}
         <div
+          onClick={handleBackdropClick}
+          className={useDesktopSidePanel ? styles.desktopLayoutRow : styles.defaultStageRow}
+        >
+        <div
+          ref={stageRef}
           className={`${styles.storyStage} ${
             isLandscapeOnDesktop ? styles.storyStageLandscape : ""
-          }`}
+          } ${wideDesktop ? styles.wideStoryDesktop : ""}`}
           style={landscapeStageStyle}
         >
           {/* Dedicated wider Story AmbientGlow: lush 2-side + bottom + 4-corner cinema wash */}
@@ -509,162 +602,316 @@ const StoryUi: React.FC<StoryUiProps> = ({
             onCopy={blockMediaProtection}
             className={styles.storyCard}
           >
-            {/* Progress bars */}
-            <div className={styles.progressBar}>
-              {stories.map((s, idx) => (
-                <div
-                  key={`${s._id}-${idx}`}
-                  className="flex-1 h-[2.5px] bg-white/30 rounded-full relative overflow-hidden"
-                >
-                  <div
-                    className="h-full bg-white rounded-full absolute left-0 top-0"
-                    style={{
-                      width:
-                        idx < current
-                          ? "100%"
-                          : idx === current
-                          ? `${progress}%`
-                          : "0%",
-                      transition: "none",
-                    }}
-                  />
+            {/* Progress bars & Header (separated above video on wide desktop, floating overlay on portrait & mobile) */}
+            {wideDesktop ? (
+              <div className={styles.wideTopBar}>
+                <div className={styles.progressBar}>
+                  {stories.map((s, idx) => (
+                    <div
+                      key={`${s._id}-${idx}`}
+                      className="flex-1 h-[2.5px] bg-white/30 rounded-full relative overflow-hidden"
+                    >
+                      <div
+                        className="h-full bg-white rounded-full absolute left-0 top-0"
+                        style={{
+                          width:
+                            idx < current
+                              ? "100%"
+                              : idx === current
+                              ? `${progress}%`
+                              : "0%",
+                          transition: "none",
+                        }}
+                      />
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
 
-            {/* Top gradient scrim */}
-            <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-black/72 via-black/35 to-transparent z-10 pointer-events-none" />
+                <div className={styles.header}>
+                  <div className={styles.authorInfo}>
+                    <Image
+                      src={author.profilePicture || "/api/placeholder/40/40"}
+                      alt={author.username}
+                      width={34}
+                      height={34}
+                      draggable={false}
+                      className="w-[34px] h-[34px] rounded-full object-cover border border-white/20 shrink-0 pointer-events-none"
+                    />
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-white font-semibold text-sm truncate flex items-center gap-1">
+                          {author.username}
+                          {author.checkMark && (
+                            <svg
+                              aria-label="Đã xác minh"
+                              fill="#0095F6"
+                              height="12"
+                              role="img"
+                              viewBox="0 0 40 40"
+                              width="12"
+                              className="shrink-0"
+                            >
+                              <title>Đã xác minh</title>
+                              <path
+                                d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                                fillRule="evenodd"
+                              />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="text-xs text-white/70 shrink-0">
+                          {author.username === USERNAME_ADMIN ||
+                          (story?.expiresAt &&
+                            new Date(story.expiresAt).getFullYear() >= 2090)
+                            ? "vĩnh viễn"
+                            : story?.createdAt
+                            ? timeStory(story.createdAt)
+                            : ""}
+                        </span>
+                      </div>
 
-            {/* Header */}
-            <div className={styles.header}>
-              <div className={styles.authorInfo}>
-                <Image
-                  src={author.profilePicture || "/api/placeholder/40/40"}
-                  alt={author.username}
-                  width={34}
-                  height={34}
-                  draggable={false}
-                  className="w-[34px] h-[34px] rounded-full object-cover border border-white/20 shrink-0 pointer-events-none"
-                />
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-white font-semibold text-sm truncate flex items-center gap-1">
-                      {author.username}
-                      {author.checkMark && (
-                        <svg
-                          aria-label="Đã xác minh"
-                          fill="#0095F6"
-                          height="12"
-                          role="img"
-                          viewBox="0 0 40 40"
-                          width="12"
-                          className="shrink-0"
-                        >
-                          <title>Đã xác minh</title>
-                          <path
-                            d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
-                            fillRule="evenodd"
-                          />
-                        </svg>
+                      {story?.musicInfo?.nameMusic &&
+                        story.showMusicCard !== false && (
+                        <span className="text-[11px] text-white/85 flex items-center gap-1 truncate mt-0.5">
+                          <Music className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {story.musicInfo.nameMusic}
+                            {story.musicInfo.author
+                              ? ` · ${story.musicInfo.author}`
+                              : ""}
+                          </span>
+                        </span>
                       )}
-                    </span>
-                    <span className="text-xs text-white/70 shrink-0">
-                      {author.username === USERNAME_ADMIN ||
-                      (story?.expiresAt &&
-                        new Date(story.expiresAt).getFullYear() >= 2090)
-                        ? "vĩnh viễn"
-                        : story?.createdAt
-                        ? timeStory(story.createdAt)
-                        : ""}
-                    </span>
+                    </div>
                   </div>
 
-                  {story?.musicInfo?.nameMusic &&
-                    story.showMusicCard !== false && (
-                    <span className="text-[11px] text-white/85 flex items-center gap-1 truncate mt-0.5">
-                      <Music className="w-3 h-3 shrink-0" />
-                      <span className="truncate">
-                        {story.musicInfo.nameMusic}
-                        {story.musicInfo.author
-                          ? ` · ${story.musicInfo.author}`
-                          : ""}
-                      </span>
-                    </span>
-                  )}
+                  <div className={styles.controls}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMuted((m) => !m);
+                      }}
+                      aria-label={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+                      className={styles.controlBtn}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="w-[18px] h-[18px] text-white" />
+                      ) : (
+                        <Volume2 className="w-[18px] h-[18px] text-white" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsPlaying((p) => !p);
+                      }}
+                      aria-label={isPlaying ? "Tạm dừng" : "Phát tiếp"}
+                      className={styles.controlBtn}
+                    >
+                      {isPlaying ? (
+                        <Pause className="w-[18px] h-[18px] text-white" />
+                      ) : (
+                        <Play className="w-[18px] h-[18px] text-white ml-0.5" />
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              <div className={styles.controls}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsMuted((m) => !m);
-                  }}
-                  aria-label={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
-                  className={styles.controlBtn}
-                >
-                  {isMuted ? (
-                    <VolumeX className="w-[18px] h-[18px] text-white" />
-                  ) : (
-                    <Volume2 className="w-[18px] h-[18px] text-white" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsPlaying((p) => !p);
-                  }}
-                  aria-label={isPlaying ? "Tạm dừng" : "Phát tiếp"}
-                  className={styles.controlBtn}
-                >
-                  {isPlaying ? (
-                    <Pause className="w-[18px] h-[18px] text-white" />
-                  ) : (
-                    <Play className="w-[18px] h-[18px] text-white ml-0.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onClose();
-                  }}
-                  aria-label="Đóng tin"
-                  className={`${styles.controlBtn} ${styles.mobileCloseBtn}`}
-                >
-                  <X className="w-5 h-5 text-white" />
-                </button>
-              </div>
-            </div>
-
-            {/* Subtle buffering spinner */}
-            {isBuffering && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-                <div className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center">
-                  <Loader2 className="w-5 h-5 text-white animate-spin" />
+            ) : (
+              <>
+                <div className={styles.progressBar}>
+                  {stories.map((s, idx) => (
+                    <div
+                      key={`${s._id}-${idx}`}
+                      className="flex-1 h-[2.5px] bg-white/30 rounded-full relative overflow-hidden"
+                    >
+                      <div
+                        className="h-full bg-white rounded-full absolute left-0 top-0"
+                        style={{
+                          width:
+                            idx < current
+                              ? "100%"
+                              : idx === current
+                              ? `${progress}%`
+                              : "0%",
+                          transition: "none",
+                        }}
+                      />
+                    </div>
+                  ))}
                 </div>
-              </div>
+
+                {/* Top gradient scrim */}
+                <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-black/72 via-black/35 to-transparent z-10 pointer-events-none" />
+
+                {/* Header */}
+                <div className={styles.header}>
+                  <div className={styles.authorInfo}>
+                    <Image
+                      src={author.profilePicture || "/api/placeholder/40/40"}
+                      alt={author.username}
+                      width={34}
+                      height={34}
+                      draggable={false}
+                      className="w-[34px] h-[34px] rounded-full object-cover border border-white/20 shrink-0 pointer-events-none"
+                    />
+                    <div className="flex flex-col min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-white font-semibold text-sm truncate flex items-center gap-1">
+                          {author.username}
+                          {author.checkMark && (
+                            <svg
+                              aria-label="Đã xác minh"
+                              fill="#0095F6"
+                              height="12"
+                              role="img"
+                              viewBox="0 0 40 40"
+                              width="12"
+                              className="shrink-0"
+                            >
+                              <title>Đã xác minh</title>
+                              <path
+                                d="M19.998 3.094 14.638 0l-2.972 5.15H5.432v6.354L0 14.64 3.094 20 0 25.359l5.432 3.137v5.905h5.975L14.638 40l5.36-3.094L25.358 40l3.232-5.6h6.162v-6.01L40 25.359 36.905 20 40 14.641l-5.248-3.03v-6.46h-6.419L25.358 0l-5.36 3.094Zm7.415 11.225 2.254 2.287-11.43 11.5-6.835-6.93 2.244-2.258 4.587 4.581 9.18-9.18Z"
+                                fillRule="evenodd"
+                              />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="text-xs text-white/70 shrink-0">
+                          {author.username === USERNAME_ADMIN ||
+                          (story?.expiresAt &&
+                            new Date(story.expiresAt).getFullYear() >= 2090)
+                            ? "vĩnh viễn"
+                            : story?.createdAt
+                            ? timeStory(story.createdAt)
+                            : ""}
+                        </span>
+                      </div>
+
+                      {story?.musicInfo?.nameMusic &&
+                        story.showMusicCard !== false && (
+                        <span className="text-[11px] text-white/85 flex items-center gap-1 truncate mt-0.5">
+                          <Music className="w-3 h-3 shrink-0" />
+                          <span className="truncate">
+                            {story.musicInfo.nameMusic}
+                            {story.musicInfo.author
+                              ? ` · ${story.musicInfo.author}`
+                              : ""}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className={styles.controls}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsMuted((m) => !m);
+                      }}
+                      aria-label={isMuted ? "Bật âm thanh" : "Tắt âm thanh"}
+                      className={styles.controlBtn}
+                    >
+                      {isMuted ? (
+                        <VolumeX className="w-[18px] h-[18px] text-white" />
+                      ) : (
+                        <Volume2 className="w-[18px] h-[18px] text-white" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsPlaying((p) => !p);
+                      }}
+                      aria-label={isPlaying ? "Tạm dừng" : "Phát tiếp"}
+                      className={styles.controlBtn}
+                    >
+                      {isPlaying ? (
+                        <Pause className="w-[18px] h-[18px] text-white" />
+                      ) : (
+                        <Play className="w-[18px] h-[18px] text-white ml-0.5" />
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClose();
+                      }}
+                      aria-label="Đóng tin"
+                      className={`${styles.controlBtn} ${styles.mobileCloseBtn}`}
+                    >
+                      <X className="w-5 h-5 text-white" />
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
 
-            {/* Tap-to-pause/play center indicator */}
-            {tapPlayFeedback && (
-              <div className={styles.tapPlayPulse} aria-hidden="true">
-                {tapPlayFeedback === "pause" ? (
-                  <Pause className="w-7 h-7 text-white fill-white" />
-                ) : (
-                  <Play className="w-7 h-7 text-white fill-white ml-0.5" />
-                )}
-              </div>
-            )}
+            {/* Media Swiper — middle tier (100% unobstructed on wide desktop; full-card on portrait & mobile) */}
+            <div
+              ref={mediaWrapRef}
+              className={
+                wideDesktop
+                  ? `${styles.wideMediaWrap} ${styles.mediaSwiperHost}`
+                  : `flex-1 w-full h-full flex items-center justify-center overflow-hidden relative ${styles.mediaSwiperHost}`
+              }
+            >
+              {/* Subtle buffering spinner */}
+              {isBuffering && (
+                <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+                  <div className="w-10 h-10 rounded-full bg-black/45 backdrop-blur-sm flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 text-white animate-spin" />
+                  </div>
+                </div>
+              )}
 
-            {/* Media Swiper — continuous track with adjacent author sentinels for zero-flicker user transitions */}
-            <div className="flex-1 w-full h-full flex items-center justify-center overflow-hidden">
+              {/* Tap-to-pause/play center indicator */}
+              {tapPlayFeedback && (
+                <div className={styles.tapPlayPulse} aria-hidden="true">
+                  {tapPlayFeedback === "pause" ? (
+                    <Pause className="w-7 h-7 text-white fill-white" />
+                  ) : (
+                    <Play className="w-7 h-7 text-white fill-white ml-0.5" />
+                  )}
+                </div>
+              )}
+
+              {/* Custom dragged caption stays at its exact coordinate inside the media */}
+              {wideDesktop && story?.caption && story.captionPos && (
+                <div
+                  className="absolute z-20 pointer-events-none max-w-[84%] text-center"
+                  style={{
+                    left: `${Math.min(90, Math.max(10, story.captionPos.x * 100))}%`,
+                    top: `${Math.min(86, Math.max(14, story.captionPos.y * 100))}%`,
+                    transform: "translate(-50%, -50%)",
+                  }}
+                >
+                  <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-xs sm:text-sm font-medium leading-snug shadow-md">
+                    {story.caption}
+                  </span>
+                </div>
+              )}
+
+              {wideDesktop && feedbackToast && (
+                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                  {feedbackToast}
+                </div>
+              )}
               <Swiper
-                onSwiper={(swiper) => (swiperRef.current = swiper)}
+                onSwiper={(swiper) => {
+                  swiperRef.current = swiper;
+                  window.requestAnimationFrame(syncSwiperLayout);
+                }}
                 initialSlide={initialIndex + leadOffset}
                 slidesPerView={1}
+                spaceBetween={16}
+                observer={true}
+                observeParents={true}
                 speed={340}
                 allowTouchMove={true}
                 resistanceRatio={0.45}
@@ -899,87 +1146,126 @@ const StoryUi: React.FC<StoryUiProps> = ({
               </Swiper>
             </div>
 
-            {/* Caption overlay — positioned at exact user-dragged coordinates when set */}
-            {story?.caption && (
+            {/* Caption & Bottom Interaction Bar:
+                - Wide desktop: clean bottom tier below the video (never obscures media)
+                - Portrait desktop & mobile: unchanged floating overlay inside the card */}
+            {wideDesktop ? (
               <div
-                className={
-                  story.captionPos
-                    ? "absolute z-20 pointer-events-none max-w-[84%] text-center"
-                    : `absolute left-4 right-4 z-20 pointer-events-none text-center ${
-                        isOwner ? "bottom-16" : "bottom-[76px]"
-                      }`
-                }
-                style={
-                  story.captionPos
-                    ? {
-                        left: `${Math.min(90, Math.max(10, story.captionPos.x * 100))}%`,
-                        top: `${Math.min(86, Math.max(14, story.captionPos.y * 100))}%`,
-                        transform: "translate(-50%, -50%)",
-                      }
-                    : undefined
-                }
+                onClick={(e) => e.stopPropagation()}
+                className={styles.wideBottomBar}
               >
-                <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-xs sm:text-sm font-medium leading-snug shadow-md">
-                  {story.caption}
-                </span>
-              </div>
-            )}
+                {story?.caption && !story.captionPos && (
+                  <div className={styles.wideCaptionText}>{story.caption}</div>
+                )}
 
-            {/* Feedback pill when heart or message sent */}
-            {feedbackToast && (
-              <div className="absolute bottom-[112px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
-                {feedbackToast}
-              </div>
-            )}
-
-            {/* Owner viewer count OR floating translucent Reply Bar inside the full-height Story card */}
-            <IsProfile
-              profileId={author.username}
-              fallback={
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className={styles.bottomReplyOverlay}
-                >
-                  <InputStory
-                    message={message}
-                    setMessage={setMessage}
-                    handleSendMessage={handleSendMessage}
-                    handleKeyPress={handleKeyPress}
-                    isLiked={Boolean(story?._id && likedStories[story._id])}
-                    onHeartClick={handleHeartStory}
-                    placeholder={`Trả lời ${author.username}...`}
-                    sending={sending}
-                  />
-                </div>
-              }
-            >
-              <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/55 via-black/20 to-transparent z-10 pointer-events-none">
-                <ViewStory
-                  uniqueViewerCount={uniqueViewerCount}
-                  previewAvatars={viewers
-                    .slice(0, 3)
-                    .map((v) => v.profilePicture)
-                    .filter((u): u is string => Boolean(u))}
-                  onClick={() => setShowViewers(true)}
-                />
-              </div>
-            </IsProfile>
-
-            {/* Viewers sheet docked inside .storyCard — matches exact card width and slides up smoothly from bottom */}
-            {showViewers && (
-              <ViewStoryUi
-                onClose={() => setShowViewers(false)}
-                viewers={viewers}
-                stories={stories}
-                currentIndex={current}
-                onSelectStory={(idx) => {
-                  if (swiperRef.current) {
-                    swiperRef.current.slideTo(idx + leadOffset);
+                <IsProfile
+                  profileId={author.username}
+                  fallback={
+                    <div className={styles.bottomReplyOverlay}>
+                      <InputStory
+                        message={message}
+                        setMessage={setMessage}
+                        handleSendMessage={handleSendMessage}
+                        handleKeyPress={handleKeyPress}
+                        isLiked={Boolean(story?._id && likedStories[story._id])}
+                        onHeartClick={handleHeartStory}
+                        placeholder={`Trả lời ${author.username}...`}
+                        sending={sending}
+                      />
+                    </div>
                   }
-                }}
-              />
+                >
+                  <div className={styles.wideOwnerRow}>
+                    <ViewStory
+                      inline
+                      uniqueViewerCount={uniqueViewerCount}
+                      previewAvatars={viewers
+                        .slice(0, 3)
+                        .map((v) => v.profilePicture)
+                        .filter((u): u is string => Boolean(u))}
+                      onClick={() => {
+                        if (isOwner) setShowViewers((v) => !v);
+                      }}
+                    />
+                  </div>
+                </IsProfile>
+              </div>
+            ) : (
+              <>
+                {/* Caption overlay — positioned at exact user-dragged coordinates when set */}
+                {story?.caption && (
+                  <div
+                    className={
+                      story.captionPos
+                        ? "absolute z-20 pointer-events-none max-w-[84%] text-center"
+                        : `absolute left-4 right-4 z-20 pointer-events-none text-center ${
+                            isOwner ? "bottom-16" : "bottom-[76px]"
+                          }`
+                    }
+                    style={
+                      story.captionPos
+                        ? {
+                            left: `${Math.min(90, Math.max(10, story.captionPos.x * 100))}%`,
+                            top: `${Math.min(86, Math.max(14, story.captionPos.y * 100))}%`,
+                            transform: "translate(-50%, -50%)",
+                          }
+                        : undefined
+                    }
+                  >
+                    <span className="inline-block px-3.5 py-1.5 rounded-xl bg-black/55 backdrop-blur-sm text-white text-xs sm:text-sm font-medium leading-snug shadow-md">
+                      {story.caption}
+                    </span>
+                  </div>
+                )}
+
+                {/* Feedback pill when heart or message sent */}
+                {feedbackToast && (
+                  <div className="absolute bottom-[112px] left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-black/75 backdrop-blur-md border border-white/15 text-white text-xs font-medium shadow-lg whitespace-nowrap">
+                    {feedbackToast}
+                  </div>
+                )}
+
+                {/* Owner viewer count OR floating translucent Reply Bar inside the full-height Story card */}
+                <IsProfile
+                  profileId={author.username}
+                  fallback={
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className={styles.bottomReplyOverlay}
+                    >
+                      <InputStory
+                        message={message}
+                        setMessage={setMessage}
+                        handleSendMessage={handleSendMessage}
+                        handleKeyPress={handleKeyPress}
+                        isLiked={Boolean(story?._id && likedStories[story._id])}
+                        onHeartClick={handleHeartStory}
+                        placeholder={`Trả lời ${author.username}...`}
+                        sending={sending}
+                      />
+                    </div>
+                  }
+                >
+                  <div className="absolute bottom-0 left-0 w-full h-24 bg-gradient-to-t from-black/55 via-black/20 to-transparent z-10 pointer-events-none">
+                    <ViewStory
+                      uniqueViewerCount={uniqueViewerCount}
+                      previewAvatars={viewers
+                        .slice(0, 3)
+                        .map((v) => v.profilePicture)
+                        .filter((u): u is string => Boolean(u))}
+                      onClick={() => {
+                        if (isOwner) setShowViewers((v) => !v);
+                      }}
+                    />
+                  </div>
+                </IsProfile>
+
+                {!useDesktopSidePanel && viewerSheet}
+              </>
             )}
           </div>
+        </div>
+        {useDesktopSidePanel && viewerSheet}
         </div>
       </div>
     </div>

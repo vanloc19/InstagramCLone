@@ -402,6 +402,24 @@ export const getPostUser = async (req, res) => {
       }
     }
 
+    const viewerId = loggedInUserId ? String(loggedInUserId) : null;
+    const isOwner = Boolean(
+      viewerId && user._id && viewerId === user._id.toString()
+    );
+    const isFollower = Boolean(
+      viewerId &&
+        Array.isArray(user.followers) &&
+        user.followers.some((f) => f?.toString() === viewerId)
+    );
+    if (user.isPrivate && !isOwner && !isFollower) {
+      return res.status(200).json({
+        success: true,
+        posts: [],
+        isPrivate: true,
+        isBuffedUser: false,
+      });
+    }
+
     const filter = { author: user._id };
     if (type === "image" || type === "video") {
       filter.type = type;
@@ -947,18 +965,44 @@ export const getPublicSitemapPosts = async (req, res) => {
       .populate("author", "username isPrivate")
       .lean();
 
-    const publicPosts = posts
-      .filter((post) => post.author && !post.author.isPrivate)
-      .map((post) => {
-        const seo = buildPublicPostSeoPayload(post);
-        return {
-          _id: seo._id,
-          updatedAt: seo.updatedAt,
-          createdAt: seo.createdAt,
-          thumbnailUrl: seo.thumbnailUrl,
-          images: seo.images,
-        };
+    const seenIds = new Set();
+    const publicPosts = [];
+
+    for (const post of posts) {
+      if (!post.author || post.author.isPrivate) continue;
+      const seo = buildPublicPostSeoPayload(post);
+      if (seenIds.has(seo._id)) continue;
+      seenIds.add(seo._id);
+      publicPosts.push({
+        _id: seo._id,
+        type: seo.type,
+        caption: seo.caption.slice(0, 140),
+        authorUsername: seo.author.username,
+        updatedAt: seo.updatedAt,
+        createdAt: seo.createdAt,
+        thumbnailUrl: seo.thumbnailUrl,
+        images: seo.images,
       });
+    }
+
+    const virtualPool = [...VIRTUAL_REELS_FEED, ...VIRTUAL_HOME_FEED];
+    for (const vpost of virtualPool) {
+      if (publicPosts.length >= limit) break;
+      if (!vpost || vpost.author?.isPrivate) continue;
+      const seo = buildPublicPostSeoPayload(vpost);
+      if (seenIds.has(seo._id)) continue;
+      seenIds.add(seo._id);
+      publicPosts.push({
+        _id: seo._id,
+        type: seo.type,
+        caption: seo.caption.slice(0, 140),
+        authorUsername: seo.author.username,
+        updatedAt: seo.updatedAt,
+        createdAt: seo.createdAt,
+        thumbnailUrl: seo.thumbnailUrl,
+        images: seo.images,
+      });
+    }
 
     res.set("Cache-Control", "public, max-age=300, s-maxage=600");
     return res.status(200).json({

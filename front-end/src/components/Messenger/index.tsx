@@ -189,6 +189,7 @@ export default function MessengerComponent({
       } else {
         setSelectedGroupId(null);
         setPendingUrlUserId(null);
+        dispatch(setShowMainChat(false));
       }
     };
     readUrl();
@@ -196,7 +197,7 @@ export default function MessengerComponent({
     return () => {
       window.removeEventListener("popstate", readUrl);
     };
-  }, [isModal, preview]);
+  }, [isModal, preview, dispatch]);
   const selectGroup = (id: string | null) => {
     setSelectedGroupId(id);
     if (id) setPendingUrlUserId(null);
@@ -205,6 +206,20 @@ export default function MessengerComponent({
     if (id) { url.searchParams.set('groupId', id); url.searchParams.delete('id'); }
     else url.searchParams.delete('groupId');
     window.history.replaceState(null, '', url.pathname + url.search);
+  };
+
+  const handleSetShowMainChat = (show: boolean) => {
+    dispatch(setShowMainChat(show));
+    if (!show && !isModal && !preview) {
+      setPendingUrlUserId(null);
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("id")) {
+          url.searchParams.delete("id");
+          window.history.replaceState(null, "", url.pathname + url.search);
+        }
+      }
+    }
   };
 
   const groupProps = {
@@ -751,7 +766,7 @@ export default function MessengerComponent({
           dispatch(setSelectedUser(user));
         }}
         userId={userId}
-        setShowMainChat={(show) => dispatch(setShowMainChat(show))}
+        setShowMainChat={handleSetShowMainChat}
       />
       {isComposingNote ? (
         <NoteComposer
@@ -781,7 +796,7 @@ export default function MessengerComponent({
         ringtoneRef={ringtoneRef}
         availableUsers={availableUsers}
         showMainChat={showMainChat || Boolean(pendingUrlUserId)}
-        setShowMainChat={(show) => dispatch(setShowMainChat(show))}
+        setShowMainChat={handleSetShowMainChat}
         file={file}
         setFile={setFile}
         filePreview={filePreview}

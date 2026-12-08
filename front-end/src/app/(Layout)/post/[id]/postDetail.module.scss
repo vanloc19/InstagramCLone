@@ -1,6 +1,6 @@
 .postDetailContainer {
   position: relative;
-  z-index: 999;
+  z-index: 1;
   padding: 32px 24px;
   min-height: 100dvh;
   display: flex;
@@ -9,7 +9,7 @@
   background-color: var(--ig-primary-background, #0c1014);
 
   @media (max-width: 768px) {
-    padding: 0;
+    padding: 0 0 calc(52px + env(safe-area-inset-bottom, 0px)) 0;
     display: block;
   }
 }

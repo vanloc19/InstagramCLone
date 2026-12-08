@@ -17,10 +17,16 @@ export function useNotification() {
       if (Notification.permission === "granted") {
         const { onClick, ...notificationOptions } = options || {};
 
-        const notification = new Notification(title, {
-          ...notificationOptions,
-          requireInteraction: false,
-        });
+        let notification: Notification;
+        try {
+          notification = new Notification(title, {
+            ...notificationOptions,
+            requireInteraction: false,
+          });
+        } catch {
+          // Mobile browsers may expose Notification but require a service worker to show one.
+          return;
+        }
 
         activeNotifications.current.add(notification);
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef, useState, useCallback, useEffect } from "react";
+import IgSlideArrow from "@/components/IgSlideArrow";
 import Image from "next/image";
 import { UserRound } from "lucide-react";
 import type { NoteItem } from "@/server/notes";
@@ -24,8 +26,27 @@ export default function NotesTray({
   onClickOwnNote,
   onClickPeerNote,
 }: NotesTrayProps) {
+  const trayRef = useRef<HTMLElement>(null);
+  const [edges, setEdges] = useState({ prev: false, next: false });
+  const updateEdges = useCallback(() => {
+    const tray = trayRef.current;
+    if (tray) setEdges({ prev: tray.scrollLeft > 1, next: tray.scrollLeft + tray.clientWidth < tray.scrollWidth - 1 });
+  }, []);
+  useEffect(() => {
+    const tray = trayRef.current;
+    if (!tray) return;
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(tray);
+    updateEdges();
+    return () => observer.disconnect();
+  }, [notes.length, updateEdges]);
+  const slide = (direction: number) => {
+    const tray = trayRef.current;
+    tray?.scrollBy({ left: direction * tray.clientWidth * 0.8, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  };
   return (
-    <section className={styles.notesTray} aria-label="Ghi chú">
+    <div className={styles.notesTrayWrap}>
+    <section ref={trayRef} onScroll={updateEdges} className={styles.notesTray} aria-label="Ghi chú">
       {/* Own note slot */}
       <button
         type="button"
@@ -46,7 +67,7 @@ export default function NotesTray({
               src={currentUser.profilePicture}
               alt="Ảnh đại diện của bạn"
               fill
-              sizes="74px"
+              sizes="64px"
               className="object-cover"
             />
           ) : (
@@ -77,7 +98,7 @@ export default function NotesTray({
                   src={note.author.profilePicture}
                   alt={displayName}
                   fill
-                  sizes="74px"
+                  sizes="64px"
                   className="object-cover"
                 />
               ) : (
@@ -91,5 +112,8 @@ export default function NotesTray({
         );
       })}
     </section>
+    <IgSlideArrow direction="prev" ariaLabel="Ghi chú trước" className={styles.notesPrev} disabled={!edges.prev} onClick={() => slide(-1)} />
+    <IgSlideArrow direction="next" ariaLabel="Ghi chú tiếp theo" className={styles.notesNext} disabled={!edges.next} onClick={() => slide(1)} />
+    </div>
   );
 }

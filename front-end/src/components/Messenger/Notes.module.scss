@@ -60,12 +60,27 @@
   }
 }
 
+.notesTrayWrap {
+  position: relative;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.notesPrev, .notesNext {
+  position: absolute;
+  top: 70px;
+  z-index: 3;
+  &:disabled { visibility: hidden; }
+}
+.notesPrev { left: 4px; }
+.notesNext { right: 4px; }
+
 .notesTray {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 8px 20px 10px;
-  min-height: 144px;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  min-height: 136px;
   overflow-x: auto;
   flex-shrink: 0;
   scrollbar-width: none;
@@ -75,9 +90,8 @@
   }
 
   @media (max-width: 768px) {
-    gap: 10px;
     padding: 4px 14px 8px;
-    min-height: 120px;
+    min-height: 128px;
   }
 }
 
@@ -86,7 +100,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 110px;
+  width: 88px;
   flex-shrink: 0;
   padding: 40px 0 0;
   background: none;
@@ -98,7 +112,7 @@
 
   @media (max-width: 768px) {
     width: 84px;
-    padding-top: 32px;
+    padding-top: 40px;
   }
 
   &:hover .trayBubble {
@@ -132,8 +146,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
-  min-width: 94px;
-  max-width: 112px;
+  width: 84px;
   min-height: 44px;
   padding: 8px 10px;
   border-radius: 18px;
@@ -192,8 +205,8 @@
 
 .trayAvatar {
   position: relative;
-  width: 74px;
-  height: 74px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--ig-secondary-background);
@@ -206,7 +219,7 @@
 
 .trayLabel {
   margin-top: 6px;
-  width: 110px;
+  width: 88px;
   font-size: 12px;
   line-height: 16px;
   color: var(--ig-secondary-text);

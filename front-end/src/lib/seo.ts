@@ -1,37 +1,48 @@
 import type { Metadata, Viewport } from "next";
 
+const DEFAULT_PROD_URL = "https://insstagramz.vercel.app";
 const DEFAULT_DEV_URL = "http://localhost:3000";
 
 export function getSiteUrl(): string {
-  const raw = (process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_DEV_URL).trim();
+  const fallback =
+    process.env.NODE_ENV === "production" ? DEFAULT_PROD_URL : DEFAULT_DEV_URL;
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || fallback).trim();
   const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   return withProtocol.replace(/\/+$/, "");
 }
 
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
 export const SITE_NAME = (
-  process.env.NEXT_PUBLIC_SITE_NAME || "Instagram-clone"
+  process.env.NEXT_PUBLIC_SITE_NAME || "Insstagramz"
 ).trim();
 export const SITE_BRAND_LABEL = SITE_NAME;
 
 export const DEFAULT_SEO_TITLE =
-  "Instagram-clone — Chia sẻ ảnh, video, Reels & tin nhắn";
+  "Insstagramz — Instagram Clone | Chia sẻ ảnh, video, Reels & tin nhắn";
 
 export const DEFAULT_SEO_DESCRIPTION =
-  "Ứng dụng web demo Instagram-clone (dự án học tập Next.js) — Chia sẻ ảnh, video, Reels, Story và nhắn tin trực tiếp cùng cộng đồng.";
+  "Insstagramz (Instagram Clone) — Mạng xã hội chia sẻ ảnh, video ngắn Reels, Story, trang cá nhân công khai và nhắn tin trực tuyến trên nền tảng web Next.js.";
 
 export const SEO_KEYWORDS: string[] = [
+  "Insstagramz",
+  "insstagramz.vercel.app",
+  "Instagram Clone",
   "Instagram-clone",
-  "Instagram clone",
-  "Next.js Instagram-clone",
+  "Instagram Web Clone",
+  "Instagram Reels",
+  "xem ảnh Instagram Clone",
+  "xem video ngắn Reels",
   "chia sẻ ảnh",
   "chia sẻ video",
   "mạng xã hội ảnh",
   "mạng xã hội chia sẻ hình ảnh và video",
   "nhắn tin trực tuyến",
-  "video ngắn reels",
-  "photo sharing demo",
-  "video sharing app",
-  "social networking demo",
+  "Next.js Instagram Clone",
+  "photo sharing web app",
+  "video reels social network",
 ];
 
 export const sharedViewport: Viewport = {
@@ -92,14 +103,17 @@ export function createBaseMetadata(): Metadata {
     },
     icons: {
       icon: [
-        { url: "/favicon.ico", sizes: "any" },
-        { url: "/icon-48.png", sizes: "48x48", type: "image/png" },
-        { url: "/icon-96.png", sizes: "96x96", type: "image/png" },
-        { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
-        { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+        { url: "/favicon.ico?v=2", sizes: "any" },
+        { url: "/icon-32.png?v=2", sizes: "32x32", type: "image/png" },
+        { url: "/icon-48.png?v=2", sizes: "48x48", type: "image/png" },
+        { url: "/icon-96.png?v=2", sizes: "96x96", type: "image/png" },
+        { url: "/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png?v=2", sizes: "512x512", type: "image/png" },
       ],
-      shortcut: ["/favicon.ico"],
-      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+      shortcut: ["/favicon.ico?v=2"],
+      apple: [
+        { url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" },
+      ],
     },
     manifest: "/manifest.webmanifest",
     openGraph: {

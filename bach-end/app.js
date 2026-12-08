@@ -16,17 +16,14 @@ dotenv.config();
 const app = express();
 const server = http.createServer(app);
 
-// Trust Cloudflare + Nginx + Render reverse proxy hops for accurate req.ip and secure cookies
+// Trust Render reverse proxy hop for accurate req.ip and secure cookies
 const trustProxyRaw = process.env.TRUST_PROXY_HOPS;
 if (trustProxyRaw === 'true') {
   app.set('trust proxy', true);
 } else if (trustProxyRaw === 'false') {
   app.set('trust proxy', false);
 } else {
-  const hops = Number.parseInt(
-    trustProxyRaw || (process.env.NODE_ENV === 'production' ? '2' : '1'),
-    10
-  );
+  const hops = Number.parseInt(trustProxyRaw || '1', 10);
   app.set('trust proxy', Number.isNaN(hops) ? 1 : hops);
 }
 
@@ -59,7 +56,7 @@ app.use((req, res, next) => {
 // Áp dụng routes
 app.use(routes);
 
-// Health check endpoint for Render Free & Nginx gateway
+// Health check endpoint for Render
 app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',

@@ -102,8 +102,13 @@ export default function Infor({ user }: { user: User }) {
       0
   );
 
+  const postsCountFromApi = (user as User & { postsCount?: number }).postsCount;
   const postCount =
-    user.posts && Array.isArray(user.posts) ? user.posts.length : 0;
+    typeof postsCountFromApi === "number"
+      ? postsCountFromApi
+      : user.posts && Array.isArray(user.posts)
+      ? user.posts.length
+      : 0;
 
   // Initialize follow status when the component mounts or user changes
   useEffect(() => {
@@ -117,8 +122,20 @@ export default function Infor({ user }: { user: User }) {
     }
   }, [dispatch, user]);
 
+  const ensureLoggedInOrRedirect = () => {
+    const hasAuth =
+      typeof window !== "undefined" &&
+      Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+    if (!hasAuth && typeof window !== "undefined") {
+      window.location.assign("/accounts/login");
+      return false;
+    }
+    return hasAuth;
+  };
+
   // Fetch followers data
   const handleShowFollowers = async () => {
+    if (!ensureLoggedInOrRedirect()) return;
     if (followersCount === 0) return;
 
     setLoading(true);
@@ -138,6 +155,7 @@ export default function Infor({ user }: { user: User }) {
 
   // Fetch following data
   const handleShowFollowing = async () => {
+    if (!ensureLoggedInOrRedirect()) return;
     if (followingCount === 0) return;
 
     setLoading(true);

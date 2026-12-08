@@ -60,9 +60,31 @@ export default function Action({
 
   const displayAsFollowing = actionStateForThisUser.isFollowing;
 
+  const hasGuestAuth = () =>
+    typeof window !== "undefined" &&
+    Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+
+  const redirectGuestToLogin = () => {
+    if (typeof window !== "undefined") {
+      window.location.assign("/accounts/login");
+    }
+  };
+
   const handleToggleFollow = async () => {
+    if (!hasGuestAuth()) {
+      redirectGuestToLogin();
+      return;
+    }
     if (!userIdForAction || actionStateForThisUser.status === "loading") return;
     await dispatch(toggleFollowState(userIdForAction));
+  };
+
+  const handleMessageClick = () => {
+    if (!hasGuestAuth()) {
+      redirectGuestToLogin();
+      return;
+    }
+    redirectToChat(user);
   };
 
   const handleShareProfile = async () => {
@@ -128,7 +150,7 @@ export default function Action({
             <button
               type="button"
               className={styles.viewArchive}
-              onClick={() => redirectToChat(user)}
+              onClick={handleMessageClick}
             >
               Nhắn tin
             </button>

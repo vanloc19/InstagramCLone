@@ -12,6 +12,7 @@ export default function IncomingCall({
   onAccept,
   onReject,
   error,
+  onEnableSound,
 }: {
   caller: GroupMember;
   groupName?: string;
@@ -19,6 +20,7 @@ export default function IncomingCall({
   onAccept: () => void;
   onReject: () => void;
   error?: string;
+  onEnableSound?: () => void;
 }) {
   const title = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -91,6 +93,11 @@ export default function IncomingCall({
           </p>
         )}
 
+        {onEnableSound && (
+          <button type="button" className={styles.btn} onClick={onEnableSound}>
+            Bật chuông cuộc gọi
+          </button>
+        )}
         <div className={styles.actions}>
           <button
             type="button"

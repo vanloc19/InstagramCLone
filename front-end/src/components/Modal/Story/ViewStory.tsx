@@ -5,20 +5,30 @@ export default function ViewStory({
   uniqueViewerCount,
   previewAvatars = [],
   onClick,
+  inline = false,
 }: {
   uniqueViewerCount: number;
   previewAvatars?: string[];
   onClick?: () => void;
+  inline?: boolean;
 }) {
   return (
     <div
-      style={{
-        position: "absolute",
-        left: 14,
-        bottom: 14,
-        zIndex: 30,
-        pointerEvents: "auto",
-      }}
+      style={
+        inline
+          ? {
+              position: "relative",
+              zIndex: 2,
+              pointerEvents: "auto",
+            }
+          : {
+              position: "absolute",
+              left: 14,
+              bottom: 14,
+              zIndex: 30,
+              pointerEvents: "auto",
+            }
+      }
     >
       <button
         type="button"

@@ -180,10 +180,14 @@ export default function ExploreUi() {
   const { format } = useCount();
 
   useEffect(() => {
-    if ((searchFocused || searchQuery.trim()) && availableUsers.length === 0) {
+    if (
+      currentUser?._id &&
+      (searchFocused || searchQuery.trim()) &&
+      availableUsers.length === 0
+    ) {
       dispatch(fetchAvailableUsers());
     }
-  }, [searchFocused, searchQuery, availableUsers.length, dispatch]);
+  }, [currentUser?._id, searchFocused, searchQuery, availableUsers.length, dispatch]);
 
   const currentUserId =
     currentUser?._id ||

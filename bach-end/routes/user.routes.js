@@ -2,6 +2,8 @@ import express from 'express';
 import {
   deleteUser,
   getUser,
+  getPublicProfileSeo,
+  getPublicSitemapUsers,
   uploadAvatar,
   deleteAvatar,
   updateBio,
@@ -11,12 +13,16 @@ import {
   getFollowing,
   getFollowers
 } from '../controllers/user.controller.js';
-import { verifyToken } from '../middlewares/auth.middleware.js';
+import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
 import upload from '../helper/cloudinary.js';
 
 const router = express.Router();
 
-router.get('/getUser/:identifier', verifyToken, getUser);
+// Public read-only SEO routes
+router.get('/public/sitemap', getPublicSitemapUsers);
+router.get('/public/seo/:identifier', getPublicProfileSeo);
+
+router.get('/getUser/:identifier', optionalVerifyToken, getUser);
 router.delete('/deleteUser/:id', verifyToken, deleteUser);
 
 // Avatar & Profile settings routes

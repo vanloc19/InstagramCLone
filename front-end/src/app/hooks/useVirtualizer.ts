@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -80,10 +79,67 @@ function findEndIndex(
   return ans;
 }
 
+function buildOffsets(
+  count: number,
+  itemHeights: Map<number, number>,
+  estimatedItemHeight: number
+): Float64Array | null {
+  if (count <= 0) return null;
+  const arr = new Float64Array(count + 1);
+  let acc = 0;
+  for (let i = 0; i < count; i++) {
+    arr[i] = acc;
+    acc += itemHeights.get(i) ?? estimatedItemHeight;
+  }
+  arr[count] = acc;
+  return arr;
+}
+
+function computeVirtualRange(
+  count: number,
+  fixedItemHeight: number | undefined,
+  overscan: number,
+  metrics: { scrollTop: number; viewportHeight: number; containerOffset: number },
+  offsets: Float64Array | null
+): VirtualRange {
+  if (count <= 0) {
+    return { startIndex: 0, endIndex: -1, offsetY: 0, totalHeight: 0 };
+  }
+
+  const { scrollTop, viewportHeight, containerOffset } = metrics;
+  const visibleStart = Math.max(0, scrollTop - containerOffset);
+  const effectiveViewport = viewportHeight > 0 ? viewportHeight : 800;
+  const visibleEnd = visibleStart + effectiveViewport;
+
+  if (fixedItemHeight !== undefined && fixedItemHeight > 0) {
+    const totalHeight = count * fixedItemHeight;
+    const rawStart = Math.floor(visibleStart / fixedItemHeight);
+    const rawEnd = Math.ceil(visibleEnd / fixedItemHeight);
+    const startIndex = Math.max(0, rawStart - overscan);
+    const endIndex = Math.min(count - 1, rawEnd + overscan);
+    const offsetY = startIndex * fixedItemHeight;
+    return { startIndex, endIndex, offsetY, totalHeight };
+  }
+
+  if (!offsets || offsets.length < count + 1) {
+    return { startIndex: 0, endIndex: -1, offsetY: 0, totalHeight: 0 };
+  }
+
+  const totalHeight = offsets[count];
+  const rawStart = findStartIndex(offsets, count, visibleStart);
+  const startIndex = Math.max(0, rawStart - overscan);
+  const rawEnd = findEndIndex(offsets, count, rawStart, visibleEnd);
+  const endIndex = Math.min(count - 1, rawEnd + overscan);
+  const offsetY = offsets[startIndex];
+
+  return { startIndex, endIndex, offsetY, totalHeight };
+}
+
 /**
  * Shared rAF-throttled virtualizer supporting both window-level and
- * element-container scrolling, dynamic ResizeObserver item measurement,
- * deterministic fixed-height fast path, and loop-proof pagination triggers.
+ * element-container scrolling, dynamic ResizeObserver item measurement
+ * with above-viewport scroll-anchoring compensation, deterministic
+ * fixed-height fast path, and loop-proof pagination triggers.
  */
 export function useVirtualizer({
   count,
@@ -100,12 +156,17 @@ export function useVirtualizer({
   requireScrollAfterFetch = true,
 }: UseVirtualizerOptions) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [scrollMetrics, setScrollMetrics] = useState(DEFAULT_SCROLL_METRICS);
-  const [itemHeights, setItemHeights] = useState<Map<number, number>>(
-    () => new Map()
+
+  // Authoritative refs avoid 60fps React re-renders while visible range is unchanged
+  const itemHeightsRef = useRef<Map<number, number>>(new Map());
+  const scrollMetricsRef = useRef(DEFAULT_SCROLL_METRICS);
+  const offsetsRef = useRef<Float64Array | null>(
+    fixedItemHeight === undefined
+      ? buildOffsets(count, itemHeightsRef.current, estimatedItemHeight)
+      : null
   );
 
-  // Latest-value refs for stable rAF scroll/resize handlers
+  // Latest-value refs for stable rAF scroll/resize/ResizeObserver handlers
   const onNearEndRef = useRef(onNearEnd);
   onNearEndRef.current = onNearEnd;
   const hasMoreRef = useRef(hasMore);
@@ -114,10 +175,26 @@ export function useVirtualizer({
   loadingRef.current = loading;
   const countRef = useRef(count);
   countRef.current = count;
+  const estimatedItemHeightRef = useRef(estimatedItemHeight);
+  estimatedItemHeightRef.current = estimatedItemHeight;
+  const fixedItemHeightRef = useRef(fixedItemHeight);
+  fixedItemHeightRef.current = fixedItemHeight;
+  const overscanRef = useRef(overscan);
+  overscanRef.current = overscan;
   const thresholdRef = useRef(nearEndThreshold);
   thresholdRef.current = nearEndThreshold;
   const requireScrollAfterFetchRef = useRef(requireScrollAfterFetch);
   requireScrollAfterFetchRef.current = requireScrollAfterFetch;
+
+  const [range, setRange] = useState<VirtualRange>(() =>
+    computeVirtualRange(
+      count,
+      fixedItemHeight,
+      overscan,
+      DEFAULT_SCROLL_METRICS,
+      offsetsRef.current
+    )
+  );
 
   // Pagination & anti-loop guards
   const inFlightRef = useRef(false);
@@ -131,6 +208,24 @@ export function useVirtualizer({
   const heightRafRef = useRef<number | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const indexToElRef = useRef<Map<number, HTMLElement>>(new Map());
+
+  const syncRange = useCallback(() => {
+    const next = computeVirtualRange(
+      countRef.current,
+      fixedItemHeightRef.current,
+      overscanRef.current,
+      scrollMetricsRef.current,
+      offsetsRef.current
+    );
+    setRange((prev) =>
+      prev.startIndex === next.startIndex &&
+      prev.endIndex === next.endIndex &&
+      Math.abs(prev.offsetY - next.offsetY) < 0.5 &&
+      Math.abs(prev.totalHeight - next.totalHeight) < 0.5
+        ? prev
+        : next
+    );
+  }, []);
 
   const getScrollSnapshot = useCallback(() => {
     if (typeof window === "undefined") {
@@ -155,7 +250,6 @@ export function useVirtualizer({
       const listEl = containerRef.current;
       let containerOffset = 0;
       if (listEl) {
-        // offsetTop relative to scroll container when positioned, fallback to rect delta
         const scrollerRect = scroller.getBoundingClientRect();
         const listRect = listEl.getBoundingClientRect();
         containerOffset = Math.max(
@@ -190,30 +284,87 @@ export function useVirtualizer({
     const batch = new Map(pendingHeightsRef.current);
     pendingHeightsRef.current.clear();
 
-    setItemHeights((prev) => {
-      let changed = false;
-      let next: Map<number, number> | null = null;
-      batch.forEach((height, idx) => {
-        const old = prev.get(idx);
-        if (old === undefined || Math.abs(old - height) > 0.5) {
-          if (!next) next = new Map(prev);
-          next.set(idx, height);
-          changed = true;
+    const snap = getScrollSnapshot();
+    const currentCount = countRef.current;
+    const visibleStart = Math.max(0, snap.scrollTop - snap.containerOffset);
+    const prevOffsets = offsetsRef.current;
+    const anchorIndex =
+      prevOffsets &&
+      prevOffsets.length >= currentCount + 1 &&
+      currentCount > 0 &&
+      visibleStart > 0
+        ? findStartIndex(prevOffsets, currentCount, visibleStart)
+        : 0;
+
+    let changed = false;
+    let aboveDelta = 0;
+
+    batch.forEach((height, idx) => {
+      const existing = itemHeightsRef.current.get(idx);
+      const oldEffective = existing ?? estimatedItemHeightRef.current;
+      if (existing === undefined || Math.abs(existing - height) > 0.5) {
+        itemHeightsRef.current.set(idx, height);
+        changed = true;
+        // Compensate scroll only when an item strictly above the current viewport resizes
+        if (idx < anchorIndex) {
+          aboveDelta += height - oldEffective;
         }
-      });
-      return changed && next ? next : prev;
+      }
     });
-  }, []);
+
+    if (!changed) return;
+
+    offsetsRef.current = buildOffsets(
+      currentCount,
+      itemHeightsRef.current,
+      estimatedItemHeightRef.current
+    );
+
+    if (Math.abs(aboveDelta) > 0.5 && snap.scrollTop > 0) {
+      if (scrollMode === "container") {
+        const scroller = scrollContainerRef?.current;
+        if (scroller) {
+          const nextTop = Math.max(0, scroller.scrollTop + aboveDelta);
+          scroller.scrollTop = nextTop;
+          scrollMetricsRef.current = {
+            scrollTop: nextTop,
+            viewportHeight: snap.viewportHeight,
+            containerOffset: snap.containerOffset,
+          };
+        }
+      } else if (typeof window !== "undefined") {
+        const nextTop = Math.max(0, window.scrollY + aboveDelta);
+        window.scrollTo({
+          top: nextTop,
+          left: window.scrollX,
+          behavior: "instant" as ScrollBehavior,
+        });
+        scrollMetricsRef.current = {
+          scrollTop: nextTop,
+          viewportHeight: snap.viewportHeight,
+          containerOffset: snap.containerOffset,
+        };
+      }
+    } else {
+      scrollMetricsRef.current = {
+        scrollTop: snap.scrollTop,
+        viewportHeight: snap.viewportHeight,
+        containerOffset: snap.containerOffset,
+      };
+    }
+
+    syncRange();
+  }, [getScrollSnapshot, scrollMode, scrollContainerRef, syncRange]);
 
   const scheduleHeightUpdate = useCallback(
     (index: number, height: number) => {
-      if (fixedItemHeight !== undefined || height <= 0) return;
+      if (fixedItemHeightRef.current !== undefined || height <= 0) return;
       pendingHeightsRef.current.set(index, height);
       if (heightRafRef.current === null && typeof window !== "undefined") {
         heightRafRef.current = window.requestAnimationFrame(flushPendingHeights);
       }
     },
-    [fixedItemHeight, flushPendingHeights]
+    [flushPendingHeights]
   );
 
   // Reset cached measurements & pagination locks when switching item context (e.g. post._id)
@@ -223,7 +374,15 @@ export function useVirtualizer({
       cancelAnimationFrame(heightRafRef.current);
       heightRafRef.current = null;
     }
-    setItemHeights(new Map());
+    itemHeightsRef.current = new Map();
+    offsetsRef.current =
+      fixedItemHeightRef.current === undefined
+        ? buildOffsets(
+            countRef.current,
+            itemHeightsRef.current,
+            estimatedItemHeightRef.current
+          )
+        : null;
     inFlightRef.current = false;
     awaitingUserScrollRef.current = false;
     settledScrollTopRef.current = 0;
@@ -234,12 +393,13 @@ export function useVirtualizer({
     }
 
     const snap = getScrollSnapshot();
-    setScrollMetrics({
+    scrollMetricsRef.current = {
       scrollTop: snap.scrollTop,
       viewportHeight: snap.viewportHeight,
       containerOffset: snap.containerOffset,
-    });
-  }, [resetKey, scrollMode, scrollContainerRef, getScrollSnapshot]);
+    };
+    syncRange();
+  }, [resetKey, scrollMode, scrollContainerRef, getScrollSnapshot, syncRange]);
 
   // Single shared ResizeObserver for variable-height virtualized rows
   useEffect(() => {
@@ -322,11 +482,14 @@ export function useVirtualizer({
 
   // Trigger pagination safely inside rAF with anti-loop guards
   const tryLoadMore = useCallback(
-    (snap: {
-      scrollTop: number;
-      viewportHeight: number;
-      scrollHeight: number;
-    }, fromUserScroll: boolean) => {
+    (
+      snap: {
+        scrollTop: number;
+        viewportHeight: number;
+        scrollHeight: number;
+      },
+      fromUserScroll: boolean
+    ) => {
       if (
         !onNearEndRef.current ||
         !hasMoreRef.current ||
@@ -365,30 +528,38 @@ export function useVirtualizer({
     []
   );
 
-  // Sync scroll metrics on mount, resize, and count/resetKey updates
+  // Sync offsets & visible range on count, estimatedItemHeight, fixedItemHeight, or overscan changes
   useEffect(() => {
+    offsetsRef.current =
+      fixedItemHeight === undefined
+        ? buildOffsets(count, itemHeightsRef.current, estimatedItemHeight)
+        : null;
+
     const rafId = window.requestAnimationFrame(() => {
       const snap = getScrollSnapshot();
-      setScrollMetrics((prev) =>
-        prev.scrollTop === snap.scrollTop &&
-        prev.viewportHeight === snap.viewportHeight &&
-        prev.containerOffset === snap.containerOffset
-          ? prev
-          : {
-              scrollTop: snap.scrollTop,
-              viewportHeight: snap.viewportHeight,
-              containerOffset: snap.containerOffset,
-            }
-      );
+      scrollMetricsRef.current = {
+        scrollTop: snap.scrollTop,
+        viewportHeight: snap.viewportHeight,
+        containerOffset: snap.containerOffset,
+      };
+      syncRange();
       // Only auto-check fill if viewport isn't even scrollable yet
       if (snap.scrollHeight <= snap.viewportHeight + 40) {
         tryLoadMore(snap, false);
       }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [count, fixedItemHeight, getScrollSnapshot, tryLoadMore]);
+  }, [
+    count,
+    estimatedItemHeight,
+    fixedItemHeight,
+    overscan,
+    getScrollSnapshot,
+    syncRange,
+    tryLoadMore,
+  ]);
 
-  // rAF-throttled scroll and resize listeners
+  // rAF-throttled scroll and resize listeners (zero re-renders when range is unchanged)
   useEffect(() => {
     const target: Window | HTMLElement | null =
       scrollMode === "container" ? scrollContainerRef?.current ?? null : window;
@@ -403,17 +574,12 @@ export function useVirtualizer({
       pendingFromScroll = false;
 
       const snap = getScrollSnapshot();
-      setScrollMetrics((prev) =>
-        prev.scrollTop === snap.scrollTop &&
-        prev.viewportHeight === snap.viewportHeight &&
-        prev.containerOffset === snap.containerOffset
-          ? prev
-          : {
-              scrollTop: snap.scrollTop,
-              viewportHeight: snap.viewportHeight,
-              containerOffset: snap.containerOffset,
-            }
-      );
+      scrollMetricsRef.current = {
+        scrollTop: snap.scrollTop,
+        viewportHeight: snap.viewportHeight,
+        containerOffset: snap.containerOffset,
+      };
+      syncRange();
 
       if (fromUserScroll) {
         if (
@@ -460,59 +626,13 @@ export function useVirtualizer({
         cancelAnimationFrame(scrollRafId);
       }
     };
-  }, [scrollMode, scrollContainerRef, getScrollSnapshot, tryLoadMore, resetKey]);
-
-  // Prefix sums for O(log N) lookup in variable-height mode
-  const offsets = useMemo(() => {
-    if (fixedItemHeight !== undefined || count === 0) return null;
-    const arr = new Float64Array(count + 1);
-    let acc = 0;
-    for (let i = 0; i < count; i++) {
-      arr[i] = acc;
-      acc += itemHeights.get(i) ?? estimatedItemHeight;
-    }
-    arr[count] = acc;
-    return arr;
-  }, [count, fixedItemHeight, itemHeights, estimatedItemHeight]);
-
-  const range: VirtualRange = useMemo(() => {
-    if (count <= 0) {
-      return { startIndex: 0, endIndex: -1, offsetY: 0, totalHeight: 0 };
-    }
-
-    const { scrollTop, viewportHeight, containerOffset } = scrollMetrics;
-    const visibleStart = Math.max(0, scrollTop - containerOffset);
-    const effectiveViewport = viewportHeight > 0 ? viewportHeight : 800;
-    const visibleEnd = visibleStart + effectiveViewport;
-
-    if (fixedItemHeight !== undefined && fixedItemHeight > 0) {
-      const totalHeight = count * fixedItemHeight;
-      const rawStart = Math.floor(visibleStart / fixedItemHeight);
-      const rawEnd = Math.ceil(visibleEnd / fixedItemHeight);
-      const startIndex = Math.max(0, rawStart - overscan);
-      const endIndex = Math.min(count - 1, rawEnd + overscan);
-      const offsetY = startIndex * fixedItemHeight;
-      return { startIndex, endIndex, offsetY, totalHeight };
-    }
-
-    if (!offsets) {
-      return { startIndex: 0, endIndex: -1, offsetY: 0, totalHeight: 0 };
-    }
-
-    const totalHeight = offsets[count];
-    const rawStart = findStartIndex(offsets, count, visibleStart);
-    const startIndex = Math.max(0, rawStart - overscan);
-    const rawEnd = findEndIndex(offsets, count, rawStart, visibleEnd);
-    const endIndex = Math.min(count - 1, rawEnd + overscan);
-    const offsetY = offsets[startIndex];
-
-    return { startIndex, endIndex, offsetY, totalHeight };
   }, [
-    count,
-    scrollMetrics,
-    fixedItemHeight,
-    offsets,
-    overscan,
+    scrollMode,
+    scrollContainerRef,
+    getScrollSnapshot,
+    syncRange,
+    tryLoadMore,
+    resetKey,
   ]);
 
   const getItemOffset = useCallback(
@@ -522,9 +642,11 @@ export function useVirtualizer({
       if (fixedItemHeight !== undefined) {
         return clamped * fixedItemHeight;
       }
-      return offsets ? offsets[clamped] : clamped * estimatedItemHeight;
+      return offsetsRef.current
+        ? offsetsRef.current[clamped]
+        : clamped * estimatedItemHeight;
     },
-    [count, fixedItemHeight, offsets, estimatedItemHeight]
+    [count, fixedItemHeight, estimatedItemHeight]
   );
 
   return {

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { MutableRefObject, useEffect, useState } from "react";
+import { MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 import {
   Mic,
   MicOff,
@@ -38,6 +38,7 @@ type CallModalUiProps = {
   canShareScreen?: boolean;
   isScreenSharing?: boolean;
   isRemoteScreenSharing?: boolean;
+  mediaError?: string;
   audioBlocked?: boolean;
   onUnlockAudio?: () => void;
   callStatus: string;
@@ -75,6 +76,7 @@ export default function CallModalUi({
   canShareScreen = false,
   isScreenSharing = false,
   isRemoteScreenSharing = false,
+  mediaError = "",
   audioBlocked = false,
   onUnlockAudio,
   callStatus,
@@ -90,38 +92,110 @@ export default function CallModalUi({
   onAddPeople,
 }: CallModalUiProps) {
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
+  const [remoteUseContain, setRemoteUseContain] = useState(true);
+  const [localOrientation, setLocalOrientation] = useState<"landscape" | "portrait" | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
 
   const displayName = callerInfo.fullName?.trim() || callerInfo.username || "Người dùng";
   const avatarSrc = callerInfo.profilePicture || "/user.jpg";
 
+  const evaluateRemoteFit = useCallback(() => {
+    if (isRemoteScreenSharing) {
+      setRemoteUseContain(true);
+      return;
+    }
+    const videoEl = remoteVideoRef.current;
+    const stageEl = stageRef.current;
+    if (!videoEl || !stageEl) return;
+
+    const vw = videoEl.videoWidth;
+    const vh = videoEl.videoHeight;
+    const sw = stageEl.clientWidth;
+    const sh = stageEl.clientHeight;
+    if (!vw || !vh || !sw || !sh) {
+      setRemoteUseContain(true);
+      return;
+    }
+
+    const videoRatio = vw / vh;
+    const stageRatio = sw / sh;
+    const videoIsPortrait = vh > vw;
+    const stageIsPortrait = sh > sw;
+    const ratioMismatch = Math.max(videoRatio / stageRatio, stageRatio / videoRatio);
+
+    // Avoid aggressive zoom/crop whenever orientations disagree (e.g. phone 9:16 <-> PC 16:9)
+    // or aspect ratios differ significantly (> 1.28x); match Facebook Messenger / FaceTime framing.
+    setRemoteUseContain(videoIsPortrait !== stageIsPortrait || ratioMismatch > 1.28);
+  }, [isRemoteScreenSharing, remoteVideoRef]);
+
   useEffect(() => {
     const checkRemoteVideo = () => {
-      if (remoteVideoRef.current && remoteVideoRef.current.srcObject) {
-        const videoTracks = (
-          remoteVideoRef.current.srcObject as MediaStream
-        ).getVideoTracks();
+      const videoEl = remoteVideoRef.current;
+      if (videoEl && videoEl.srcObject) {
+        const videoTracks = (videoEl.srcObject as MediaStream).getVideoTracks();
         setHasRemoteVideo(
           videoTracks.length > 0 && (!isRemoteVideoOff || isRemoteScreenSharing)
         );
       } else {
         setHasRemoteVideo(false);
       }
+      evaluateRemoteFit();
     };
     checkRemoteVideo();
 
     const remoteVideoEl = remoteVideoRef.current;
     if (remoteVideoEl) {
       remoteVideoEl.addEventListener("loadedmetadata", checkRemoteVideo);
+      remoteVideoEl.addEventListener("resize", evaluateRemoteFit);
       remoteVideoEl.addEventListener("playing", checkRemoteVideo);
     }
+
+    const stageEl = stageRef.current;
+    let ro: ResizeObserver | null = null;
+    if (stageEl && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(evaluateRemoteFit);
+      ro.observe(stageEl);
+    }
+    window.addEventListener("resize", evaluateRemoteFit);
 
     return () => {
       if (remoteVideoEl) {
         remoteVideoEl.removeEventListener("loadedmetadata", checkRemoteVideo);
+        remoteVideoEl.removeEventListener("resize", evaluateRemoteFit);
         remoteVideoEl.removeEventListener("playing", checkRemoteVideo);
       }
+      ro?.disconnect();
+      window.removeEventListener("resize", evaluateRemoteFit);
     };
-  }, [isRemoteVideoOff, isRemoteScreenSharing, remoteVideoRef]);
+  }, [isRemoteVideoOff, isRemoteScreenSharing, remoteVideoRef, evaluateRemoteFit]);
+
+  useEffect(() => {
+    evaluateRemoteFit();
+  }, [hasRemoteVideo, evaluateRemoteFit]);
+
+  useEffect(() => {
+    const syncLocalOrientation = () => {
+      if (isScreenSharing) {
+        setLocalOrientation("landscape");
+        return;
+      }
+      const el = localVideoRef.current;
+      if (!el || !el.videoWidth || !el.videoHeight) return;
+      setLocalOrientation(el.videoHeight > el.videoWidth ? "portrait" : "landscape");
+    };
+    syncLocalOrientation();
+
+    const el = localVideoRef.current;
+    if (!el) return;
+    el.addEventListener("loadedmetadata", syncLocalOrientation);
+    el.addEventListener("resize", syncLocalOrientation);
+    el.addEventListener("playing", syncLocalOrientation);
+    return () => {
+      el.removeEventListener("loadedmetadata", syncLocalOrientation);
+      el.removeEventListener("resize", syncLocalOrientation);
+      el.removeEventListener("playing", syncLocalOrientation);
+    };
+  }, [isScreenSharing, videoOff, localVideoRef]);
 
   // Facebook Messenger "Cuộc gọi đã kết thúc" view
   if (endedInfo) {
@@ -240,14 +314,14 @@ export default function CallModalUi({
       </div>
 
       {/* Full-bleed video stage */}
-      <div className={styles.stage}>
+      <div ref={stageRef} className={styles.stage}>
         <video
           ref={remoteVideoRef}
           autoPlay
           playsInline
           muted
           className={`${styles.remoteVideo} ${
-            isRemoteScreenSharing ? styles.remoteVideoContain : ""
+            isRemoteScreenSharing || remoteUseContain ? styles.remoteVideoContain : ""
           } ${showRemoteStream ? "block" : "hidden"}`}
         />
 
@@ -274,7 +348,15 @@ export default function CallModalUi({
         )}
 
         {/* PiP local camera / screen share preview */}
-        <div className={`${styles.localPip} ${showLocalPip ? "block" : "hidden"}`}>
+        <div
+          className={`${styles.localPip} ${
+            localOrientation === "portrait"
+              ? styles.localPipPortrait
+              : localOrientation === "landscape"
+              ? styles.localPipLandscape
+              : ""
+          } ${showLocalPip ? "block" : "hidden"}`}
+        >
           <video
             ref={localVideoRef}
             autoPlay
@@ -294,6 +376,7 @@ export default function CallModalUi({
 
       {/* Floating Facebook Messenger bottom control dock */}
       <div className={styles.controlDockWrap}>
+        {mediaError && <p role="alert" className={styles.sharingPill}>{mediaError}</p>}
         {audioBlocked && onUnlockAudio && (
           <button
             type="button"

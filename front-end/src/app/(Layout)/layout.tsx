@@ -8,7 +8,6 @@ import NotificationPermissionRequester from "@/components/NotificationPermission
 import MessengerPreview from "@/components/MessengerPreview";
 import GlobalMessengerNotificationListener from "@/components/GlobalMessengerNotificationListener";
 import JsonLd from "@/components/Seo/JsonLd";
-import CloudflareAnalytics from "@/components/Seo/CloudflareAnalytics";
 import { createBaseMetadata, sharedViewport } from "@/lib/seo";
 
 export const metadata: Metadata = createBaseMetadata();
@@ -26,14 +25,13 @@ export default function RootLayout({
         style={{ margin: 0, padding: 0 }}
       >
         <JsonLd />
-        <CloudflareAnalytics />
         <ClientProviders>
           <NotificationPermissionRequester />
           <GlobalMessengerNotificationListener />
           <MessengerPreview />
           <div style={{ display: "flex", minHeight: "100vh" }}>
             <SiderBar />
-            <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+            <div style={{ flex: 1, minWidth: 0, width: "100%", display: "flex", flexDirection: "column" }}>
               <MainContent>{children}</MainContent>
               <Footer type="home" />
             </div>

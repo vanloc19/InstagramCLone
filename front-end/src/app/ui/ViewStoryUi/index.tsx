@@ -98,12 +98,14 @@ export default function ViewStoryUi({
   stories = [],
   currentIndex = 0,
   onSelectStory,
+  sidePanel = false,
 }: {
   onClose: () => void;
   viewers?: RealViewer[];
   stories?: StoryThumbItem[];
   currentIndex?: number;
   onSelectStory?: (idx: number) => void;
+  sidePanel?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -130,7 +132,7 @@ export default function ViewStoryUi({
 
   return (
     <div
-      className={`${styles.backdrop} ${visible ? styles.backdropVisible : ""}`}
+      className={`${styles.backdrop} ${sidePanel ? styles.sidePanel : ""} ${visible ? styles.backdropVisible : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label="Chi tiết về tin"

@@ -13,7 +13,7 @@ import {
   callAck,
   notifyCallComplete,
 } from "@/components/GroupCall/lifecycle";
-import { hasGrantedMediaPermission } from "@/utils/tabAlert";
+import { startCallMedia } from "@/utils/callMedia";
 import InvitePeople from "@/components/GroupCall/InvitePeople";
 import IncomingCall from "@/components/ClientProviders/CallProvider/IncomingCall";
 
@@ -59,6 +59,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isRemoteScreenSharing, setIsRemoteScreenSharing] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const [mediaError, setMediaError] = useState("");
   const [isConnected, setIsConnected] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [endedInfo, setEndedInfo] = useState<CallEndedInfo | null>(null);
@@ -431,70 +432,15 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         const local = new MediaStream();
         if (!owned.ownStream(local)) return;
 
-        // Only attach mic/camera automatically when permission was already granted (never pop up permission prompt on call open)
-        const [micGranted, camGranted] = await Promise.all([
-          hasGrantedMediaPermission("microphone"),
-          initialType === "video"
-            ? hasGrantedMediaPermission("camera")
-            : Promise.resolve(false),
-        ]);
+        const captureError = await startCallMedia(local, initialType === "video" ? "video" : "audio", () => owned.closed);
         if (owned.closed) return;
-
-        if (micGranted) {
-          try {
-            const audio = await navigator.mediaDevices.getUserMedia({
-              audio: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true,
-              },
-            });
-            if (!owned.ownStream(audio)) return;
-            audio.getAudioTracks().forEach((track) => {
-              track.enabled = true;
-              local.addTrack(track);
-            });
-            setMicMuted(false);
-          } catch {
-            if (owned.closed) return;
-            setMicMuted(true);
-          }
-        } else {
-          setMicMuted(true);
-          socket.emit("micStatusChanged", {
-            ...payload,
-            from: currentUserId,
-            muted: true,
-          });
-        }
-
-        if (initialType === "video") {
-          if (camGranted) {
-            try {
-              const camera = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-              });
-              if (!owned.ownStream(camera)) return;
-              camera.getVideoTracks().forEach((track) => local.addTrack(track));
-              setVideoOff(false);
-            } catch {
-              if (owned.closed) return;
-              setVideoOff(true);
-              socket.emit("videoStatusChanged", {
-                ...payload,
-                from: currentUserId,
-                disabled: true,
-              });
-            }
-          } else {
-            setVideoOff(true);
-            socket.emit("videoStatusChanged", {
-              ...payload,
-              from: currentUserId,
-              disabled: true,
-            });
-          }
-        }
+        setMediaError(captureError);
+        const hasAudio = local.getAudioTracks().length > 0;
+        const hasVideo = local.getVideoTracks().length > 0;
+        setMicMuted(!hasAudio);
+        setVideoOff(!hasVideo);
+        socket.emit("micStatusChanged", { ...payload, from: currentUserId, muted: !hasAudio });
+        socket.emit("videoStatusChanged", { ...payload, from: currentUserId, disabled: !hasVideo });
 
         if (owned.closed) return;
         localStream.current = local;
@@ -995,6 +941,7 @@ export default function CallModal({ handleEndCall }: CallModalProps) {
         canShareScreen={canShareScreen}
         isScreenSharing={isScreenSharing}
         isRemoteScreenSharing={isRemoteScreenSharing}
+        mediaError={mediaError}
         audioBlocked={audioBlocked}
         onUnlockAudio={() => {
           const el = remoteAudioRef.current;

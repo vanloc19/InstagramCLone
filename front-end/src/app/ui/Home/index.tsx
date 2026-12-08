@@ -100,6 +100,9 @@ const SkeletonPost = memo(() => (
 
 SkeletonPost.displayName = "SkeletonPost";
 
+// Persist measured video aspect ratios across virtualizer unmount/remount to prevent scroll-yank
+const videoAspectCache = new Map<string, number>();
+
 const PostItem = memo(
   ({
     post,
@@ -140,14 +143,25 @@ const PostItem = memo(
     const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
       null
     );
-    const [videoAspect, setVideoAspect] = useState<number | null>(null);
+    const aspectCacheKey = post._id || post.fileUrl;
+    const [videoAspect, setVideoAspect] = useState<number | null>(
+      () => videoAspectCache.get(aspectCacheKey) ?? null
+    );
 
-    // Ensure natural aspect ratio is always captured even if metadata loaded before event binding
+    useEffect(() => {
+      setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
+    }, [aspectCacheKey]);
+
+    // Ensure natural aspect ratio is always captured and cached even if metadata loaded before event binding
     useEffect(() => {
       if (!activeVideoEl) return;
       const syncAspect = () => {
         if (activeVideoEl.videoWidth > 0 && activeVideoEl.videoHeight > 0) {
-          setVideoAspect(activeVideoEl.videoWidth / activeVideoEl.videoHeight);
+          const ratio = activeVideoEl.videoWidth / activeVideoEl.videoHeight;
+          videoAspectCache.set(aspectCacheKey, ratio);
+          setVideoAspect((prev) =>
+            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio
+          );
         }
       };
       syncAspect();
@@ -157,7 +171,7 @@ const PostItem = memo(
         activeVideoEl.removeEventListener("loadedmetadata", syncAspect);
         activeVideoEl.removeEventListener("resize", syncAspect);
       };
-    }, [activeVideoEl]);
+    }, [activeVideoEl, aspectCacheKey]);
 
     const glowSrc = activeMedia?.url || post.fileUrl;
     const glowType: "image" | "video" =
@@ -308,7 +322,7 @@ const PostItem = memo(
                 style={
                   post.type === "video" && naturalVideoAspect
                     ? {
-                        width: `min(100%, calc(min(76dvh, 720px) * ${naturalVideoAspect}))`,
+                        width: `min(100%, calc(min(76svh, 720px) * ${naturalVideoAspect}))`,
                         aspectRatio: String(naturalVideoAspect),
                       }
                     : undefined
@@ -340,7 +354,13 @@ const PostItem = memo(
                     onLoadedMetadata={(e) => {
                       const v = e.currentTarget;
                       if (v.videoWidth > 0 && v.videoHeight > 0) {
-                        setVideoAspect(v.videoWidth / v.videoHeight);
+                        const ratio = v.videoWidth / v.videoHeight;
+                        videoAspectCache.set(aspectCacheKey, ratio);
+                        setVideoAspect((prev) =>
+                          prev !== null && Math.abs(prev - ratio) < 0.005
+                            ? prev
+                            : ratio
+                        );
                       }
                     }}
                   />
@@ -473,6 +493,11 @@ export default function HomeUi({
     await openStory(author, 0);
   };
 
+  const postIdsKey = useMemo(
+    () => posts.map((p) => p._id).join(","),
+    [posts]
+  );
+
   // Intersection Observer cho autoplay video khi scroll vào viewport
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -509,22 +534,23 @@ export default function HomeUi({
     return () => {
       observer.disconnect();
     };
-  }, [posts]);
+  }, [postIdsKey]);
 
   // Socket rooms cho realtime updates
   useEffect(() => {
-    if (posts && posts.length > 0) {
-      posts.forEach((post) => {
-        socketService.joinPostRoom(post._id);
+    const ids = postIdsKey ? postIdsKey.split(",").filter(Boolean) : [];
+    if (ids.length > 0) {
+      ids.forEach((id) => {
+        socketService.joinPostRoom(id);
       });
 
       return () => {
-        posts.forEach((post) => {
-          socketService.leavePostRoom(post._id);
+        ids.forEach((id) => {
+          socketService.leavePostRoom(id);
         });
       };
     }
-  }, [posts]);
+  }, [postIdsKey]);
 
   const handleOpenComments = (post: Post, e: React.MouseEvent) => {
     e.stopPropagation();

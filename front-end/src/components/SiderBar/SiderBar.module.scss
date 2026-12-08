@@ -34,12 +34,15 @@
   }
 
   @media (max-width: 768px) {
+    display: flex;
     width: 100% !important;
     height: calc(52px + env(safe-area-inset-bottom, 0px));
     position: fixed;
     top: auto;
     bottom: 0;
     left: 0;
+    right: 0;
+    z-index: 950;
     flex-direction: row;
     align-items: center;
     padding: 0 6px env(safe-area-inset-bottom, 0px) 6px;
@@ -47,6 +50,8 @@
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background-color: var(--ig-primary-background, #0c1014);
     overflow: hidden;
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
   }
 }
 
