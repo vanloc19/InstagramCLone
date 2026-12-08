@@ -50,8 +50,16 @@
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     background-color: var(--ig-primary-background, #0c1014);
     overflow: hidden;
-    transform: translateZ(0);
-    -webkit-transform: translateZ(0);
+    transition: transform 0.28s ease;
+    transform: translate3d(0, 0, 0);
+    -webkit-transform: translate3d(0, 0, 0);
+    will-change: transform;
+
+    &.mobileHidden {
+      transform: translate3d(0, 100%, 0);
+      -webkit-transform: translate3d(0, 100%, 0);
+      pointer-events: none;
+    }
   }
 }
 

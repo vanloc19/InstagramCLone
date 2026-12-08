@@ -539,8 +539,8 @@
     top: 0;
     left: 0;
     right: 0;
-    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-    height: auto;
+    bottom: 0;
+    height: 100dvh;
     padding: 0;
     margin: 0;
     background-color: #000000;
@@ -607,7 +607,7 @@
     right: 0;
     bottom: 0;
     z-index: 6;
-    padding: 48px 76px 18px 14px;
+    padding: 48px 76px calc(70px + env(safe-area-inset-bottom, 0px)) 14px;
     background: linear-gradient(
       to top,
       rgba(0, 0, 0, 0.78) 0%,
@@ -615,6 +615,7 @@
       transparent 100%
     );
     pointer-events: none;
+    transition: padding-bottom 0.28s ease;
 
     button,
     a {
@@ -637,11 +638,26 @@
   .actionRail {
     position: absolute;
     right: 10px;
-    bottom: 18px;
+    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
     width: 52px;
     padding: 0;
     gap: 18px;
     z-index: 12;
+    transition: bottom 0.28s ease;
+  }
+
+  .reelsPage.mobileNavHidden {
+    .mobileMetaOverlay {
+      padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .actionRail {
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .toast {
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    }
   }
 
   .actionBtn {

@@ -416,6 +416,7 @@ export default function ReelsView({
   const [loadingMore, setLoadingMore] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
+  const [mobileNavHidden, setMobileNavHidden] = useState(false);
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [repostedIds, setRepostedIds] = useState<Set<string>>(new Set());
@@ -949,7 +950,62 @@ export default function ReelsView({
     : null;
 
   const mobileCommentOpen = isMobile && Boolean(activeCommentReel);
+  const hasReelsList = !loading && reels.length > 0;
   useBodyScrollLock(mobileCommentOpen);
+
+  // Auto-hide mobile bottom SiderBar when scrolling down through Reels, show again on scroll up
+  useEffect(() => {
+    if (!isMobile) {
+      setMobileNavHidden(false);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+      );
+      return;
+    }
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+
+    let rafId: number | null = null;
+    let prevTop = scroller.scrollTop;
+    let lastHidden = false;
+
+    const emitVisibility = (hidden: boolean) => {
+      if (hidden === lastHidden) return;
+      lastHidden = hidden;
+      setMobileNavHidden(hidden);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden } })
+      );
+    };
+
+    const handleScroll = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const currentTop = scroller.scrollTop;
+        if (currentTop <= 16) {
+          emitVisibility(false);
+          prevTop = currentTop;
+          return;
+        }
+        const delta = currentTop - prevTop;
+        if (Math.abs(delta) > 12) {
+          emitVisibility(delta > 0);
+          prevTop = currentTop;
+        }
+      });
+    };
+
+    scroller.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", handleScroll);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      setMobileNavHidden(false);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+      );
+    };
+  }, [isMobile, hasReelsList]);
 
   // Pause active Reels video cleanly while mobile comment drawer is open, and resume on close
   useEffect(() => {
@@ -1036,7 +1092,11 @@ export default function ReelsView({
   }
 
   return (
-    <div className={styles.reelsPage}>
+    <div
+      className={`${styles.reelsPage} ${
+        mobileNavHidden ? styles.mobileNavHidden : ""
+      }`}
+    >
       <div ref={scrollerRef} className={styles.reelsScroller}>
         {reels.map((reel, idx) => {
           const authorId = reel.author?._id || "";

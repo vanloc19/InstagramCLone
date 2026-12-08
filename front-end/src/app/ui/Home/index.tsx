@@ -19,6 +19,7 @@ import type { PostMediaItem } from "@/types/home.type";
 import { socketService } from "@/server/socket";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
 import VideoPlayer from "@/components/VideoPlayer";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
 
@@ -118,6 +119,7 @@ const PostItem = memo(
     fromNow,
     format,
     handleLikeRealtime,
+    isMobileView,
   }: {
     post: Post;
     hasStories: boolean;
@@ -134,6 +136,7 @@ const PostItem = memo(
     fromNow: (date: string) => string;
     format: (num: number) => string;
     handleLikeRealtime: (postId: string, isLike: boolean) => void;
+    isMobileView?: boolean;
   }) => {
     const isVisible = visiblePosts.includes(post._id);
     const mediaItems = getPostMediaItems(post);
@@ -151,6 +154,29 @@ const PostItem = memo(
     useEffect(() => {
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
     }, [aspectCacheKey]);
+
+    // Probe Cloudinary poster dimensions immediately so mobile Safari/Chrome know video aspect before user taps play
+    useEffect(() => {
+      if (post.type !== "video" || videoAspect !== null) return;
+      const posterUrl = getVideoPosterUrl(post.fileUrl);
+      if (!posterUrl || typeof window === "undefined") return;
+      let cancelled = false;
+      const probe = new window.Image();
+      probe.onload = () => {
+        if (cancelled) return;
+        if (probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+          const ratio = probe.naturalWidth / probe.naturalHeight;
+          videoAspectCache.set(aspectCacheKey, ratio);
+          setVideoAspect((prev) =>
+            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio
+          );
+        }
+      };
+      probe.src = posterUrl;
+      return () => {
+        cancelled = true;
+      };
+    }, [post.type, post.fileUrl, aspectCacheKey, videoAspect]);
 
     // Ensure natural aspect ratio is always captured and cached even if metadata loaded before event binding
     useEffect(() => {
@@ -322,6 +348,13 @@ const PostItem = memo(
                 style={
                   post.type === "video" && naturalVideoAspect
                     ? (() => {
+                        if (isMobileView) {
+                          return {
+                            width: "100%",
+                            aspectRatio: String(naturalVideoAspect),
+                            "--mobile-video-aspect": String(naturalVideoAspect),
+                          } as React.CSSProperties;
+                        }
                         const displayAspect =
                           naturalVideoAspect < 1
                             ? Math.max(0.65, naturalVideoAspect)
@@ -329,7 +362,8 @@ const PostItem = memo(
                         return {
                           width: `min(100%, calc(min(88svh, 740px) * ${displayAspect}))`,
                           aspectRatio: String(displayAspect),
-                        };
+                          "--mobile-video-aspect": String(naturalVideoAspect),
+                        } as React.CSSProperties;
                       })()
                     : undefined
                 }
@@ -666,6 +700,7 @@ export default function HomeUi({
               fromNow={fromNow}
               format={format}
               handleLikeRealtime={onLikeRealtime}
+              isMobileView={isMobileView}
             />
           </div>
         );

@@ -78,9 +78,17 @@ export default function Home() {
     },
   };
 
-  // Header scroll handler - stable rAF listener using ref to avoid re-binding on scroll
+  // Header & mobile bottom SiderBar scroll handler - stable rAF listener using ref to avoid re-binding on scroll
   useEffect(() => {
     let rafId: number | null = null;
+    let lastHidden = false;
+    const emitNavVisibility = (hidden: boolean) => {
+      if (hidden === lastHidden) return;
+      lastHidden = hidden;
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden } })
+      );
+    };
     const handleScroll = () => {
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
@@ -88,8 +96,17 @@ export default function Home() {
         const currentScrollY = window.scrollY;
         const prevY = prevScrollYRef.current;
 
+        if (currentScrollY <= 20) {
+          setShowHeader(true);
+          emitNavVisibility(false);
+          prevScrollYRef.current = currentScrollY;
+          return;
+        }
+
         if (Math.abs(currentScrollY - prevY) > 10) {
-          setShowHeader(!(currentScrollY > prevY && currentScrollY > 20));
+          const nextShow = !(currentScrollY > prevY && currentScrollY > 20);
+          setShowHeader(nextShow);
+          emitNavVisibility(!nextShow);
           prevScrollYRef.current = currentScrollY;
         }
       });
@@ -98,6 +115,9 @@ export default function Home() {
     return () => {
       window.removeEventListener("scroll", handleScroll);
       if (rafId !== null) cancelAnimationFrame(rafId);
+      window.dispatchEvent(
+        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+      );
     };
   }, []);
 

@@ -83,6 +83,7 @@ function SiderBarComponent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [mobileNavHidden, setMobileNavHidden] = useState(false);
   const [searchKeyword, setSearchKeyword] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
@@ -146,10 +147,31 @@ function SiderBarComponent() {
 
   // Collapse desktop sidebar to 72px icon-rail on Reels, Explore, Profile, Setting, Messages, and Post detail
   const isHomeRoute = !pathname || pathname === "/";
+  const isMobileAutoHideRoute =
+    isHomeRoute || Boolean(pathname?.startsWith("/reels"));
   const collapsed =
     !isHomeRoute ||
     isSearchOpen ||
     isNotificationOpen;
+
+  // Hide mobile bottom SiderBar on scroll down (Home & Reels mobile ONLY) matching mobile header behavior
+  useEffect(() => {
+    if (!isMobileViewport || !isMobileAutoHideRoute) {
+      setMobileNavHidden(false);
+      return;
+    }
+    setMobileNavHidden(false);
+    const onVisibilityChange = (event: Event) => {
+      const hidden = Boolean(
+        (event as CustomEvent<{ hidden?: boolean }>).detail?.hidden
+      );
+      setMobileNavHidden(hidden);
+    };
+    window.addEventListener("ig:mobile-nav-visibility", onVisibilityChange);
+    return () => {
+      window.removeEventListener("ig:mobile-nav-visibility", onVisibilityChange);
+    };
+  }, [isMobileViewport, isMobileAutoHideRoute, pathname]);
 
   const handleClosePanels = useCallback(() => {
     setIsSearchOpen(false);
@@ -292,11 +314,22 @@ function SiderBarComponent() {
     return null;
   }
 
+  const effectiveMobileNavHidden =
+    isMobileViewport &&
+    isMobileAutoHideRoute &&
+    mobileNavHidden &&
+    !isMoreMenuOpen &&
+    !isUploadPostOpen &&
+    !isSearchOpen &&
+    !isNotificationOpen;
+
   return (
     <>
       <aside
         data-primary-nav="true"
-        className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""}`}
+        className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""} ${
+          effectiveMobileNavHidden ? styles.mobileHidden : ""
+        }`}
       >
         <div className={styles.logo}>
           <Link href="/" className={styles.logoLink} aria-label="Instagram">
