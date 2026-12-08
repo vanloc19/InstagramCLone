@@ -321,10 +321,16 @@ const PostItem = memo(
                 }`}
                 style={
                   post.type === "video" && naturalVideoAspect
-                    ? {
-                        width: `min(100%, calc(min(84svh, 780px) * ${naturalVideoAspect}))`,
-                        aspectRatio: String(naturalVideoAspect),
-                      }
+                    ? (() => {
+                        const displayAspect =
+                          naturalVideoAspect < 1
+                            ? Math.max(0.65, naturalVideoAspect)
+                            : naturalVideoAspect;
+                        return {
+                          width: `min(100%, calc(min(88svh, 740px) * ${displayAspect}))`,
+                          aspectRatio: String(displayAspect),
+                        };
+                      })()
                     : undefined
                 }
               >
