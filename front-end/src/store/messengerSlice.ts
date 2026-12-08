@@ -478,6 +478,16 @@ const messengerSlice = createSlice({
           | undefined;
         const targetUserId = payload?.targetUserId || action.meta.arg.userId;
 
+        if (!payload?.aborted && targetUserId) {
+          const prevCached = state.conversations[targetUserId];
+          state.conversations[targetUserId] = {
+            messages: prevCached?.messages || [],
+            before: prevCached?.before,
+            hasMore: prevCached?.hasMore ?? false,
+            loaded: true,
+          };
+        }
+
         if (state.selectedUser?._id === targetUserId) {
           state.loading = false;
           state.loadingMore = false;

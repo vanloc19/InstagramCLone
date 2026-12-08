@@ -695,6 +695,8 @@ export default function MessengerComponent({
             handleSendMessage={handleSendMessage}
             handleKeyPress={handleKeyPress}
             loading={loading}
+            conversationLoaded={Boolean(selectedUser && conversations[selectedUser._id]?.loaded)}
+            inboxReady={inboxReady}
             userId={userId}
             onLoadMore={handleLoadMore}
             hasMore={hasMore}
