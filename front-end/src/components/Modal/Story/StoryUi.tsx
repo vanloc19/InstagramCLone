@@ -581,11 +581,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
       {/* Main full-height stage */}
       <div
         onClick={handleBackdropClick}
-        className={`flex items-center justify-center w-full flex-1 min-h-0 relative transition-all duration-300 ease-in-out px-4 max-[768px]:px-0 ${
-          isMobile && canShowViewers
-            ? "transform blur-[2px] scale-90 opacity-75"
-            : "transform blur-0 scale-100 opacity-100"
-        }`}
+        className="flex items-center justify-center w-full flex-1 min-h-0 relative px-4 max-[768px]:px-0"
       >
         {/* Centered Stage Row — places side viewers panel beside desktop story (both portrait & wide) cleanly past arrows */}
         <div
