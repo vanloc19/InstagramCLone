@@ -198,7 +198,7 @@ export default function MediaCarousel({
     }
   };
 
-  const goPrev = (e?: React.MouseEvent) => {
+  const goPrev = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     if (safeIndex > 0) {
       setIndex(safeIndex - 1);
@@ -207,13 +207,17 @@ export default function MediaCarousel({
     }
   };
 
-  const goNext = (e?: React.MouseEvent) => {
+  const goNext = (e?: React.SyntheticEvent) => {
     e?.stopPropagation();
     if (safeIndex < items.length - 1) {
       setIndex(safeIndex + 1);
     } else if (hasNextBoundary && onNextBoundary) {
       onNextBoundary();
     }
+  };
+
+  const stopNavEvent = (e: React.SyntheticEvent) => {
+    e.stopPropagation();
   };
 
   // Mouse & touch pointer drag-to-slide with elastic edge resistance
@@ -375,6 +379,7 @@ export default function MediaCarousel({
         onPointerCancel={finishPointerDrag}
       >
         <div
+          key={firstItemUrl}
           className={`${styles.track} ${isDragging ? styles.trackDragging : ""}`}
           style={{
             transform: `translate3d(calc(-${safeIndex * 100}% + ${dragOffsetPx}px), 0, 0)`,
@@ -429,21 +434,37 @@ export default function MediaCarousel({
         </div>
 
         {canPrev && (
-          <IgSlideArrow
-            direction="prev"
-            className={`${styles.navBtn} ${styles.navPrev}`}
+          <span
+            className={`${styles.navHitWrap} ${styles.navPrev}`}
+            onPointerDown={stopNavEvent}
+            onTouchStart={stopNavEvent}
+            onMouseDown={stopNavEvent}
             onClick={goPrev}
-            ariaLabel={safeIndex > 0 ? "Ảnh trước" : "Bài viết trước"}
-          />
+          >
+            <IgSlideArrow
+              direction="prev"
+              className={styles.navBtn}
+              onClick={goPrev}
+              ariaLabel={safeIndex > 0 ? "Ảnh trước" : "Bài viết trước"}
+            />
+          </span>
         )}
 
         {canNext && (
-          <IgSlideArrow
-            direction="next"
-            className={`${styles.navBtn} ${styles.navNext}`}
+          <span
+            className={`${styles.navHitWrap} ${styles.navNext}`}
+            onPointerDown={stopNavEvent}
+            onTouchStart={stopNavEvent}
+            onMouseDown={stopNavEvent}
             onClick={goNext}
-            ariaLabel={safeIndex < items.length - 1 ? "Ảnh tiếp theo" : "Bài viết tiếp theo"}
-          />
+          >
+            <IgSlideArrow
+              direction="next"
+              className={styles.navBtn}
+              onClick={goNext}
+              ariaLabel={safeIndex < items.length - 1 ? "Ảnh tiếp theo" : "Bài viết tiếp theo"}
+            />
+          </span>
         )}
 
         {hasMultiple && dotsPlacement === "overlay" && renderDots("overlay")}

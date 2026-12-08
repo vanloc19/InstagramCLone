@@ -47,6 +47,9 @@ interface ReplyData {
   fullname?: string;
 }
 
+// Persist measured media dimensions across Explore/Profile post switches to eliminate 1:1 flash/layout jump
+const postMediaDimsCache = new Map<string, { width: number; height: number }>();
+
 export default function PostModal({
   post,
   onClose,
@@ -112,10 +115,14 @@ export default function PostModal({
   const [activeMediaDims, setActiveMediaDims] = useState<{
     width: number;
     height: number;
-  } | null>(null);
+  } | null>(() => {
+    const firstUrl = mediaItems[0]?.url;
+    return firstUrl ? postMediaDimsCache.get(firstUrl) || null : null;
+  });
   const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
     null
   );
+  const postContainerRef = useRef<HTMLDivElement>(null);
   const [showMobileComments, setShowMobileComments] = useState(false);
   const [mobileCommentOverlayClass, setMobileCommentOverlayClass] =
     useState("");
@@ -132,10 +139,16 @@ export default function PostModal({
   useEffect(() => {
     if (prevPostIdRef.current !== post._id) {
       prevPostIdRef.current = post._id;
-      setActiveMediaItem(mediaItems[0] || null);
-      setActiveMediaDims(null);
+      const firstItem = mediaItems[0] || null;
+      setActiveMediaItem(firstItem);
+      // Use cached ratio immediately if known; otherwise keep previous ratio until new media reports dimensions (no 1:1 flash!)
+      const cachedDims = firstItem?.url ? postMediaDimsCache.get(firstItem.url) : undefined;
+      if (cachedDims) {
+        setActiveMediaDims(cachedDims);
+      }
       setReplyTo(null);
       setShowMobileComments(false);
+      postContainerRef.current?.scrollTo({ top: 0 });
     }
   }, [post._id, mediaItems]);
 
@@ -158,11 +171,14 @@ export default function PostModal({
 
   const handleActiveMediaDimensions = useCallback(
     (dims: { width: number; height: number }) => {
+      if (activeMediaItem?.url && dims.width > 0 && dims.height > 0) {
+        postMediaDimsCache.set(activeMediaItem.url, dims);
+      }
       setActiveMediaDims((prev) =>
         prev?.width === dims.width && prev?.height === dims.height ? prev : dims
       );
     },
-    []
+    [activeMediaItem?.url]
   );
 
   const handleOpenMobileComments = useCallback(() => {
@@ -376,7 +392,7 @@ export default function PostModal({
       activeMediaDims && activeMediaDims.height > 0
         ? activeMediaDims.width / activeMediaDims.height
         : 1;
-    const mobileAspect = Math.max(0.56, Math.min(2.0, mediaAspect));
+    const mobileAspect = Math.max(0.72, Math.min(1.65, mediaAspect));
     const useCoverForPhoto =
       !showVideoAmbient && mediaAspect >= 0.72 && mediaAspect <= 1.42;
 
@@ -502,6 +518,7 @@ export default function PostModal({
 
     return (
       <div
+        ref={postContainerRef}
         className={
           detail
             ? `${styles.postContainer} ${styles.postContainerDetail}`
@@ -545,7 +562,8 @@ export default function PostModal({
           <div className={styles.mediaEdgeScrim} aria-hidden="true" />
 
           <div
-            className="relative z-[1] w-full h-full flex items-center justify-center"
+            key={currentPost._id}
+            className={`relative z-[1] w-full h-full flex items-center justify-center ${styles.mediaFadeStage}`}
             style={
               showVideoAmbient && activeMediaDims && desktopGeometry && mediaAspect < 0.85
                 ? {

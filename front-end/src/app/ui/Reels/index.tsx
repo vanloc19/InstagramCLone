@@ -10,7 +10,10 @@ import { deletePostById, getPostById, getReels, likePost } from "@/server/posts"
 import { followUserApi } from "@/server/user";
 import { useUser } from "@/app/hooks/useUser";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
-import VideoPlayer from "@/components/VideoPlayer";
+import VideoPlayer, {
+  acquireVideoModalLock,
+  releaseVideoModalLock,
+} from "@/components/VideoPlayer";
 import AmbientGlow from "@/components/AmbientGlow";
 import PostSetting, { MenuItem } from "@/components/Modal/Post/PostSetting";
 import Comment from "@/app/ui/Comment";
@@ -95,6 +98,7 @@ function persistIdSet(key: string, set: Set<string>) {
 interface ReelSlideCardProps {
   reel: ReelPost;
   isActive: boolean;
+  pausedByOverlay?: boolean;
   isMobile: boolean;
   isOwnPost: boolean;
   isSaved: boolean;
@@ -114,6 +118,7 @@ interface ReelSlideCardProps {
 function ReelSlideCard({
   reel,
   isActive,
+  pausedByOverlay = false,
   isMobile,
   isOwnPost,
   isSaved,
@@ -151,7 +156,7 @@ function ReelSlideCard({
     audio.muted = isVideoMuted;
     audio.volume = 0.72;
 
-    if (isActive && isVideoPlaying && !isVideoMuted) {
+    if (isActive && !pausedByOverlay && isVideoPlaying && !isVideoMuted) {
       audio.play().catch(() => {
         // Browser autoplay policy until first user gesture
       });
@@ -165,7 +170,7 @@ function ReelSlideCard({
         }
       }
     }
-  }, [fallbackTrack, isActive, isVideoPlaying, isVideoMuted]);
+  }, [fallbackTrack, isActive, pausedByOverlay, isVideoPlaying, isVideoMuted]);
 
   const handleDoubleClick = () => {
     setShowHeartBurst(false);
@@ -943,7 +948,17 @@ export default function ReelsView({
     ? reels.find((r) => r._id === commentReelId) || null
     : null;
 
-  useBodyScrollLock(isMobile && Boolean(activeCommentReel));
+  const mobileCommentOpen = isMobile && Boolean(activeCommentReel);
+  useBodyScrollLock(mobileCommentOpen);
+
+  // Pause active Reels video cleanly while mobile comment drawer is open, and resume on close
+  useEffect(() => {
+    if (!mobileCommentOpen) return;
+    acquireVideoModalLock();
+    return () => {
+      releaseVideoModalLock();
+    };
+  }, [mobileCommentOpen]);
 
   if (loading) {
     return (
@@ -1038,6 +1053,7 @@ export default function ReelsView({
               <ReelSlideCard
                 reel={reel}
                 isActive={idx === activeIndex}
+                pausedByOverlay={mobileCommentOpen}
                 isMobile={isMobile}
                 isOwnPost={isOwnPost}
                 isSaved={savedIds.has(reel._id)}

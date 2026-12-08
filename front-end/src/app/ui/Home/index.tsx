@@ -322,7 +322,7 @@ const PostItem = memo(
                 style={
                   post.type === "video" && naturalVideoAspect
                     ? {
-                        width: `min(100%, calc(min(76svh, 720px) * ${naturalVideoAspect}))`,
+                        width: `min(100%, calc(min(84svh, 780px) * ${naturalVideoAspect}))`,
                         aspectRatio: String(naturalVideoAspect),
                       }
                     : undefined

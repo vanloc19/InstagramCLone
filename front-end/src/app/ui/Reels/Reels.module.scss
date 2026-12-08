@@ -539,8 +539,10 @@
     top: 0;
     left: 0;
     right: 0;
-    bottom: 60px;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
     height: auto;
+    padding: 0;
+    margin: 0;
     background-color: #000000;
     overflow: hidden;
     touch-action: pan-y;
@@ -549,6 +551,8 @@
 
   .reelsScroller {
     height: 100%;
+    padding: 0;
+    margin: 0;
     touch-action: pan-y;
     overscroll-behavior: contain;
   }
@@ -556,6 +560,7 @@
   .reelSlide {
     height: 100%;
     padding: 0;
+    margin: 0;
     overflow: hidden;
   }
 
