@@ -20,34 +20,86 @@ import styles from "./VideoPlayer.module.scss";
 let globalMuted = false;
 let globalVolume = 1;
 let audioSessionUnlocked = false;
+let globalUnlockInstalled = false;
+let sharedSilentAudio: HTMLAudioElement | null = null;
 const muteListeners = new Set<(muted: boolean) => void>();
 const volumeListeners = new Set<(vol: number) => void>();
+const mediaUnlockListeners = new Set<() => void>();
 
-// Prime iOS Safari's WebAudio/media session on first valid user gesture so unmuted video playback succeeds reliably
+// Tiny 44-byte silent PCM WAV to unlock HTMLMediaElement unmuted playback on iOS Safari inside user gestures
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+// Prime both HTMLMediaElement (silent WAV) and WebAudio on first valid user gesture so iOS Safari unlocks audio reliably
 function unlockIOSAudioSession(): void {
-  if (audioSessionUnlocked || typeof window === "undefined") return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    if (ctx.state === "suspended") {
-      void ctx.resume().catch(() => {});
+  if (typeof window === "undefined") return;
+
+  if (!audioSessionUnlocked) {
+    try {
+      if (!sharedSilentAudio) {
+        sharedSilentAudio = new Audio(SILENT_WAV_DATA_URI);
+        sharedSilentAudio.preload = "auto";
+        sharedSilentAudio.setAttribute("playsinline", "true");
+        sharedSilentAudio.setAttribute("webkit-playsinline", "true");
+      }
+      sharedSilentAudio.muted = false;
+      sharedSilentAudio.volume = 0.01;
+      const audioPlay = sharedSilentAudio.play();
+      if (audioPlay) {
+        audioPlay
+          .then(() => {
+            audioSessionUnlocked = true;
+            sharedSilentAudio?.pause();
+            if (sharedSilentAudio) sharedSilentAudio.currentTime = 0;
+          })
+          .catch(() => {
+            // Gesture did not qualify yet (e.g. scroll-only touch); stays armed for next tap
+          });
+      }
+    } catch {
+      // Ignore HTMLAudio unlock errors
     }
-    const buffer = ctx.createBuffer(1, 1, 22050);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.start(0);
-    audioSessionUnlocked = true;
-    window.setTimeout(() => {
-      void ctx.close().catch(() => {});
-    }, 500);
-  } catch {
-    // Ignore if AudioContext is restricted
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext })
+          .webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        if (ctx.state === "suspended") {
+          void ctx.resume().catch(() => {});
+        }
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+        window.setTimeout(() => {
+          void ctx.close().catch(() => {});
+        }, 500);
+      }
+    } catch {
+      // Ignore if AudioContext is restricted
+    }
   }
+}
+
+function ensureGlobalAudioUnlockListeners(): void {
+  if (globalUnlockInstalled || typeof window === "undefined") return;
+  globalUnlockInstalled = true;
+  const onUserGesture = () => {
+    unlockIOSAudioSession();
+    mediaUnlockListeners.forEach((cb) => cb());
+  };
+  window.addEventListener("pointerdown", onUserGesture, { capture: true, passive: true });
+  window.addEventListener("touchend", onUserGesture, { capture: true, passive: true });
+  window.addEventListener("click", onUserGesture, { capture: true, passive: true });
+  window.addEventListener("keydown", onUserGesture, { capture: true, passive: true });
+}
+
+if (typeof window !== "undefined") {
+  ensureGlobalAudioUnlockListeners();
 }
 
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
@@ -319,11 +371,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay]);
 
     // If browser/iOS autoplay policy forced temporary mute before a valid gesture,
-    // unlock audio reliably on touchend / click / keydown (NOT pointerdown, which iOS Safari ignores at scroll-start!).
+    // unlock audio synchronously on pointerdown / touchend / click / keydown (preventing React re-renders from re-muting).
     useEffect(() => {
+      ensureGlobalAudioUnlockListeners();
       if (mutedProp !== undefined) return;
       const unlockAudio = () => {
-        unlockIOSAudioSession();
         const video = localRef.current;
         if (
           !video ||
@@ -337,18 +389,25 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!isModalPlayer && modalLockCount > 0) return;
 
         const wasPolicyMuted = policyMutedRef.current || video.muted;
+        // Update DOM + React state synchronously so onTimeUpdate re-renders never flip <video muted={true}> back!
         video.muted = false;
         video.volume = globalVolume;
+        policyMutedRef.current = false;
+        setIsMutedState(false);
+        if (wasPolicyMuted) {
+          lastPolicyUnlockAtRef.current = Date.now();
+        }
+
         const playPromise = video.play();
         if (playPromise !== undefined) {
           playPromise
             .then(() => {
-              if (wasPolicyMuted) lastPolicyUnlockAtRef.current = Date.now();
-              policyMutedRef.current = false;
-              setIsMutedState(false);
+              audioSessionUnlocked = true;
             })
-            .catch(() => {
-              // Gesture did not qualify for iOS unmute (e.g., swipe-only): keep muted playback running & stay armed for next tap!
+            .catch((err: unknown) => {
+              const errName = err instanceof DOMException ? err.name : "";
+              if (errName === "AbortError") return;
+              // Gesture did not qualify for iOS unmute (e.g., passive scroll): keep muted playback running & stay armed!
               policyMutedRef.current = true;
               video.muted = true;
               setIsMutedState(true);
@@ -356,19 +415,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 video.play().catch(() => {});
               }
             });
-        } else {
-          policyMutedRef.current = false;
-          setIsMutedState(false);
         }
       };
 
-      window.addEventListener("touchend", unlockAudio, { capture: true, passive: true });
-      window.addEventListener("click", unlockAudio, { capture: true, passive: true });
-      window.addEventListener("keydown", unlockAudio, { capture: true, passive: true });
+      mediaUnlockListeners.add(unlockAudio);
       return () => {
-        window.removeEventListener("touchend", unlockAudio, true);
-        window.removeEventListener("click", unlockAudio, true);
-        window.removeEventListener("keydown", unlockAudio, true);
+        mediaUnlockListeners.delete(unlockAudio);
       };
     }, [mutedProp, autoPlay, isModalPlayer]);
 
