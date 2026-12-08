@@ -10,6 +10,10 @@ import { RootState } from "@/store";
 import { useEffect, useState } from "react";
 import { initializeFollowStatusForUser } from "@/store/followUnfollow";
 import { getFollowersApi, getFollowingApi } from "@/server/user";
+import {
+  hasSessionHintCookie,
+  isSessionAuthenticated,
+} from "@/utils/authSession";
 
 // Define UserListData type to match the data expected by UserListModal
 interface UserListData {
@@ -125,7 +129,7 @@ export default function Infor({ user }: { user: User }) {
   const ensureLoggedInOrRedirect = () => {
     const hasAuth =
       typeof window !== "undefined" &&
-      Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+      (isSessionAuthenticated() || hasSessionHintCookie());
     if (!hasAuth && typeof window !== "undefined") {
       window.location.assign("/accounts/login");
       return false;

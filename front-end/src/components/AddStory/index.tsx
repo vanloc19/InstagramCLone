@@ -12,6 +12,7 @@ import {
   type Highlight,
 } from "@/server/highlights";
 import { readSWR } from "@/utils/fastCache";
+import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
 import {
   fetchAndCacheHighlights,
   getProfileHighlightsCacheKey,
@@ -57,10 +58,8 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
     return () => window.removeEventListener("resize", updateScrollArrows);
   }, [highlights.length, updateScrollArrows]);
 
-  const storedId =
-    typeof window !== "undefined" ? localStorage.getItem("id") : null;
-  const storedUsername =
-    typeof window !== "undefined" ? localStorage.getItem("username") : null;
+  const storedId = getSessionUserId();
+  const storedUsername = getSessionUsername();
   const isMyProfile = Boolean(
     (profileId && profileId === (user?.id || user?._id || storedId)) ||
       (username && username === (user?.username || storedUsername)) ||

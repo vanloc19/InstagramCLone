@@ -1,22 +1,13 @@
-import { getAuthToken } from "./auth";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
 
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/notification`;
-
-const createAuthHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = {};
-  const token = getAuthToken();
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
-};
+const getBaseUrl = () => `${getApiBaseUrl()}/notification`;
 
 export const fetchNotifications = async () => {
-  const res = await fetch(BASE_URL, {
-    headers: createAuthHeaders(),
+  const res = await apiFetch(getBaseUrl(), {
+    method: "GET",
   });
   if (!res.ok) {
-    const error = await res.json();
+    const error = await res.json().catch(() => ({}));
     throw error;
   }
   const data = await res.json();
@@ -24,12 +15,11 @@ export const fetchNotifications = async () => {
 };
 
 export const markNotificationsAsRead = async () => {
-  const res = await fetch(`${BASE_URL}/mark-as-read`, {
+  const res = await apiFetch(`${getBaseUrl()}/mark-as-read`, {
     method: "POST",
-    headers: createAuthHeaders(),
   });
   if (!res.ok) {
-    const error = await res.json();
+    const error = await res.json().catch(() => ({}));
     throw error;
   }
   return res.json();

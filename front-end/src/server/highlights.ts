@@ -1,8 +1,9 @@
 "use client";
 
 import { invalidateSWR } from "@/utils/fastCache";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
 
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/highlights`;
+const getBaseUrl = () => `${getApiBaseUrl()}/highlights`;
 
 export type HighlightItem = {
   _id?: string;
@@ -22,24 +23,18 @@ export type Highlight = {
   createdAt?: string;
 };
 
-function getAuthHeaders(isFormData = false): Record<string, string> {
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (!isFormData) headers["Content-Type"] = "application/json";
-  return headers;
+function buildJsonHeaders(isFormData = false): Record<string, string> {
+  return isFormData ? {} : { "Content-Type": "application/json" };
 }
 
 export async function getUserHighlights(
   identifier: string
 ): Promise<Highlight[]> {
   if (!identifier) return [];
-  const res = await fetch(
-    `${BASE_URL}/user/${encodeURIComponent(identifier)}`,
+  const res = await apiFetch(
+    `${getBaseUrl()}/user/${encodeURIComponent(identifier)}`,
     {
-      headers: getAuthHeaders(),
-      credentials: "include",
+      headers: buildJsonHeaders(),
       cache: "no-store",
     }
   );
@@ -76,10 +71,9 @@ export async function createHighlight(payload: {
     });
   }
 
-  const res = await fetch(BASE_URL, {
+  const res = await apiFetch(getBaseUrl(), {
     method: "POST",
-    headers: getAuthHeaders(hasFiles),
-    credentials: "include",
+    headers: buildJsonHeaders(hasFiles),
     body,
   });
   const data = await res.json();
@@ -118,10 +112,9 @@ export async function updateHighlight(
     body = JSON.stringify(payload);
   }
 
-  const res = await fetch(`${BASE_URL}/${encodeURIComponent(id)}`, {
+  const res = await apiFetch(`${getBaseUrl()}/${encodeURIComponent(id)}`, {
     method: "PATCH",
-    headers: getAuthHeaders(hasFiles),
-    credentials: "include",
+    headers: buildJsonHeaders(hasFiles),
     body,
   });
   const data = await res.json();
@@ -133,10 +126,9 @@ export async function updateHighlight(
 }
 
 export async function deleteHighlight(id: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/${encodeURIComponent(id)}`, {
+  const res = await apiFetch(`${getBaseUrl()}/${encodeURIComponent(id)}`, {
     method: "DELETE",
-    headers: getAuthHeaders(),
-    credentials: "include",
+    headers: buildJsonHeaders(),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

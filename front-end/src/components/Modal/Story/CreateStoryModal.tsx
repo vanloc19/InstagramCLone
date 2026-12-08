@@ -13,6 +13,7 @@ import LoadingComponent from "@/components/Loading/LoadingComponent";
 import { createStoryApi, getStoryMusicList } from "@/server/story";
 import type { StoryMusicTrack } from "@/types/story.type";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import { getSessionUsername } from "@/utils/authSession";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 
 interface CreateStoryModalProps {
@@ -265,7 +266,7 @@ export default function CreateStoryModal({
   const [showUi, setShowUi] = useState(true);
 
   const username =
-    typeof window !== "undefined" ? localStorage.getItem("username") : null;
+    typeof window !== "undefined" ? getSessionUsername() : null;
 
   const revokeAllCreatedUrls = useCallback(() => {
     createdUrlsRef.current.forEach((u) => {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { getGroup, getGroupMessages, markGroupRead, type GroupConversation, type GroupMessage } from '@/server/groups';
+import { getSessionUserId } from '@/utils/authSession';
 
 type Conversation = { messages: GroupMessage[]; hasMore: boolean; nextCursor: string | null };
 type State = { groups: GroupConversation[]; conversations: Record<string, Conversation>; error: string; loaded: boolean };
@@ -51,7 +52,7 @@ export function receiveGroupMessage({ groupId, message }: { groupId: string; mes
     const floor = floors.get(groupId);
     const duplicate = seen.has(message._id) || current?.messages.some(m => m._id === message._id) || group?.lastMessage?._id === message._id;
     if (group) { seen.set(message._id, message); deltas.set(groupId, seen); }
-    const ownId = localStorage.getItem('id');
+    const ownId = getSessionUserId();
     const unread = !duplicate && message.sender._id !== ownId && !message.readBy.includes(ownId || '') && (!floor || compareMessage(message, floor) > 0);
     return {
       groups: state.groups.map(row => {
@@ -68,7 +69,7 @@ export function receiveGroupRead({ groupId, userId, throughMessageId }: { groupI
     const current = state.conversations[groupId];
     const through = current?.messages.findIndex(m => m._id === throughMessageId) ?? -1;
     const cursor = current?.messages.find(m => m._id === throughMessageId) || deltas.get(groupId)?.get(throughMessageId);
-    if (userId === localStorage.getItem('id') && cursor) {
+    if (userId === getSessionUserId() && cursor) {
       const floor = floors.get(groupId);
       if (!floor || compareMessage(cursor, floor) > 0) floors.set(groupId, cursor);
     }
@@ -77,7 +78,7 @@ export function receiveGroupRead({ groupId, userId, throughMessageId }: { groupI
       if (compareMessage(message, cursor) <= 0 && !message.readBy.includes(userId)) seen.set(id, { ...message, readBy: [...message.readBy, userId] });
     }
     return {
-      groups: userId === localStorage.getItem('id') ? state.groups.map(group => {
+      groups: userId === getSessionUserId() ? state.groups.map(group => {
         if (group._id !== groupId) return group;
         const cursor = current?.messages.find(m => m._id === throughMessageId) || deltas.get(groupId)?.get(throughMessageId);
         const remaining = cursor ? [...(deltas.get(groupId)?.values() || [])].filter(m => compareMessage(m, cursor) > 0 && m.sender._id !== userId && !m.readBy.includes(userId)).length : group.unreadCount;
@@ -95,7 +96,7 @@ export function prependGroupMessages(id: string, page: Conversation) {
 }
 const reading = new Map<string, string>();
 export async function readGroup(id: string, messageId: string) {
-  const userId = localStorage.getItem('id');
+  const userId = getSessionUserId();
   if (!userId || reading.get(id) === messageId) return;
   const message = useGroupStore.getState().conversations[id]?.messages.find(m => m._id === messageId);
   if (message?.readBy.includes(userId)) return;

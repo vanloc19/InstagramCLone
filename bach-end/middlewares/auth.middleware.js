@@ -1,40 +1,30 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/user.model.js';
 
+function extractAccessToken(req) {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer && bearer !== 'null' && bearer !== 'undefined') {
+      return bearer;
+    }
+  }
+  // Legacy cookie fallback for seamless upgrade from older sessions
+  if (req.cookies?.token) {
+    return req.cookies.token;
+  }
+  return null;
+}
+
 export const verifyToken = async (req, res, next) => {
   try {
-    let token = req.cookies.token;
-
-    // Nếu không có token trong cookie, kiểm tra trong header Authorization
-    if (!token && req.headers.authorization) {
-      const authHeader = req.headers.authorization;
-      if (authHeader.startsWith('Bearer ')) {
-        token = authHeader.substring(7);
-      }
-    }
-
-    // Nếu không có token trong cookie hoặc header, kiểm tra trong query params
-    // (Hữu ích cho các redirect từ OAuth và trường hợp iOS/macOS)
-    if (!token && req.query.token) {
-      token = req.query.token;
-
-      // Nếu token đến từ query params, lưu vào cookie để sử dụng sau này
-      if (token) {
-        const cookieOptions = {
-          httpOnly: true,
-          secure: process.env.NODE_ENV === 'production',
-          sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'Lax',
-          maxAge: 30 * 24 * 60 * 60 * 1000,
-          path: '/'
-        };
-        res.cookie('token', token, cookieOptions);
-      }
-    }
+    const token = extractAccessToken(req);
 
     if (!token) {
       return res.status(401).json({
         success: false,
-        message: 'Access denied. No token provided.'
+        code: 'NO_TOKEN',
+        message: 'Phiên đăng nhập chưa được xác thực',
       });
     }
 
@@ -45,33 +35,27 @@ export const verifyToken = async (req, res, next) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'User not found'
+        code: 'USER_NOT_FOUND',
+        message: 'Không tìm thấy tài khoản',
       });
     }
 
     req.user = user;
     next();
   } catch (error) {
-    res.clearCookie('token', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: process.env.NODE_ENV === 'production' ? 'None' : 'Lax',
-      path: '/'
-    });
-
+    const isExpired = error?.name === 'TokenExpiredError';
+    // Never clear HttpOnly refresh cookie (`ig_rt`) on short-lived access token expiry
     return res.status(401).json({
       success: false,
-      message: 'Invalid token'
+      code: isExpired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN',
+      message: isExpired ? 'Access token đã hết hạn' : 'Token không hợp lệ',
     });
   }
 };
 
 export const optionalVerifyToken = async (req, res, next) => {
   try {
-    let token = req.cookies?.token;
-    if (!token && req.headers.authorization?.startsWith('Bearer ')) {
-      token = req.headers.authorization.substring(7);
-    }
+    const token = extractAccessToken(req);
     if (!token) return next();
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);

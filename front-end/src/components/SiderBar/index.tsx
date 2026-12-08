@@ -15,6 +15,12 @@ import SlidePanel from "@/components/SlidePanel";
 import Notification from "../Notification";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchAvailableUsers } from "@/store/messengerSlice";
+import {
+  getSessionUserId,
+  hasSessionHintCookie,
+  isSessionAuthenticated,
+  subscribeAuthSession,
+} from "@/utils/authSession";
 
 // Static vector wordmark & icon hoisted outside component - 0ms render, zero bloat/shrink on reload
 const INSTAGRAM_WORDMARK = (
@@ -88,9 +94,9 @@ function SiderBarComponent() {
   const [currentUserId, setCurrentUserId] = useState<string>("");
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setCurrentUserId(localStorage.getItem("id") || "");
-    }
+    const sync = () => setCurrentUserId(getSessionUserId() || "");
+    sync();
+    return subscribeAuthSession(sync);
   }, []);
 
   // Close slide panels on route change
@@ -186,7 +192,7 @@ function SiderBarComponent() {
   const requireAuthOrRedirect = useCallback(() => {
     const hasLocalAuth =
       typeof window !== "undefined" &&
-      Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+      (isSessionAuthenticated() || hasSessionHintCookie());
     if (!user?._id && !hasLocalAuth) {
       handleClosePanels();
       setIsMoreMenuOpen(false);

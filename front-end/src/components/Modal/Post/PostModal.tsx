@@ -16,6 +16,7 @@ import InteractionButton from "@/app/ui/InteractionButton";
 import { BiDotsHorizontalRounded } from "react-icons/bi";
 import { useCount } from "@/app/hooks/useCount";
 import { usePostContext } from "@/contexts/PostContext";
+import { getSessionUsername } from "@/utils/authSession";
 import ShortenCaption from "@/components/ShortenCaption";
 import MediaCarousel, { getPostMediaItems } from "@/components/MediaCarousel";
 import AmbientGlow from "@/components/AmbientGlow";
@@ -366,7 +367,7 @@ export default function PostModal({
         setShowSettings(false);
         if (onClose) onClose();
 
-        const username = localStorage.getItem("username");
+        const username = getSessionUsername();
         router.push(username ? `/${username}` : "/");
       } catch {
         setShowSettings(false);

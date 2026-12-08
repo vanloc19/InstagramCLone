@@ -1,6 +1,8 @@
 "use client";
 
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/messenger/notes`;
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+
+const getBaseUrl = () => `${getApiBaseUrl()}/messenger/notes`;
 
 export type NoteAudience = "mutual" | "close_friends" | "everyone";
 
@@ -22,23 +24,13 @@ export interface NoteItem {
   author: NoteAuthor;
 }
 
-function authHeaders(): HeadersInit {
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("authToken") : null;
-  return {
-    "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
-
 export async function getNotes(): Promise<{
   ownNote: NoteItem | null;
   notes: NoteItem[];
 }> {
-  const res = await fetch(BASE_URL, {
+  const res = await apiFetch(getBaseUrl(), {
     method: "GET",
-    headers: authHeaders(),
-    credentials: "include",
+    headers: { "Content-Type": "application/json" },
   });
   if (!res.ok) throw new Error("Không thể tải ghi chú");
   return res.json();
@@ -48,10 +40,9 @@ export async function upsertNote(
   content: string,
   audience: NoteAudience = "mutual"
 ): Promise<{ note: NoteItem }> {
-  const res = await fetch(BASE_URL, {
+  const res = await apiFetch(getBaseUrl(), {
     method: "POST",
-    headers: authHeaders(),
-    credentials: "include",
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ content, audience }),
   });
   const data = await res.json().catch(() => ({}));
@@ -60,10 +51,9 @@ export async function upsertNote(
 }
 
 export async function deleteOwnNote(): Promise<{ ok: boolean }> {
-  const res = await fetch(BASE_URL, {
+  const res = await apiFetch(getBaseUrl(), {
     method: "DELETE",
-    headers: authHeaders(),
-    credentials: "include",
+    headers: { "Content-Type": "application/json" },
   });
   if (!res.ok) throw new Error("Không thể xóa ghi chú");
   return res.json();

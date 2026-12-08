@@ -1,13 +1,13 @@
-import { getAuthToken } from "./auth";
 import type { StoryMusicTrack } from "@/types/story.type";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
+import { invalidateSWR } from "@/utils/fastCache";
 
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/story`;
+const getBaseUrl = () => `${getApiBaseUrl()}/story`;
 
 export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
   try {
-    const response = await fetch(`${BASE_URL}/music`, {
+    const response = await apiFetch(`${getBaseUrl()}/music`, {
       method: "GET",
-      credentials: "include",
     });
     if (!response.ok) return [];
     const data = await response.json();
@@ -18,62 +18,40 @@ export const getStoryMusicList = async (): Promise<StoryMusicTrack[]> => {
 };
 
 export const createStoryApi = async (formData: FormData) => {
-  const token = getAuthToken();
-  const headers: HeadersInit = {};
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  const response = await fetch(`${BASE_URL}/createStory`, {
+  const response = await apiFetch(`${getBaseUrl()}/createStory`, {
     method: "POST",
-    headers,
     body: formData,
-    credentials: "include",
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.message || "Không thể đăng tin, vui lòng thử lại");
   }
+  invalidateSWR("stories:");
+  invalidateSWR("profile:");
   return data;
 };
 
 export const getStoriesByUser = async (userIdOrUsername: string) => {
-  try {
-    const token = getAuthToken();
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-    };
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    const response = await fetch(`${BASE_URL}/getStoryId/${userIdOrUsername}`, {
+  const response = await apiFetch(
+    `${getBaseUrl()}/getStoryId/${encodeURIComponent(userIdOrUsername)}`,
+    {
       method: "GET",
-      headers,
-      credentials: "include",
-    });
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || "Không thể lấy stories của user");
+      headers: { "Content-Type": "application/json" },
     }
-    const data = await response.json();
-    return data.stories;
-  } catch (error) {
-    throw error;
+  );
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || "Không thể lấy stories của user");
   }
+  const data = await response.json();
+  return data.stories;
 };
 
 export const markStoryViewedApi = async (storyId: string) => {
   try {
-    const token = getAuthToken();
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-    };
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    const response = await fetch(`${BASE_URL}/view/${storyId}`, {
+    const response = await apiFetch(`${getBaseUrl()}/view/${storyId}`, {
       method: "POST",
-      headers,
-      credentials: "include",
+      headers: { "Content-Type": "application/json" },
     });
     if (!response.ok) return null;
     return await response.json();

@@ -8,6 +8,11 @@ import { RootState, AppDispatch } from "@/store";
 import { toggleFollowState } from "@/store/followUnfollow";
 import { UserListSkeleton } from "@/Skeleton";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
+import {
+  getSessionUserId,
+  getSessionUsername,
+  subscribeAuthSession,
+} from "@/utils/authSession";
 
 interface UserItem {
   _id: string;
@@ -59,21 +64,13 @@ export default function UserListModal({
     (state: RootState) => state.followUnfollow.userActionStates
   );
 
-  // Get current user info from localStorage
   useEffect(() => {
-    const getCurrentUserInfo = () => {
-      try {
-        const userId = localStorage.getItem("id");
-        const userUsername = localStorage.getItem("username");
-        return { userId, userUsername };
-      } catch {
-        return { userId: null, userUsername: null };
-      }
+    const sync = () => {
+      setCurrentUserId(getSessionUserId());
+      setCurrentUsername(getSessionUsername());
     };
-
-    const { userId, userUsername } = getCurrentUserInfo();
-    setCurrentUserId(userId);
-    setCurrentUsername(userUsername);
+    sync();
+    return subscribeAuthSession(sync);
   }, []);
 
   if (!isOpen) return null;

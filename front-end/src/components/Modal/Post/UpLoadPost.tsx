@@ -6,6 +6,7 @@ import UploadPostUi from "@/app/ui/Upload";
 import LoadingComponent from "@/components/Loading/LoadingComponent";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
 import { POST_CREATED_EVENT, usePostContext } from "@/contexts/PostContext";
+import { getSessionUsername } from "@/utils/authSession";
 import type { Post } from "@/types/home.type";
 import {
   DEFAULT_ADJUSTMENTS,
@@ -116,7 +117,7 @@ export default function UploadPost({
   const [showUi, setShowUi] = useState(true);
 
   const username =
-    typeof window !== "undefined" ? localStorage.getItem("username") : null;
+    typeof window !== "undefined" ? getSessionUsername() : null;
 
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);

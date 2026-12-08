@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk, PayloadAction } from "@reduxjs/toolkit";
 import { getCommentsForItem, CommentableItemType } from "@/server/posts";
 import { socketService } from "@/server/socket";
+import { getSessionUserId } from "@/utils/authSession";
 
 export interface Comment {
   _id: string;
@@ -115,7 +116,7 @@ export const addComment = createAsyncThunk(
     const state = getState() as { auth?: { user?: { _id?: string } } };
     let userId = state.auth?.user?._id;
     if (!userId && typeof window !== "undefined") {
-      userId = localStorage.getItem("id") ?? undefined;
+      userId = getSessionUserId() ?? undefined;
     }
     if (!userId) throw new Error("User not authenticated");
     const socketItemType: "post" | "reel" = itemType === "reel" ? "reel" : "post";

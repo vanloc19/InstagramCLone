@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bell, UserMinus, X } from "lucide-react";
+import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
 import ConversationHeader from "./ConversationHeader";
 import {
   MessengerChatSkeleton,
@@ -149,7 +150,7 @@ export default function GroupConversation({
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
-  const ownId = typeof window !== "undefined" ? localStorage.getItem("id") : "";
+  const ownId = getSessionUserId() || "";
   const isGroupCreator = Boolean(group && ownId && group.creator === ownId);
   const attachments = useRef(
     drafts.current[groupId]?.attachments || { files: [] }
@@ -342,13 +343,12 @@ export default function GroupConversation({
     const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
     const dims =
       attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
-    const myId = typeof window !== "undefined" ? localStorage.getItem("id") || "" : "";
+    const myId = getSessionUserId() || "";
     const meMember =
       group?.members.find((m) => m._id === myId) ||
       users.find((u) => u._id === myId) || {
         _id: myId,
-        username:
-          typeof window !== "undefined" ? localStorage.getItem("username") || "Bạn" : "Bạn",
+        username: getSessionUsername() || "Bạn",
       };
 
     addPendingGroupMessage(target, {

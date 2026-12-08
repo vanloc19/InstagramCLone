@@ -1,5 +1,6 @@
 "use client";
 import { useUser } from "@/app/hooks/useUser";
+import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
 
 interface IsProfileProps {
   profileId: string; // ID hoặc username để kiểm tra
@@ -14,15 +15,8 @@ export default function IsProfile({
 }: IsProfileProps) {
   const { user, loading } = useUser();
 
-  let currentUsername = user?.username;
-  let currentId = user?.id || user?._id;
-
-  if (!currentUsername && typeof window !== "undefined") {
-    currentUsername = localStorage.getItem("username") || undefined;
-  }
-  if (!currentId && typeof window !== "undefined") {
-    currentId = localStorage.getItem("id") || undefined;
-  }
+  const currentUsername = user?.username || getSessionUsername() || undefined;
+  const currentId = user?.id || user?._id || getSessionUserId() || undefined;
 
   if (loading && !currentUsername && !currentId) {
     return <>{fallback}</>;

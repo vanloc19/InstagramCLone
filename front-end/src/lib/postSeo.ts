@@ -72,11 +72,12 @@ function getBackendApiBaseUrl(): string {
     process.env.NODE_ENV === "production"
       ? process.env.BACKEND_INTERNAL_URL ||
         process.env.NEXT_PUBLIC_API_URL ||
-        "http://localhost:5000"
+        ""
       : process.env.NEXT_PUBLIC_API_URL ||
         process.env.BACKEND_INTERNAL_URL ||
-        "http://localhost:5000"
+        ""
   ).trim();
+  if (!raw) return "";
   const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   return withProtocol.replace(/\/+$/, "");
 }
@@ -87,6 +88,7 @@ export async function fetchPublicPostSeo(
   if (!postId) return null;
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return null;
     const res = await fetch(
       `${apiBase}/api/posts/public/seo/${encodeURIComponent(postId)}`,
       {
@@ -109,6 +111,7 @@ export async function fetchPublicProfileSeo(
   if (!identifier) return null;
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return null;
     const res = await fetch(
       `${apiBase}/api/user/public/seo/${encodeURIComponent(identifier)}`,
       {
@@ -130,6 +133,7 @@ export async function fetchPublicSitemapPosts(
 ): Promise<PublicSitemapPostItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return [];
     const res = await fetch(
       `${apiBase}/api/posts/public/sitemap?limit=${limit}`,
       {
@@ -152,6 +156,7 @@ export async function fetchPublicSitemapUsers(
 ): Promise<PublicSitemapUserItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return [];
     const fetchInit: RequestInit & { next?: { revalidate: number } } =
       typeof revalidateSeconds === "number"
         ? {
@@ -203,6 +208,7 @@ export async function fetchPublicExplorePreview(
 ): Promise<PublicFeedPreviewItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return [];
     const res = await fetch(
       `${apiBase}/api/posts/explore?page=1&limit=${limit}`,
       {
@@ -226,6 +232,7 @@ export async function fetchPublicReelsPreview(
 ): Promise<PublicFeedPreviewItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return [];
     const res = await fetch(
       `${apiBase}/api/posts/reels?page=1&limit=${limit}`,
       {

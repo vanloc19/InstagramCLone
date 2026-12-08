@@ -1,10 +1,38 @@
+import crypto from "crypto";
 import path from "path";
 import type { NextConfig } from "next";
+
+function resolveBackendOrigin(): string {
+  const raw = (
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    ""
+  ).trim();
+  if (!raw) return "";
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return withProto.replace(/\/+$/, "");
+}
+
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://apis.google.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob: https:",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "connect-src 'self' https: wss: ws:",
+  "frame-src 'self' https://accounts.google.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://accounts.google.com",
+  "frame-ancestors 'none'",
+].join("; ");
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   compress: true,
   poweredByHeader: false,
+  productionBrowserSourceMaps: false,
   // Always emit full SEO metadata (<title>, OG/Twitter, canonical, icons) synchronously in <head>
   htmlLimitedBots: /.*/,
   images: {
@@ -93,14 +121,85 @@ const nextConfig: NextConfig = {
     outputStyle: 'compressed',
   },
 
+  // Obfuscate CSS Module class names in production (Instagram-style short `x<hash>` classes)
+  webpack(config, { dev }) {
+    if (!dev && Array.isArray(config.module?.rules)) {
+      for (const rule of config.module.rules) {
+        if (!rule || typeof rule !== "object" || !Array.isArray(rule.oneOf)) continue;
+        for (const one of rule.oneOf) {
+          if (!one || typeof one !== "object" || !Array.isArray(one.use)) continue;
+          for (const loaderEntry of one.use) {
+            if (
+              loaderEntry &&
+              typeof loaderEntry === "object" &&
+              typeof loaderEntry.loader === "string" &&
+              loaderEntry.loader.includes("css-loader") &&
+              loaderEntry.options &&
+              typeof loaderEntry.options === "object" &&
+              loaderEntry.options.modules &&
+              typeof loaderEntry.options.modules === "object"
+            ) {
+              loaderEntry.options.modules.getLocalIdent = (
+                ctx: { resourcePath?: string },
+                _identName: string,
+                localName: string
+              ) => {
+                const rel = ctx?.resourcePath
+                  ? path.relative(__dirname, ctx.resourcePath)
+                  : "";
+                const hash = crypto
+                  .createHash("sha256")
+                  .update(`${rel}::${localName}`)
+                  .digest("base64url")
+                  .replace(/[^a-zA-Z0-9]/g, "")
+                  .slice(0, 7)
+                  .toLowerCase();
+                return `x${hash}`;
+              };
+            }
+          }
+        }
+      }
+    }
+    return config;
+  },
+
+  // Same-origin API & encrypted media streaming proxy:
+  // keeps HttpOnly refresh cookies strictly first-party (fixes iOS Safari ITP) and hides upstream origins.
+  async rewrites() {
+    const backendOrigin = resolveBackendOrigin();
+    if (!backendOrigin) return [];
+    return [
+      {
+        source: "/api/v1/:path*",
+        destination: `${backendOrigin}/api/:path*`,
+      },
+    ];
+  },
+
   async headers() {
+    const isProd = process.env.NODE_ENV === "production";
     return [
       {
         source: "/(.*)",
         headers: [
+          ...(isProd
+            ? [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=31536000; includeSubDomains; preload",
+                },
+              ]
+            : []),
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-DNS-Prefetch-Control", value: "off" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
+          },
+          { key: "Content-Security-Policy", value: CSP_HEADER },
         ],
       },
       {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { fetchNotifications } from "@/server/notification";
 import { socketService } from "@/server/socket";
 import { useUser } from "./useUser";
+import { getSessionUserId } from "@/utils/authSession";
 
 export const NOTIFICATIONS_READ_EVENT = "ig:notifications-read";
 const UNREAD_STATE_EVENT = "ig:notifications-unread-change";
@@ -32,10 +33,7 @@ export function useUnreadNotifications(): boolean {
   const { user } = useUser();
   const [hasUnread, setHasUnread] = useState<boolean>(cachedHasUnread);
 
-  const activeUserId =
-    user?._id ||
-    user?.id ||
-    (typeof window !== "undefined" ? localStorage.getItem("id") : null);
+  const activeUserId = user?._id || user?.id || getSessionUserId();
 
   useEffect(() => {
     if (!activeUserId) {

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { login } from "@/server/auth";
-import type { User } from "@/types/auth.type";
 import Login from "@/app/ui/Login";
 
 export default function LoginComponent() {
@@ -14,9 +13,7 @@ export default function LoginComponent() {
 
   const handleLogin = async () => {
     try {
-      const user: User = await login({ identifier, password });
-      localStorage.setItem("id", user.id);
-      localStorage.setItem("username", user.username);
+      await login({ identifier, password });
       router.push("/");
     } catch (err: unknown) {
       if (err instanceof Error) {

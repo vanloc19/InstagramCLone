@@ -15,6 +15,11 @@ import {
   initializeFollowStatusForUser,
   UserActionState,
 } from "@/store/followUnfollow";
+import {
+  getSessionUserId,
+  hasSessionHintCookie,
+  isSessionAuthenticated,
+} from "@/utils/authSession";
 
 export default function Action({
   user,
@@ -33,8 +38,7 @@ export default function Action({
 
   useEffect(() => {
     if (!userIdForAction) return;
-    const currentUserId =
-      typeof window !== "undefined" ? localStorage.getItem("id") : null;
+    const currentUserId = getSessionUserId();
     const isFollowing =
       typeof user.isFollowing === "boolean"
         ? user.isFollowing
@@ -62,7 +66,7 @@ export default function Action({
 
   const hasGuestAuth = () =>
     typeof window !== "undefined" &&
-    Boolean(localStorage.getItem("authToken") || localStorage.getItem("id"));
+    (isSessionAuthenticated() || hasSessionHintCookie());
 
   const redirectGuestToLogin = () => {
     if (typeof window !== "undefined") {

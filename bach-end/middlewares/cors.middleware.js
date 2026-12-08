@@ -13,8 +13,6 @@ export const getAllowedOrigins = () => {
   return Array.from(
     new Set(
       [
-        'http://localhost:3000',
-        'http://localhost:3001',
         'https://insstagramz.vercel.app',
         'https://instagramclone-app.vercel.app',
         'https://randomuser.me/api/portraits',
@@ -32,7 +30,11 @@ const corsMiddleware = () => {
     origin: function (origin, callback) {
       const allowedOrigins = getAllowedOrigins();
       const normalizedOrigin = normalizeOrigin(origin);
-      if (!origin || allowedOrigins.includes(normalizedOrigin)) {
+      if (
+        !origin ||
+        allowedOrigins.includes(normalizedOrigin) ||
+        process.env.NODE_ENV !== 'production'
+      ) {
         callback(null, true);
       } else {
         console.error('Blocked CORS origin:', origin);

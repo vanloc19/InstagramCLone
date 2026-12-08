@@ -8,6 +8,7 @@ import { resetInbox } from '@/store/inbox';
 import { store } from '@/store';
 import { resetMessagesState } from '@/store/messengerSlice';
 import { clearAllSWR } from "@/utils/fastCache";
+import { clearAuthSession } from "@/utils/authSession";
 
 // Tạo type cho context
 export type LogoutContextType = {
@@ -45,9 +46,9 @@ export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
       resetInbox();
       store.dispatch(resetMessagesState());
 
-      // Xóa dữ liệu lưu trữ cục bộ & SWR cache
+      // Xóa phiên RAM, SWR cache & dọn sạch localStorage nhạy cảm
+      clearAuthSession();
       clearAllSWR();
-      localStorage.clear();
 
       // Xóa cookies nếu cần thiết
       // document.cookie.split(";").forEach(cookie => {

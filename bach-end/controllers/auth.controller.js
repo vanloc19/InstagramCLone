@@ -1,20 +1,119 @@
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import User from '../models/user.model.js';
+import RefreshToken from '../models/refreshToken.model.js';
 import { OAuth2Client } from 'google-auth-library';
 import { getIO } from '../middlewares/socket.middleware.js';
 import { getAllowedOrigins } from '../middlewares/cors.middleware.js';
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  REFRESH_TOKEN_TTL_MS,
+  consumeOneTimeOAuthCode,
+  createOneTimeOAuthCode,
+  generateOpaqueToken,
+  hashToken,
+  signAccessToken,
+} from '../utils/cryptoToken.js';
 
-const getCookieOptions = (withMaxAge = true) => {
+const REFRESH_COOKIE_NAME = 'ig_rt';
+const SESSION_HINT_COOKIE_NAME = 'ig_session_hint';
+
+const getRefreshCookieOptions = (withMaxAge = true) => {
   const isProd = process.env.NODE_ENV === 'production';
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: isProd ? 'None' : 'Lax',
-    ...(withMaxAge ? { maxAge: 30 * 24 * 60 * 60 * 1000 } : {}),
-    path: '/'
+    sameSite: 'Lax',
+    ...(withMaxAge ? { maxAge: REFRESH_TOKEN_TTL_MS } : {}),
+    path: '/',
   };
 };
+
+const getSessionHintCookieOptions = (withMaxAge = true) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: false,
+    secure: isProd,
+    sameSite: 'Lax',
+    ...(withMaxAge ? { maxAge: REFRESH_TOKEN_TTL_MS } : {}),
+    path: '/',
+  };
+};
+
+const clearAllSessionCookies = (res) => {
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie(REFRESH_COOKIE_NAME, getRefreshCookieOptions(false));
+  res.clearCookie(SESSION_HINT_COOKIE_NAME, getSessionHintCookieOptions(false));
+  res.clearCookie('token', {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'None' : 'Lax',
+    path: '/',
+  });
+};
+
+const sanitizeAuthUser = (user) => ({
+  _id: user._id,
+  id: String(user._id),
+  username: user.username,
+  fullName: user.fullName || '',
+  email: user.email || '',
+  phoneNumber: user.phoneNumber || '',
+  profilePicture: user.profilePicture || '',
+  bio: user.bio || '',
+  website: user.website || '',
+  gender: user.gender || '',
+  followers: user.followers || [],
+  following: user.following || [],
+  posts: user.posts || [],
+  checkMark: Boolean(user.checkMark),
+  isPrivate: Boolean(user.isPrivate),
+  showThreadsBadge: Boolean(user.showThreadsBadge),
+  showActivityStatus: user.showActivityStatus !== false,
+  notificationPreferences: user.notificationPreferences,
+  language: user.language || 'vi',
+  authType: user.authType || 'local',
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+  lastActive: user.lastActive,
+});
+
+async function issueAuthSession(req, res, user, existingFamilyId = null) {
+  const accessToken = signAccessToken(user._id);
+  const rawRefreshToken = generateOpaqueToken(48);
+  const tokenHash = hashToken(rawRefreshToken);
+  const familyId = existingFamilyId || generateOpaqueToken(18);
+  const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS);
+
+  await RefreshToken.create({
+    user: user._id,
+    tokenHash,
+    familyId,
+    userAgent: String(req.headers['user-agent'] || '').slice(0, 160),
+    ipAddress: String(req.ip || req.socket?.remoteAddress || '').slice(0, 64),
+    expiresAt,
+  });
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
+  res.cookie(REFRESH_COOKIE_NAME, rawRefreshToken, getRefreshCookieOptions(true));
+  res.cookie(SESSION_HINT_COOKIE_NAME, '1', getSessionHintCookieOptions(true));
+  // Remove legacy 30-day token cookie once upgraded to rotated refresh cookie
+  const isProd = process.env.NODE_ENV === 'production';
+  res.clearCookie('token', {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'None' : 'Lax',
+    path: '/',
+  });
+
+  return {
+    accessToken,
+    tokenHash,
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    user: sanitizeAuthUser(user),
+  };
+}
 
 export const login = async (req, res) => {
   try {
@@ -23,7 +122,7 @@ export const login = async (req, res) => {
     if (!identifier || !password) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng cung cấp đầy đủ thông tin'
+        message: 'Vui lòng cung cấp đầy đủ thông tin',
       });
     }
 
@@ -31,29 +130,20 @@ export const login = async (req, res) => {
       $or: [
         { username: identifier },
         { email: identifier },
-        { phoneNumber: identifier }
-      ]
+        { phoneNumber: identifier },
+      ],
     });
 
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({
         success: false,
-        message: 'Tài khoản hoặc mật khẩu không chính xác'
+        message: 'Tài khoản hoặc mật khẩu không chính xác',
       });
     }
 
-    // Cập nhật lastActive
     user.lastActive = new Date();
     await user.save();
 
-    // Tạo JWT token
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    // Thêm vào onlineUsers và broadcast status
     const io = getIO();
     if (io && io.onlineUsers) {
       const userSockets = io.onlineUsers.get(user._id.toString()) || new Set();
@@ -61,42 +151,26 @@ export const login = async (req, res) => {
 
       io.emit('userStatusChange', {
         userId: user._id.toString(),
-        status: 'online'
+        status: 'online',
       });
     }
 
-    // Cài đặt cookie bảo mật
-    res.cookie('token', token, getCookieOptions(true));
+    const session = await issueAuthSession(req, res, user);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Đăng nhập thành công',
-      token,
+      accessToken: session.accessToken,
+      token: session.accessToken,
+      expiresIn: session.expiresIn,
       cookieSet: true,
-      user: {
-        id: user._id,
-        username: user.username,
-        fullName: user.fullName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        profilePicture: user.profilePicture,
-        bio: user.bio,
-        followers: user.followers,
-        following: user.following,
-        posts: user.posts,
-        isPrivate: user.isPrivate,
-        authType: user.authType,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt,
-        lastActive: user.lastActive
-      }
+      user: session.user,
     });
-
   } catch (error) {
     console.error('Lỗi đăng nhập:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi server'
+      message: 'Lỗi server',
     });
   }
 };
@@ -105,155 +179,296 @@ export const register = async (req, res) => {
   try {
     const { username, fullName, email, phoneNumber, password } = req.body;
 
-    // Validate required fields
     if (!username || !fullName || !password || (!email && !phoneNumber)) {
       return res.status(400).json({
         success: false,
-        message: 'Vui lòng điền đầy đủ thông tin bắt buộc'
+        message: 'Vui lòng điền đầy đủ thông tin bắt buộc',
       });
     }
 
-    // Check if user already exists with username
     const existingUsername = await User.findOne({ username });
     if (existingUsername) {
       return res.status(400).json({
         success: false,
-        message: 'Tên người dùng này đã được sử dụng'
+        message: 'Tên người dùng này đã được sử dụng',
       });
     }
 
-    // Check if user already exists with email (if provided)
     if (email) {
       const existingEmail = await User.findOne({ email });
       if (existingEmail) {
         return res.status(400).json({
           success: false,
-          message: 'Email này đã được sử dụng'
+          message: 'Email này đã được sử dụng',
         });
       }
     }
 
-    // Check if user already exists with phone number (if provided)
     if (phoneNumber) {
       const existingPhone = await User.findOne({ phoneNumber });
       if (existingPhone) {
         return res.status(400).json({
           success: false,
-          message: 'Số điện thoại này đã được sử dụng'
+          message: 'Số điện thoại này đã được sử dụng',
         });
       }
     }
 
-    // Create new user
     const newUser = new User({
       username,
       fullName,
       email,
       phoneNumber,
-      password, // Lưu ý: Password sẽ được hash trong schema thông qua pre-save middleware
-      authType: 'local'
+      password,
+      authType: 'local',
     });
 
-    // Lưu user vào database
     await newUser.save();
 
-    // Tạo JWT token
-    const token = jwt.sign(
-      { id: newUser._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    const session = await issueAuthSession(req, res, newUser);
 
-    // Return response
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Đăng ký thành công',
-      token,
-      user: {
-        id: newUser._id,
-        username: newUser.username,
-        fullName: newUser.fullName,
-        email: newUser.email,
-        phoneNumber: newUser.phoneNumber,
-        profilePicture: newUser.profilePicture,
-        bio: newUser.bio,
-        followers: newUser.followers,
-        following: newUser.following,
-        isPrivate: newUser.isPrivate,
-        authType: newUser.authType,
-        createdAt: newUser.createdAt,
-        updatedAt: newUser.updatedAt
-      }
+      accessToken: session.accessToken,
+      token: session.accessToken,
+      expiresIn: session.expiresIn,
+      cookieSet: true,
+      user: session.user,
     });
   } catch (error) {
     console.error('Lỗi đăng ký:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: 'Lỗi máy chủ'
+      message: 'Lỗi máy chủ',
+    });
+  }
+};
+
+// Rotate HttpOnly refresh token -> mint fresh 15m access token + new refresh token (with reuse detection)
+export const refreshSession = async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
+
+    const rawRt = req.cookies?.[REFRESH_COOKIE_NAME];
+
+    // Seamless one-time migration from legacy `token` cookie if user was logged in before upgrade
+    if (!rawRt && req.cookies?.token) {
+      try {
+        const decoded = jwt.verify(req.cookies.token, process.env.JWT_SECRET);
+        const legacyUser = await User.findById(decoded.id).select('-password');
+        if (legacyUser) {
+          const session = await issueAuthSession(req, res, legacyUser);
+          return res.status(200).json({
+            success: true,
+            accessToken: session.accessToken,
+            token: session.accessToken,
+            expiresIn: session.expiresIn,
+            cookieSet: true,
+            user: session.user,
+          });
+        }
+      } catch {
+        // Legacy cookie invalid; fall through to 401
+      }
+    }
+
+    if (!rawRt) {
+      clearAllSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: 'NO_REFRESH_TOKEN',
+        message: 'Phiên đăng nhập đã hết hạn',
+      });
+    }
+
+    const presentedHash = hashToken(rawRt);
+    const storedToken = await RefreshToken.findOne({ tokenHash: presentedHash });
+
+    if (!storedToken) {
+      clearAllSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_REFRESH_TOKEN',
+        message: 'Phiên đăng nhập không hợp lệ',
+      });
+    }
+
+    // Reuse detection: if an already-rotated/revoked token is replayed, revoke the entire token family!
+    if (storedToken.revokedAt) {
+      await RefreshToken.updateMany(
+        { familyId: storedToken.familyId, revokedAt: null },
+        { $set: { revokedAt: new Date() } }
+      );
+      clearAllSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: 'SESSION_REVOKED',
+        message: 'Phát hiện phiên đăng nhập bất thường, vui lòng đăng nhập lại',
+      });
+    }
+
+    if (storedToken.expiresAt <= new Date()) {
+      storedToken.revokedAt = new Date();
+      await storedToken.save();
+      clearAllSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: 'REFRESH_EXPIRED',
+        message: 'Phiên đăng nhập đã hết hạn',
+      });
+    }
+
+    const user = await User.findById(storedToken.user).select('-password');
+    if (!user) {
+      storedToken.revokedAt = new Date();
+      await storedToken.save();
+      clearAllSessionCookies(res);
+      return res.status(401).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'Không tìm thấy tài khoản',
+      });
+    }
+
+    // Rotate refresh token inside the same family
+    const nextSession = await issueAuthSession(
+      req,
+      res,
+      user,
+      storedToken.familyId
+    );
+    storedToken.revokedAt = new Date();
+    storedToken.replacedByHash = nextSession.tokenHash;
+    await storedToken.save();
+
+    return res.status(200).json({
+      success: true,
+      accessToken: nextSession.accessToken,
+      token: nextSession.accessToken,
+      expiresIn: nextSession.expiresIn,
+      cookieSet: true,
+      user: nextSession.user,
+    });
+  } catch (error) {
+    console.error('Lỗi làm mới phiên đăng nhập:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ',
+    });
+  }
+};
+
+// Exchange short-lived single-use OAuth code for first-party HttpOnly refresh cookie + RAM access token
+export const exchangeOAuthCode = async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    const userId = consumeOneTimeOAuthCode(code);
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Mã xác thực OAuth không hợp lệ hoặc đã hết hạn',
+      });
+    }
+
+    const user = await User.findById(userId).select('-password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Không tìm thấy tài khoản',
+      });
+    }
+
+    const session = await issueAuthSession(req, res, user);
+    return res.status(200).json({
+      success: true,
+      message: 'Đăng nhập Google thành công',
+      accessToken: session.accessToken,
+      token: session.accessToken,
+      expiresIn: session.expiresIn,
+      cookieSet: true,
+      user: session.user,
+    });
+  } catch (error) {
+    console.error('Lỗi đổi mã OAuth:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi máy chủ',
     });
   }
 };
 
 export const logout = async (req, res) => {
   try {
-    const userId = req.user?.id;
+    let userId = req.user?.id || null;
+
+    // Revoke refresh token family even if access token is already expired
+    const rawRt = req.cookies?.[REFRESH_COOKIE_NAME];
+    if (rawRt) {
+      const tokenHash = hashToken(rawRt);
+      const stored = await RefreshToken.findOne({ tokenHash });
+      if (stored) {
+        if (!userId) userId = stored.user?.toString() || null;
+        await RefreshToken.updateMany(
+          { familyId: stored.familyId, revokedAt: null },
+          { $set: { revokedAt: new Date() } }
+        );
+      }
+    }
 
     if (userId) {
-      // Cập nhật lastActive khi logout
       await User.findByIdAndUpdate(userId, {
-        lastActive: new Date()
+        lastActive: new Date(),
       });
 
-      // Xóa khỏi danh sách online users và broadcast
       const io = getIO();
       if (io && io.onlineUsers) {
         io.onlineUsers.delete(userId.toString());
 
         io.emit('userStatusChange', {
           userId: userId.toString(),
-          status: 'offline'
+          status: 'offline',
         });
       }
     }
 
-    res.clearCookie('token', getCookieOptions(false));
+    clearAllSessionCookies(res);
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      message: 'Logged out successfully'
+      message: 'Logged out successfully',
     });
-  } catch (error) {
-    res.status(500).json({
+  } catch {
+    clearAllSessionCookies(res);
+    return res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
     });
   }
 };
 
 export const checkAuth = async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store');
     const user = await User.findById(req.user.id).select('-password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Không tìm thấy tài khoản',
+      });
+    }
 
-    // Cập nhật token để gia hạn nếu cần
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    // Làm mới cookie và set cookie mới
-    res.cookie('token', token, getCookieOptions(true));
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
-      user,
-      token, // Thêm token để frontend lưu nếu cần
-      cookieSet: true
+      user: sanitizeAuthUser(user),
+      cookieSet: true,
     });
-  } catch (error) {
-    res.status(500).json({
+  } catch {
+    return res.status(500).json({
       success: false,
-      message: 'Server error'
+      message: 'Server error',
     });
   }
 };
@@ -274,11 +489,16 @@ const getGoogleRedirectUri = (req) => {
 };
 
 const getSafeFrontendUrl = (candidate) => {
-  const fallback = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '');
+  const allowed = getAllowedOrigins();
+  const envFallback = (process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+  const fallback = envFallback || allowed[0] || '';
   if (!candidate || typeof candidate !== 'string') return fallback;
   const normalized = candidate.trim().replace(/\/+$/, '');
-  const allowed = getAllowedOrigins();
-  return allowed.includes(normalized) ? normalized : fallback;
+  if (allowed.includes(normalized)) return normalized;
+  if (process.env.NODE_ENV !== 'production' && /^https?:\/\/[^/\s]+$/i.test(normalized)) {
+    return normalized;
+  }
+  return fallback;
 };
 
 const findOrCreateGoogleUser = async ({ googleId, email, name, picture }) => {
@@ -436,18 +656,9 @@ export const googleAuthCallback = async (req, res) => {
 
     const user = await findOrCreateGoogleUser({ googleId, email, name, picture });
 
-    const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
-      expiresIn: '30d',
-    });
-
-    res.cookie('token', token, getCookieOptions(true));
-
-    const redirectParams = new URLSearchParams({
-      token,
-      cookieSet: 'true',
-      id: String(user._id),
-      username: user.username,
-    });
+    // Issue short-lived single-use OAuth exchange code (never put JWT in browser URL/history!)
+    const oauthCode = createOneTimeOAuthCode(user._id);
+    const redirectParams = new URLSearchParams({ oauthCode });
 
     return res.redirect(`${frontendUrl}/?${redirectParams.toString()}`);
   } catch (error) {
@@ -486,38 +697,16 @@ export const googleAuth = async (req, res) => {
 
     const user = await findOrCreateGoogleUser({ googleId, email, name, picture });
 
-    // Tạo JWT token
-    const token = jwt.sign(
-      { id: user._id },
-      process.env.JWT_SECRET,
-      { expiresIn: '30d' }
-    );
+    const session = await issueAuthSession(req, res, user);
 
-    // Set cookie cho trình duyệt
-    res.cookie('token', token, getCookieOptions(true));
-
-    // Trả về thông tin người dùng và token
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: 'Đăng nhập Google thành công',
-      token,
+      accessToken: session.accessToken,
+      token: session.accessToken,
+      expiresIn: session.expiresIn,
       cookieSet: true,
-      user: {
-        id: user._id,
-        username: user.username,
-        fullName: user.fullName,
-        email: user.email,
-        phoneNumber: user.phoneNumber,
-        profilePicture: user.profilePicture,
-        bio: user.bio,
-        followers: user.followers,
-        following: user.following,
-        posts: user.posts,
-        isPrivate: user.isPrivate,
-        authType: user.authType,
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt
-      }
+      user: session.user,
     });
   } catch (error) {
     console.error('Lỗi xác thực Google:', error);

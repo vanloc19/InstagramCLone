@@ -18,6 +18,7 @@ import SwiperCore from "swiper";
 import { useAdaptiveBackground } from "@/app/hooks/useAdaptiveBackground";
 import { timeStory } from "@/app/hooks/useTimeStory";
 import { useUser } from "@/app/hooks/useUser";
+import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
 import IsProfile from "@/components/isProfile";
 import { sendMessage as sendMessageApi } from "@/server/messenger";
 import { socketService } from "@/server/socket";
@@ -203,10 +204,10 @@ const StoryUi: React.FC<StoryUiProps> = ({
   const userId =
     user?.id ||
     user?._id ||
-    (typeof window !== "undefined" ? localStorage.getItem("id") : null);
+    (typeof window !== "undefined" ? getSessionUserId() : null);
   const currentUsername =
     user?.username ||
-    (typeof window !== "undefined" ? localStorage.getItem("username") : null);
+    (typeof window !== "undefined" ? getSessionUsername() : null);
   const receiverId = author._id;
   const isOwner = Boolean(
     (userId && author._id && userId === author._id) ||

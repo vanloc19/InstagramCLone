@@ -1,4 +1,5 @@
 import type { CallRecord } from '@/types/user.type';
+import { apiFetch, getApiBaseUrl } from '@/utils/authSession';
 
 export type GroupMember = { _id: string; username: string; fullName?: string; profilePicture?: string; isOnline?: boolean; lastActive?: string | number | null; lastOnline?: string | number | null };
 export type GroupMessage = {
@@ -23,13 +24,11 @@ export type GroupCall = {
   callId: string; groupId: string; groupName: string; type: 'audio' | 'video';
   participants: CallParticipant[];
 };
-const BASE = `${process.env.NEXT_PUBLIC_API_URL}/api/messenger/groups`;
+const getBase = () => `${getApiBaseUrl()}/messenger/groups`;
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = localStorage.getItem('authToken');
-  if (!token) throw new Error('Bạn cần đăng nhập để sử dụng hội thoại nhóm.');
-  const response = await fetch(`${BASE}${path}`, {
-    ...options, credentials: 'include',
-    headers: { Authorization: `Bearer ${token}`, ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers },
+  const response = await apiFetch(`${getBase()}${path}`, {
+    ...options,
+    headers: { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...options.headers },
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.message || 'Không thể kết nối hội thoại nhóm.');

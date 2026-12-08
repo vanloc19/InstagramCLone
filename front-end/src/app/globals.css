@@ -228,3 +228,14 @@ body.modal-open {
   -webkit-backdrop-filter: blur(4px);
   animation: igShimmerVertical 1.35s ease-in-out infinite;
 }
+
+/* Global media protection: disable text-selection highlight, drag-saving, and mobile callout on all images, videos, thumbnails & avatars */
+img,
+video,
+picture,
+canvas {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+  -webkit-user-drag: none !important;
+}

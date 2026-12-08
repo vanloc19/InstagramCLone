@@ -23,6 +23,7 @@ import { CommentWithReplies } from "@/components/CommentWithReplies";
 import { ReplyData } from "@/components/CommentItem";
 import { flattenReplies } from "@/utils/commentUtils";
 import { useSearchParams } from "next/navigation";
+import { getSessionUserId } from "@/utils/authSession";
 import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
 import { useVirtualizer } from "@/app/hooks/useVirtualizer";
 
@@ -219,7 +220,7 @@ export default function Comment({
     const itemType = post.type as "post" | "reel" | "image";
     const currentUserId =
       typeof window !== "undefined"
-        ? localStorage.getItem("id") ?? undefined
+        ? getSessionUserId() ?? undefined
         : undefined;
 
     dispatch(setActiveItem({ id: post._id, type: itemType }));

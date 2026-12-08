@@ -1,29 +1,18 @@
 // server/home.ts
-import { getAuthToken } from "./auth";
 import { SuggestUsersResponse } from "@/types/user.type";
 import { invalidateSWR } from "@/utils/fastCache";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
 
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/home`;
+const getBaseUrl = () => `${getApiBaseUrl()}/home`;
 
 export const getHomePosts = async (page = 1, limit = 10, seed?: number) => {
   try {
-    const token = getAuthToken();
-
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-    };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
     const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
-    const response = await fetch(
-      `${BASE_URL}/getPostHome?page=${page}&limit=${limit}${seedQuery}`,
+    const response = await apiFetch(
+      `${getBaseUrl()}/getPostHome?page=${page}&limit=${limit}${seedQuery}`,
       {
         method: "GET",
-        headers,
-        credentials: "include",
+        headers: { "Content-Type": "application/json" },
       }
     );
 
@@ -41,20 +30,9 @@ export const getHomePosts = async (page = 1, limit = 10, seed?: number) => {
 
 export const suggestUsers = async (): Promise<SuggestUsersResponse> => {
   try {
-    const token = localStorage.getItem("authToken");
-
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-    };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
-    const response = await fetch(`${BASE_URL}/suggestUsers`, {
+    const response = await apiFetch(`${getBaseUrl()}/suggestUsers`, {
       method: "GET",
-      headers,
-      credentials: "include",
+      headers: { "Content-Type": "application/json" },
     });
 
     if (!response.ok) {
@@ -72,20 +50,9 @@ export const suggestUsers = async (): Promise<SuggestUsersResponse> => {
 // Lấy stories cho trang chủ
 export const getStoryHome = async () => {
   try {
-    const token = getAuthToken();
-
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-    };
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
-    const response = await fetch(`${BASE_URL}/getStoryHome`, {
+    const response = await apiFetch(`${getBaseUrl()}/getStoryHome`, {
       method: "GET",
-      headers,
-      credentials: "include",
+      headers: { "Content-Type": "application/json" },
     });
 
     if (!response.ok) {
@@ -103,19 +70,9 @@ export const getStoryHome = async () => {
 // Tạo story mới
 export const createStory = async (formData: FormData) => {
   try {
-    const token = getAuthToken();
-
-    const headers: HeadersInit = {};
-
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-
     // Không set Content-Type cho FormData, browser sẽ tự động set với boundary
-    const response = await fetch(`${BASE_URL}/createStory`, {
+    const response = await apiFetch(`${getBaseUrl()}/createStory`, {
       method: "POST",
-      headers,
-      credentials: "include",
       body: formData,
     });
 

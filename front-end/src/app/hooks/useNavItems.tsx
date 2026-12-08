@@ -4,6 +4,12 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect, useMemo } from "react";
 import { HomeIcon, HomeActiveIcon, ReelsIcon, ReelsActiveIcon, DirectIcon, DirectActiveIcon, HeartIcon, HeartActiveIcon, MenuIcon } from '@/components/ReferenceIcons';
 import { useUser } from "./useUser";
+import {
+  getSessionUsername,
+  hasSessionHintCookie,
+  isSessionAuthenticated,
+  subscribeAuthSession,
+} from "@/utils/authSession";
 
 interface ActionStates {
   [label: string]: {
@@ -239,10 +245,14 @@ export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setLocalAuth({
-      username: localStorage.getItem("username"),
-      loggedIn: Boolean(localStorage.getItem("authToken") || localStorage.getItem("id")),
-    });
+    const sync = () => {
+      setLocalAuth({
+        username: getSessionUsername(),
+        loggedIn: isSessionAuthenticated() || hasSessionHintCookie(),
+      });
+    };
+    sync();
+    return subscribeAuthSession(sync);
   }, [user?._id, user?.username, pathname]);
 
   const username = user?.username || localAuth.username;

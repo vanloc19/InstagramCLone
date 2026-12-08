@@ -16,6 +16,7 @@ import type { GroupConversation, GroupMessage } from '@/server/groups';
 import type { Message } from '@/types/user.type';
 import { useNotification } from '@/utils/useNotification';
 import { initTabAlertAudioUnlock, triggerTabActivityAlert } from '@/utils/tabAlert';
+import { getAccessToken, getSessionUserId } from '@/utils/authSession';
 
 const getId = (value: unknown): string => typeof value === 'string' ? value
   : value && typeof value === 'object' && '_id' in value ? String(value._id) : '';
@@ -28,10 +29,10 @@ export default function InboxSync() {
   const dispatch = useAppDispatch();
   const { notify } = useNotification();
   useEffect(() => {
-    if (!owner || popup || localStorage.getItem('id') !== owner || !localStorage.getItem('authToken')) return;
+    if (!owner || popup || getSessionUserId() !== owner || !getAccessToken()) return;
     initTabAlertAudioUnlock();
     const socket = socketService.getSocket();
-    const active = () => localStorage.getItem('id') === owner && useInboxStore.getState().owner === owner;
+    const active = () => getSessionUserId() === owner && useInboxStore.getState().owner === owner;
     const message = (raw: MessageData & { tempId?: string; mediaUrl?: string; mediaType?: Message['mediaType']; storyReply?: Message['storyReply'] }) => {
       if (!active()) return;
       const senderId = getId(raw.senderId), receiverId = getId(raw.receiverId);
@@ -142,19 +143,19 @@ export default function InboxSync() {
       }
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && socket.connected && localStorage.getItem('id') === owner) {
+      if (document.visibilityState === 'visible' && socket.connected && getSessionUserId() === owner) {
         socket.emit('presence:heartbeat', owner);
         socket.emit('requestOnlineSnapshot');
       }
     };
     const heartbeatTimer = window.setInterval(() => {
-      if (socket.connected && localStorage.getItem('id') === owner) {
+      if (socket.connected && getSessionUserId() === owner) {
         socket.emit('presence:heartbeat', owner);
       }
     }, 30000);
     let connected = socket.connected;
     const connect = () => {
-      if (localStorage.getItem('id') !== owner) return;
+      if (getSessionUserId() !== owner) return;
       socketService.registerUser(owner);
       socket.emit('requestOnlineSnapshot');
       const refresh = connected;

@@ -23,6 +23,7 @@ import {
 } from "@/utils/compressMedia";
 import { useRecentChatsStore } from "@/store/recentChatsStore";
 import { useInboxStore } from "@/store/inbox";
+import { getSessionUserId } from "@/utils/authSession";
 import type { User } from "@/types/user.type";
 
 import SiderBar from "./SiderBar";
@@ -142,7 +143,7 @@ export default function MessengerComponent({
     const handleNoteUpdated = (payload: { note?: NoteItem }) => {
       const updated = payload?.note;
       if (!updated?.author?._id) return;
-      const myId = localStorage.getItem("id") || "";
+      const myId = getSessionUserId() || "";
       if (updated.author._id === myId) {
         setOwnNote(updated);
       } else {
@@ -156,7 +157,7 @@ export default function MessengerComponent({
     const handleNoteDeleted = (payload: { authorId?: string }) => {
       const authorId = payload?.authorId;
       if (!authorId) return;
-      const myId = localStorage.getItem("id") || "";
+      const myId = getSessionUserId() || "";
       if (authorId === myId) {
         setOwnNote(null);
       } else {
@@ -295,9 +296,9 @@ export default function MessengerComponent({
         else dispatch(setShowMainChat(true));
       }}
       onSubmit={async (ids, name) => {
-        const owner = localStorage.getItem('id');
+        const owner = getSessionUserId();
         const { group } = await createGroup(name, ids);
-        if (localStorage.getItem('id') !== owner) return;
+        if (getSessionUserId() !== owner) return;
         updateGroup(group);
         setIsComposingNote(false);
         selectGroup(group._id);
@@ -315,7 +316,7 @@ export default function MessengerComponent({
     if (currentUser?._id) {
       setUserId(currentUser._id);
     } else if (typeof window !== "undefined") {
-      const storedId = localStorage.getItem("id");
+      const storedId = getSessionUserId();
       if (storedId) setUserId(storedId);
     }
   }, [currentUser?._id]);
@@ -323,7 +324,7 @@ export default function MessengerComponent({
   // Initial mount: load available users ONCE (no re-fetch on URL changes!)
   useEffect(() => {
     if (typeof window !== "undefined" && !currentUser?._id) {
-      const storedId = localStorage.getItem("id");
+      const storedId = getSessionUserId();
       if (storedId) {
         setUserId(storedId);
       }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { getSessionUsername } from "@/utils/authSession";
 import { usePathname, useRouter } from "next/navigation";
 import { useUser } from "@/app/hooks/useUser";
 
@@ -85,9 +86,7 @@ export function useMobileTabSwipe(containerRef: React.RefObject<HTMLElement | nu
     if (!el || typeof window === "undefined") return;
 
     const getOrderedTabs = () => {
-      const username =
-        usernameRef.current ||
-        (typeof window !== "undefined" ? localStorage.getItem("username") : null);
+      const username = usernameRef.current || getSessionUsername();
       const profileHref = username ? `/${encodeURIComponent(username)}` : "/accounts/login";
       return ["/", "/reels", "/messages", "/explore", profileHref];
     };

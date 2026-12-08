@@ -5,6 +5,10 @@ import { getUserPosts, getReels } from "@/server/posts";
 import { getUserHighlights, type Highlight } from "@/server/highlights";
 import type { GetUserResponse, User } from "@/types/user.type";
 import {
+  getSessionUserId,
+  getSessionUsername,
+} from "@/utils/authSession";
+import {
   dedupeRequest,
   getSessionFeedSeed,
   readSWR,
@@ -186,8 +190,8 @@ export function scheduleAppBootWarmup(currentUser?: Partial<User> | null): void 
   const identifier =
     currentUser?.username ||
     currentUser?._id ||
-    localStorage.getItem("username") ||
-    localStorage.getItem("id") ||
+    getSessionUsername() ||
+    getSessionUserId() ||
     "";
   const scope = identifier || "guest";
   if (bootWarmedScope === scope) return;

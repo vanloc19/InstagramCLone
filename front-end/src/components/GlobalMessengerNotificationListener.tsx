@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useNotification } from "@/utils/useNotification";
 import { useAppSelector } from "@/store/hooks";
 import { socketService } from "@/server/socket";
+import { getSessionUserId } from "@/utils/authSession";
 
 type Message = {
   senderId: string | { _id: string };
@@ -19,8 +20,7 @@ export default function GlobalMessengerNotificationListener() {
   const availableUsers = useAppSelector(
     (state) => state.messenger.availableUsers
   );
-  const userId =
-    typeof window !== "undefined" ? localStorage.getItem("id") : null;
+  const userId = getSessionUserId();
 
   useEffect(() => {
     if (!userId) return;

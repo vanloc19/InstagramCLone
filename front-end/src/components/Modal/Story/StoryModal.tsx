@@ -15,6 +15,7 @@ import {
   releaseVideoModalLock,
 } from "@/components/VideoPlayer";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import { getSessionUserId } from "@/utils/authSession";
 import type { StoryMusicInfo } from "@/types/story.type";
 import StoryUi from "./StoryUi";
 
@@ -141,7 +142,7 @@ const StoryModal: React.FC<
     (state: RootState) => state.story.storyViewers
   );
   const userId =
-    typeof window !== "undefined" ? localStorage.getItem("id") : null;
+    typeof window !== "undefined" ? getSessionUserId() : null;
 
   // Pause cleanly without calling removeAttribute("src") + load(), which revokes Chrome/Safari autoplay blessing
   const stopAndClearAudio = useCallback((audio: HTMLAudioElement | null) => {

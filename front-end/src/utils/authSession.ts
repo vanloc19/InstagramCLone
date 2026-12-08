@@ -1,0 +1,313 @@
+"use client";
+
+import type { User } from "@/types/user.type";
+
+// In-memory-only Access Token & Session Store (Facebook / OAuth2 BFF pattern):
+// - Access Token (1h) lives ONLY in RAM — never written to localStorage/sessionStorage.
+// - Refresh Token (24h, sliding rotation) lives ONLY in an HttpOnly SameSite=Lax first-party cookie (`ig_rt`)
+//   proxied via Next.js `/api/v1/*`, rotated on every refresh with reuse detection.
+
+const SENSITIVE_LEGACY_KEYS = [
+  "authToken",
+  "token",
+  "user",
+  "cached_user_profile",
+  "id",
+  "username",
+  "profilePicture",
+];
+
+type SessionListener = () => void;
+
+let accessToken: string | null = null;
+let accessExpiresAt = 0;
+let sessionUser: User | null = null;
+let refreshInFlight: Promise<{ accessToken: string; user: User } | null> | null =
+  null;
+let proactiveTimer: ReturnType<typeof setTimeout> | null = null;
+let purgedOnce = false;
+const listeners = new Set<SessionListener>();
+
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    return "/api/v1";
+  }
+  const raw = (
+    process.env.BACKEND_INTERNAL_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    ""
+  ).trim();
+  if (!raw) return "/api/v1";
+  const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return `${withProto.replace(/\/+$/, "")}/api`;
+}
+
+export function purgeSensitiveLocalStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    SENSITIVE_LEGACY_KEYS.forEach((key) => {
+      localStorage.removeItem(key);
+    });
+    // Also wipe any legacy persisted SWR cache entries that could contain user profiles/posts
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("ig_swr_v1:")) {
+        toRemove.push(k);
+      }
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function ensurePurged(): void {
+  if (purgedOnce || typeof window === "undefined") return;
+  purgedOnce = true;
+  purgeSensitiveLocalStorage();
+}
+
+function notifyListeners(): void {
+  listeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // Ignore subscriber errors
+    }
+  });
+}
+
+function clearProactiveTimer(): void {
+  if (proactiveTimer) {
+    clearTimeout(proactiveTimer);
+    proactiveTimer = null;
+  }
+}
+
+function scheduleProactiveRefresh(expiresInSeconds: number): void {
+  clearProactiveTimer();
+  if (typeof window === "undefined") return;
+  // Refresh 60s before expiry (minimum 30s delay) so active sessions never hit a 401
+  const delayMs = Math.max(30_000, (expiresInSeconds - 60) * 1000);
+  proactiveTimer = setTimeout(() => {
+    void refreshAccessToken();
+  }, delayMs);
+}
+
+export function hasSessionHintCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return /(?:^|;\s*)ig_session_hint=1(?:;|$)/.test(document.cookie);
+}
+
+export function getAccessToken(): string | null {
+  ensurePurged();
+  return accessToken;
+}
+
+export function getSessionUser(): User | null {
+  ensurePurged();
+  return sessionUser;
+}
+
+export function getSessionUserId(): string | null {
+  ensurePurged();
+  return sessionUser?._id || sessionUser?.id || null;
+}
+
+export function getSessionUsername(): string | null {
+  ensurePurged();
+  return sessionUser?.username || null;
+}
+
+export function isSessionAuthenticated(): boolean {
+  ensurePurged();
+  return Boolean(accessToken && sessionUser);
+}
+
+export function setAuthSession(params: {
+  accessToken?: string | null;
+  expiresIn?: number;
+  user?: User | null;
+}): void {
+  ensurePurged();
+  if (params.accessToken !== undefined) {
+    accessToken = params.accessToken || null;
+    const ttlSec = params.expiresIn && params.expiresIn > 0 ? params.expiresIn : 3600;
+    accessExpiresAt = accessToken ? Date.now() + ttlSec * 1000 : 0;
+    if (accessToken) {
+      scheduleProactiveRefresh(ttlSec);
+    } else {
+      clearProactiveTimer();
+    }
+  }
+  if (params.user !== undefined) {
+    if (params.user) {
+      const normalized: User = {
+        ...params.user,
+        _id: params.user._id || params.user.id,
+        id: params.user.id || params.user._id,
+      };
+      sessionUser = normalized;
+    } else {
+      sessionUser = null;
+    }
+  }
+  notifyListeners();
+}
+
+export function patchSessionUser(patch: Partial<User>): void {
+  if (!sessionUser) return;
+  sessionUser = { ...sessionUser, ...patch };
+  notifyListeners();
+}
+
+export function clearAuthSession(): void {
+  accessToken = null;
+  accessExpiresAt = 0;
+  sessionUser = null;
+  clearProactiveTimer();
+  purgeSensitiveLocalStorage();
+  notifyListeners();
+}
+
+export function subscribeAuthSession(cb: SessionListener): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+// Single-flight silent refresh: concurrent 401s share ONE refresh call so refresh-token rotation
+// never triggers false reuse detection.
+export async function refreshAccessToken(): Promise<{
+  accessToken: string;
+  user: User;
+} | null> {
+  ensurePurged();
+  if (refreshInFlight) return refreshInFlight;
+
+  const task = (async () => {
+    try {
+      const res = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        clearAuthSession();
+        return null;
+      }
+
+      const data = await res.json();
+      const nextToken = data?.accessToken || data?.token || null;
+      const nextUser = (data?.user as User) || null;
+      if (!data?.success || !nextToken || !nextUser) {
+        clearAuthSession();
+        return null;
+      }
+
+      setAuthSession({
+        accessToken: nextToken,
+        expiresIn: typeof data.expiresIn === "number" ? data.expiresIn : 3600,
+        user: nextUser,
+      });
+
+      return { accessToken: nextToken, user: nextUser };
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    if (refreshInFlight === task) {
+      refreshInFlight = null;
+    }
+  });
+
+  refreshInFlight = task;
+  return task;
+}
+
+export async function exchangeOAuthCodeSession(
+  code: string
+): Promise<{ accessToken: string; user: User } | null> {
+  ensurePurged();
+  if (!code) return null;
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/auth/oauth/exchange`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const nextToken = data?.accessToken || data?.token || null;
+    const nextUser = (data?.user as User) || null;
+    if (!data?.success || !nextToken || !nextUser) return null;
+
+    setAuthSession({
+      accessToken: nextToken,
+      expiresIn: typeof data.expiresIn === "number" ? data.expiresIn : 900,
+      user: nextUser,
+    });
+    return { accessToken: nextToken, user: nextUser };
+  } catch {
+    return null;
+  }
+}
+
+// Auto-authenticating fetch wrapper: attaches RAM Bearer token + credentials, proactively refreshes
+// when expired/missing (if session hint exists), and transparently retries once on 401.
+export async function apiFetch(
+  input: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  ensurePurged();
+
+  // If access token is missing or within 15s of expiry and a session cookie exists, refresh silently first
+  const needsPreRefresh =
+    (!accessToken && hasSessionHintCookie()) ||
+    (Boolean(accessToken) && accessExpiresAt > 0 && Date.now() >= accessExpiresAt - 15_000);
+
+  if (needsPreRefresh && !input.includes("/auth/refresh") && !input.includes("/auth/logout")) {
+    await refreshAccessToken();
+  }
+
+  const buildHeaders = (token: string | null): Headers => {
+    const headers = new Headers(init.headers || {});
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    return headers;
+  };
+
+  const firstRes = await fetch(input, {
+    ...init,
+    credentials: "include",
+    headers: buildHeaders(accessToken),
+  });
+
+  if (
+    firstRes.status === 401 &&
+    !input.includes("/auth/refresh") &&
+    !input.includes("/auth/login") &&
+    !input.includes("/auth/register") &&
+    !input.includes("/auth/logout")
+  ) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed?.accessToken) {
+      const retryHeaders = new Headers(init.headers || {});
+      retryHeaders.set("Authorization", `Bearer ${refreshed.accessToken}`);
+      return fetch(input, {
+        ...init,
+        credentials: "include",
+        headers: retryHeaders,
+      });
+    }
+  }
+
+  return firstRes;
+}

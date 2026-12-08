@@ -5,6 +5,11 @@ import styles from "./Messenger.module.scss";
 import { ChevronDown, ChevronLeft, Edit, Search, X } from "lucide-react";
 import { CreateGroupIcon } from './ComposerIcons';
 import { useUser } from "@/app/hooks/useUser";
+import {
+  getSessionUserId,
+  getSessionUsername,
+  subscribeAuthSession,
+} from "@/utils/authSession";
 import type { User } from "@/types/user.type";
 import { useState, useEffect, useRef } from "react";
 import { useCheckOnline } from "@/app/hooks/useCheckOnline";
@@ -140,12 +145,14 @@ export default function SiderBar({
   };
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const idFromStorage = localStorage.getItem("id");
-      const nameFromStorage = localStorage.getItem("username");
-      currentUserIdRef.current = idFromStorage;
-      if (nameFromStorage) setUsername(nameFromStorage);
-    }
+    const sync = () => {
+      const idFromSession = getSessionUserId();
+      const nameFromSession = getSessionUsername();
+      currentUserIdRef.current = idFromSession;
+      if (nameFromSession) setUsername(nameFromSession);
+    };
+    sync();
+    return subscribeAuthSession(sync);
   }, []);
 
   const { isUserOnline } = useCheckOnline(availableUsers);

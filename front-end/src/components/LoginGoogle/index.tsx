@@ -43,13 +43,14 @@ export default function LoginGoogle({ mode = "signin" }: LoginGoogleProps) {
     if (redirecting || typeof window === "undefined") return;
     setRedirecting(true);
 
-    const apiBase = (
-      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000"
-    ).replace(/\/+$/, "");
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL || "")
+      .trim()
+      .replace(/\/+$/, "");
     const frontendOrigin = encodeURIComponent(window.location.origin);
-    window.location.assign(
-      `${apiBase}/api/auth/google/start?frontendOrigin=${frontendOrigin}`
-    );
+    const targetUrl = apiBase
+      ? `${apiBase}/api/auth/google/start?frontendOrigin=${frontendOrigin}`
+      : `/api/v1/auth/google/start?frontendOrigin=${frontendOrigin}`;
+    window.location.assign(targetUrl);
   };
 
   const label =

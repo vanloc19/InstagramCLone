@@ -22,6 +22,7 @@ import { useVirtualizer } from "@/app/hooks/useVirtualizer";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchAvailableUsers } from "@/store/messengerSlice";
 import { useUser } from "@/app/hooks/useUser";
+import { getSessionUserId } from "@/utils/authSession";
 import PostModal from "@/components/Modal/Post/PostModal";
 import type { Post } from "@/types/home.type";
 import styles from "./Explore.module.scss";
@@ -191,7 +192,7 @@ export default function ExploreUi() {
 
   const currentUserId =
     currentUser?._id ||
-    (typeof window !== "undefined" ? localStorage.getItem("id") : null);
+    (typeof window !== "undefined" ? getSessionUserId() : null);
 
   const filteredSearchUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

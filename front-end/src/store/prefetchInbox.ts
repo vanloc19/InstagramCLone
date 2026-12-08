@@ -3,6 +3,7 @@ import { fetchMessages } from './messengerSlice';
 import { loadGroup, useGroupStore } from './groups';
 import { useRecentChatsStore } from './recentChatsStore';
 import { getInboxGeneration, useInboxStore } from './inbox';
+import { getSessionUserId } from '@/utils/authSession';
 
 let pending: { owner: string; version: number; promise: Promise<void>; rerun: boolean; refresh: boolean } | undefined;
 export function prefetchInbox(owner: string, refresh = false): Promise<void> {
@@ -12,7 +13,7 @@ export function prefetchInbox(owner: string, refresh = false): Promise<void> {
     pending.refresh ||= refresh;
     return pending.promise;
   }
-  const active = () => getInboxGeneration() === version && useInboxStore.getState().owner === owner && localStorage.getItem('id') === owner;
+  const active = () => getInboxGeneration() === version && useInboxStore.getState().owner === owner && getSessionUserId() === owner;
   const run = { owner, version, promise: Promise.resolve(), rerun: true, refresh };
   pending = run;
   run.promise = (async () => {

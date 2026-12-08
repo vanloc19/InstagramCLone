@@ -14,6 +14,7 @@ import { Heart } from "lucide-react";
 import { MentionText } from "@/components/MentionText";
 import { socketService } from "@/server/socket";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
+import { getSessionUserId } from "@/utils/authSession";
 
 export interface ReplyData {
   commentId: string;
@@ -67,7 +68,7 @@ export const CommentItem = memo(({
   const handleLikeComment = (e: React.MouseEvent) => {
     e.stopPropagation();
     const userId =
-      typeof window !== "undefined" ? localStorage.getItem("id") : null;
+      typeof window !== "undefined" ? getSessionUserId() : null;
     if (!userId || !resolvedItemId) return;
 
     dispatch(

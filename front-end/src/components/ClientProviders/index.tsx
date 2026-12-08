@@ -13,29 +13,28 @@ import { usePathname } from "next/navigation";
 import { useUser } from "@/app/hooks/useUser";
 import { initGlobalMediaAudioUnlock } from "@/utils/iosVideoPool";
 import { scheduleAppBootWarmup } from "@/utils/profilePrefetch";
+import { getSessionUserId, subscribeAuthSession } from "@/utils/authSession";
 import CallProvider from "./CallProvider";
 import InboxSync from './InboxSync';
 
 function AuthenticatedCallProvider() {
   const { user } = useUser();
   const pathname = usePathname();
-  const [storedUserId, setStoredUserId] = useState<string | null>(null);
+  const [sessionId, setSessionId] = useState<string | null>(() =>
+    getSessionUserId()
+  );
 
   useEffect(() => {
-    const syncId = () => {
-      if (typeof window === "undefined") return;
-      setStoredUserId(localStorage.getItem("id"));
-    };
+    const syncId = () => setSessionId(getSessionUserId());
     syncId();
-    window.addEventListener("storage", syncId);
-    return () => window.removeEventListener("storage", syncId);
+    return subscribeAuthSession(syncId);
   }, [pathname, user?._id, user?.id]);
 
   useEffect(() => {
     scheduleAppBootWarmup(user);
   }, [user]);
 
-  const activeUserId = user?._id || user?.id || storedUserId;
+  const activeUserId = user?._id || user?.id || sessionId;
   if (!activeUserId) return null;
   return <CallProvider userId={activeUserId} />;
 }
@@ -47,6 +46,52 @@ export default function ClientProviders({
 }) {
   useEffect(() => {
     initGlobalMediaAudioUnlock();
+
+    const isMediaTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof Element)) return false;
+      const tag = target.tagName;
+      if (tag === "IMG" || tag === "VIDEO" || tag === "PICTURE" || tag === "CANVAS") {
+        return true;
+      }
+      return Boolean(target.closest("picture, video"));
+    };
+
+    const preventMediaContextOrDrag = (event: Event) => {
+      if (isMediaTarget(event.target)) {
+        event.preventDefault();
+      }
+    };
+
+    const sanitizeMediaCopy = (event: ClipboardEvent) => {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+      ) {
+        return;
+      }
+      const selection = window.getSelection();
+      if (!selection || selection.rangeCount === 0) return;
+      const fragment = selection.getRangeAt(0).cloneContents();
+      if (fragment.querySelector("img, video, picture, canvas")) {
+        const plain = selection.toString();
+        event.preventDefault();
+        if (plain && event.clipboardData) {
+          event.clipboardData.setData("text/plain", plain);
+        }
+      }
+    };
+
+    document.addEventListener("contextmenu", preventMediaContextOrDrag, { capture: true });
+    document.addEventListener("dragstart", preventMediaContextOrDrag, { capture: true });
+    document.addEventListener("copy", sanitizeMediaCopy, { capture: true });
+
+    return () => {
+      document.removeEventListener("contextmenu", preventMediaContextOrDrag, { capture: true });
+      document.removeEventListener("dragstart", preventMediaContextOrDrag, { capture: true });
+      document.removeEventListener("copy", sanitizeMediaCopy, { capture: true });
+    };
   }, []);
 
   return (

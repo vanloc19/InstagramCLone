@@ -1,23 +1,13 @@
 // server/posts.tsx
 
-import { getAuthToken } from "./auth";
 import { invalidateSWR } from "@/utils/fastCache";
+import { apiFetch, getApiBaseUrl } from "@/utils/authSession";
 
-const createAuthHeaders = (): Record<string, string> => {
-  const headers: Record<string, string> = {};
-  const token = getAuthToken();
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
-};
-
-const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/posts`;
+const getBaseUrl = () => `${getApiBaseUrl()}/posts`;
 
 export const createPost = async (formData: FormData) => {
-  const res = await fetch(`${BASE_URL}/create`, {
+  const res = await apiFetch(`${getBaseUrl()}/create`, {
     method: "POST",
-    headers: createAuthHeaders(),
     body: formData,
   });
 
@@ -47,19 +37,18 @@ export const getUserPosts = async ({
 
   if (userId) {
     url = type
-      ? `${BASE_URL}/getPostUser/${userId}?type=${type}`
-      : `${BASE_URL}/getPostUser/${userId}`;
+      ? `${getBaseUrl()}/getPostUser/${userId}?type=${type}`
+      : `${getBaseUrl()}/getPostUser/${userId}`;
   } else if (username) {
     url = type
-      ? `${BASE_URL}/getPostUser?username=${username}&type=${type}`
-      : `${BASE_URL}/getPostUser?username=${username}`;
+      ? `${getBaseUrl()}/getPostUser?username=${username}&type=${type}`
+      : `${getBaseUrl()}/getPostUser?username=${username}`;
   } else {
     throw new Error("Phải truyền vào userId hoặc username");
   }
 
   // Sửa: Thêm cache: "no-store" để luôn lấy dữ liệu mới nhất từ server
-  const res = await fetch(url, {
-    headers: createAuthHeaders(),
+  const res = await apiFetch(url, {
     cache: "no-store",
   });
 
@@ -73,9 +62,7 @@ export const getUserPosts = async ({
 };
 
 export const getPostById = async (postId: string) => {
-  const res = await fetch(`${BASE_URL}/${postId}`, {
-    headers: createAuthHeaders(),
-  });
+  const res = await apiFetch(`${getBaseUrl()}/${postId}`);
 
   if (!res.ok) {
     const error = await res.json();
@@ -87,9 +74,8 @@ export const getPostById = async (postId: string) => {
 };
 
 export const deletePostById = async (postId: string) => {
-  const res = await fetch(`${BASE_URL}/delete/${postId}`, {
+  const res = await apiFetch(`${getBaseUrl()}/delete/${postId}`, {
     method: "DELETE",
-    headers: createAuthHeaders(),
   });
 
   if (!res.ok) {
@@ -124,9 +110,6 @@ export const addCommentToPost = async (
   itemType: string = "post",
   parentId?: string
 ) => {
-  const headers = createAuthHeaders();
-  headers["Content-Type"] = "application/json";
-
   const body = {
     itemId: postId, // Map postId thành itemId
     itemType,
@@ -134,9 +117,9 @@ export const addCommentToPost = async (
     parentId: parentId || undefined,
   };
 
-  const res = await fetch(`${BASE_URL}/comments/${postId}`, {
+  const res = await apiFetch(`${getBaseUrl()}/comments/${postId}`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
@@ -177,12 +160,10 @@ export const getCommentsForItem = async (
     ...(focusCommentId ? { focusCommentId } : {}),
   });
 
-  const headers = createAuthHeaders();
-  const res = await fetch(
-    `${BASE_URL}/comments/${itemType}/${itemId}?${queryParams}`,
+  const res = await apiFetch(
+    `${getBaseUrl()}/comments/${itemType}/${itemId}?${queryParams}`,
     {
       method: "GET",
-      headers,
     }
   );
 
@@ -196,9 +177,8 @@ export const getCommentsForItem = async (
 };
 
 export const likePost = async (postId: string) => {
-  const res = await fetch(`${BASE_URL}/like/${postId}`, {
+  const res = await apiFetch(`${getBaseUrl()}/like/${postId}`, {
     method: "POST",
-    headers: createAuthHeaders(),
   });
 
   if (!res.ok) {
@@ -216,12 +196,10 @@ export const likePost = async (postId: string) => {
 
 export const getReels = async (page = 1, limit = 14, seed?: number) => {
   const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
-  const res = await fetch(
-    `${BASE_URL}/reels?page=${page}&limit=${limit}${seedQuery}`,
+  const res = await apiFetch(
+    `${getBaseUrl()}/reels?page=${page}&limit=${limit}${seedQuery}`,
     {
       method: "GET",
-      headers: createAuthHeaders(),
-      credentials: "include",
       cache: "no-store",
     }
   );
@@ -231,21 +209,17 @@ export const getReels = async (page = 1, limit = 14, seed?: number) => {
     throw error;
   }
 
-  const data = await res.json();
-  invalidateSWR("home:");
-  invalidateSWR("reels:");
-  invalidateSWR("profilePosts:");
-  invalidateSWR("profile:");
-  return data;
+  return res.json();
 };
 
 export const getExplorePosts = async (page = 1, limit = 24) => {
-  const res = await fetch(`${BASE_URL}/explore?page=${page}&limit=${limit}`, {
-    method: "GET",
-    headers: createAuthHeaders(),
-    credentials: "include",
-    cache: "no-store",
-  });
+  const res = await apiFetch(
+    `${getBaseUrl()}/explore?page=${page}&limit=${limit}`,
+    {
+      method: "GET",
+      cache: "no-store",
+    }
+  );
 
   if (!res.ok) {
     const error = await res

@@ -2,9 +2,15 @@
 
 import { useEffect, useLayoutEffect, useState, Suspense } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { checkAuth } from "@/server/auth";
+import { checkAuth, exchangeGoogleOAuthCode } from "@/server/auth";
 import type { User } from "@/types/auth.type";
 import LoadingSpinner from "@/components/Loading/Loading";
+import {
+  clearAuthSession,
+  getAccessToken,
+  hasSessionHintCookie,
+  purgeSensitiveLocalStorage,
+} from "@/utils/authSession";
 
 const PRIVATE_ROUTE_PREFIXES = [
   "/messages",
@@ -41,34 +47,23 @@ function isPublicViewRoute(pathname: string | null): boolean {
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isPublicRoute = isPublicViewRoute(pathname);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
-  const [loading, setLoading] = useState<boolean>(!isPublicRoute);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() =>
+    getAccessToken() ? true : null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    !isPublicRoute && !getAccessToken()
+  );
   const router = useRouter();
 
-  // Optimistic auth unlock before first paint when token already exists locally
+  // Synchronously wipe any legacy sensitive localStorage keys & prevent login flash on reload
   useLayoutEffect(() => {
-    if (typeof window !== "undefined") {
-      const token = localStorage.getItem("authToken");
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlToken = urlParams.get("token");
-      const cookieSet = urlParams.get("cookieSet");
-      const urlId = urlParams.get("id");
-      const urlUsername = urlParams.get("username");
-
-      if (token || (urlToken && cookieSet === "true")) {
-        if (urlToken && cookieSet === "true") {
-          localStorage.setItem("authToken", urlToken);
-          if (urlId) {
-            localStorage.setItem("id", urlId);
-          }
-          if (urlUsername) {
-            localStorage.setItem("username", urlUsername);
-          }
-          window.history.replaceState({}, "", window.location.pathname);
-        }
-        setIsAuthenticated(true);
-        setLoading(false);
-      }
+    purgeSensitiveLocalStorage();
+    if (getAccessToken()) {
+      setIsAuthenticated(true);
+      setLoading(false);
+    } else if (hasSessionHintCookie()) {
+      // User holds a session cookie: keep loading shell (NEVER flash login) until silent refresh finishes
+      setLoading(true);
     }
   }, []);
 
@@ -77,25 +72,47 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
 
     const verifyUserAuth = async () => {
       try {
+        // 1. Handle single-use Google OAuth redirect code (?oauthCode=...) without exposing JWT in URL
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams(window.location.search);
+          const oauthCode = params.get("oauthCode");
+          if (oauthCode) {
+            params.delete("oauthCode");
+            const nextQuery = params.toString();
+            const cleanUrl = nextQuery
+              ? `${window.location.pathname}?${nextQuery}`
+              : window.location.pathname;
+            window.history.replaceState({}, "", cleanUrl);
+
+            const oauthUser = await exchangeGoogleOAuthCode(oauthCode);
+            if (cancelled) return;
+            if (oauthUser) {
+              setIsAuthenticated(true);
+              setLoading(false);
+              return;
+            }
+          }
+        }
+
+        // 2. Validate existing RAM token or silently rotate HttpOnly refresh cookie (`ig_rt`)
         const user: User | null = await checkAuth();
         if (cancelled) return;
+
         if (user) {
           setIsAuthenticated(true);
         } else {
           setIsAuthenticated(false);
-          localStorage.removeItem("authToken");
-          localStorage.removeItem("cached_user_profile");
+          clearAuthSession();
           if (!isPublicRoute) {
-            router.replace("/accounts/login");
+            router.replace("/accounts/login?reauth=1");
           }
         }
       } catch {
         if (cancelled) return;
         setIsAuthenticated(false);
-        localStorage.removeItem("authToken");
-        localStorage.removeItem("cached_user_profile");
+        clearAuthSession();
         if (!isPublicRoute) {
-          router.replace("/accounts/login");
+          router.replace("/accounts/login?reauth=1");
         }
       } finally {
         if (!cancelled) {
@@ -114,7 +131,8 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
 
-  if (loading && isAuthenticated === null) {
+  // While silent refresh is in progress (especially right after F5), keep clean spinner — never flash login!
+  if (loading && isAuthenticated !== true) {
     return <LoadingSpinner />;
   }
 

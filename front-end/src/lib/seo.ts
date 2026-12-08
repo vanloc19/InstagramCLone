@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 
 const DEFAULT_PROD_URL = "https://insstagramz.vercel.app";
-const DEFAULT_DEV_URL = "http://localhost:3000";
 
 export function getSiteUrl(): string {
-  const fallback =
-    process.env.NODE_ENV === "production" ? DEFAULT_PROD_URL : DEFAULT_DEV_URL;
-  const raw = (process.env.NEXT_PUBLIC_SITE_URL || fallback).trim();
+  const raw = (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+    process.env.VERCEL_URL ||
+    DEFAULT_PROD_URL
+  ).trim();
   const withProtocol = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
   return withProtocol.replace(/\/+$/, "");
 }

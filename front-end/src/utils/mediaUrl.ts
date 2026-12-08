@@ -1,14 +1,22 @@
-// Chuẩn hóa URL video Cloudinary sang H.264 + AAC MP4 để phát nhất quán trên mọi trình duyệt (Chrome/Firefox/Safari/Mobile)
+// Normalize video & poster URLs for both encrypted same-origin media gateway paths (`/api/v1/media/asset/...`)
+// and legacy/direct Cloudinary URLs so playback and cover posters work consistently across all browsers.
 
 const CLOUDINARY_VIDEO_REGEX =
   /^(https?:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.*)$/i;
 
 const VIDEO_EXT_REGEX = /\.(mov|mp4|webm|avi|mkv|m4v)(\?.*)?$/i;
 
+const OPAQUE_MEDIA_REGEX = /^\/api\/v1\/media\/asset\/[A-Za-z0-9_-]+(\?.*)?$/;
+
 export function getCompatibleVideoUrl(url?: string | null): string {
   if (!url || typeof url !== "string") return "";
   const trimmed = url.trim();
   if (!trimmed) return "";
+
+  // Encrypted same-origin media gateway already normalizes Cloudinary video streams to H.264/AAC MP4 on the server
+  if (OPAQUE_MEDIA_REGEX.test(trimmed)) {
+    return trimmed;
+  }
 
   const match = trimmed.match(CLOUDINARY_VIDEO_REGEX);
   if (!match) return trimmed;
@@ -35,6 +43,12 @@ export function getVideoPosterUrl(url?: string | null): string | undefined {
   if (!url || typeof url !== "string") return undefined;
   const trimmed = url.trim();
   if (!trimmed) return undefined;
+
+  // Encrypted same-origin media gateway resolves the JPEG first-frame poster server-side via `?poster=1`
+  if (OPAQUE_MEDIA_REGEX.test(trimmed)) {
+    const base = trimmed.split("?")[0];
+    return `${base}?poster=1`;
+  }
 
   const match = trimmed.match(CLOUDINARY_VIDEO_REGEX);
   if (!match) return undefined;
