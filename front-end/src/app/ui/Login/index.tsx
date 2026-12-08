@@ -32,7 +32,10 @@ export default function Login({
   return (
     <div role="main" className={styles.page}>
       {/* Left showcase column */}
-      <section className={styles.leftColumn} aria-label="Giới thiệu Instagram-clone">
+      <section
+        className={styles.leftColumn}
+        aria-label="Giới thiệu Instagram-clone"
+      >
         <div className={styles.brandMark}>
           <Image
             src="/Images/instagram.png"
@@ -63,7 +66,9 @@ export default function Login({
             <div className={styles.cardLeft}>
               <div className={styles.cardLeftInner}>
                 <div className={styles.storyBars}>
-                  <span className={`${styles.storyBar} ${styles.storyBarActive}`} />
+                  <span
+                    className={`${styles.storyBar} ${styles.storyBarActive}`}
+                  />
                   <span className={styles.storyBar} />
                 </div>
               </div>
@@ -72,7 +77,9 @@ export default function Login({
             <div className={styles.cardRight}>
               <div className={styles.cardRightInner}>
                 <div className={styles.storyBars}>
-                  <span className={`${styles.storyBar} ${styles.storyBarActive}`} />
+                  <span
+                    className={`${styles.storyBar} ${styles.storyBarActive}`}
+                  />
                   <span className={styles.storyBar} />
                 </div>
               </div>
@@ -88,7 +95,9 @@ export default function Login({
               />
               <div className={styles.cardOverlayGradient}>
                 <div className={styles.storyBars}>
-                  <span className={`${styles.storyBar} ${styles.storyBarActive}`} />
+                  <span
+                    className={`${styles.storyBar} ${styles.storyBarActive}`}
+                  />
                   <span className={styles.storyBar} />
                   <span className={styles.storyBar} />
                 </div>
@@ -177,10 +186,6 @@ export default function Login({
             <Link href="/accounts/register" className={styles.createAccountBtn}>
               Tạo tài khoản mới
             </Link>
-          </div>
-
-          <div className={styles.metaFooter}>
-            <span>Instagram-clone · Dự án demo học tập (Không phải Instagram chính thức)</span>
           </div>
         </div>
       </section>
