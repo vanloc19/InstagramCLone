@@ -48,8 +48,9 @@ export function readSWR<T>(
 export function writeSWR<T>(
   key: string,
   data: T,
-  _options: { persist?: boolean; maxBytes?: number } = {}
+  options?: { persist?: boolean; maxBytes?: number }
 ): void {
+  void options;
   const scopedKey = buildScopedKey(key);
   pruneRamIfNeeded();
   ramCache.set(scopedKey, {

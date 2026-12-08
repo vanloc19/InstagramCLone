@@ -141,9 +141,10 @@ const nextConfig: NextConfig = {
             ) {
               loaderEntry.options.modules.getLocalIdent = (
                 ctx: { resourcePath?: string },
-                _identName: string,
+                identName: string,
                 localName: string
               ) => {
+                void identName;
                 const rel = ctx?.resourcePath
                   ? path.relative(__dirname, ctx.resourcePath)
                   : "";
