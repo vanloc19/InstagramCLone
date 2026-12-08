@@ -25,6 +25,7 @@ import {
   dedupeRequest,
   getSessionFeedSeed,
   readSWR,
+  resetSessionFeedSeed,
   writeSWR,
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
@@ -77,6 +78,7 @@ type ReelsViewportSnapshot = {
 };
 
 let reelsViewportCache: ReelsViewportSnapshot | null = null;
+let hasMountedReelsOnce = false;
 
 function extractReelIdFromLocation(): string | undefined {
   if (typeof window === "undefined") return undefined;
@@ -329,8 +331,9 @@ function ReelSlideCard({
           <div className={styles.videoInner}>
             <VideoPlayer
               src={videoUrl}
+              posterUrl={reel.posterUrl}
               autoPlay={isActive}
-              preload={isActive || preloadVideo ? "auto" : "metadata"}
+              preload={isActive || preloadVideo ? "auto" : "none"}
               loop
               playsInline
               useSharedPool
@@ -536,11 +539,10 @@ export default function ReelsView({
   }, []);
 
   const reelsSeedRef = useRef<number>(getSessionFeedSeed("reels"));
+  const isFreshReelsVisitRef = useRef(false);
 
   const loadReelsPage = useCallback(
     async (pageNum: number, append: boolean) => {
-      const seed = reelsSeedRef.current;
-      const cacheKey = `reels:page1:${seed}`;
       const resolvedTargetId =
         initialReelId ||
         extractReelIdFromLocation() ||
@@ -560,6 +562,7 @@ export default function ReelsView({
           (p) => p._id === resolvedTargetId
         );
         if (cachedIdx >= 0) {
+          hasMountedReelsOnce = true;
           const snapshot = reelsViewportCache;
           reelsViewportCache = { ...snapshot, pendingRestore: false };
           restoringScrollIndexRef.current = cachedIdx > 0 ? cachedIdx : null;
@@ -576,9 +579,24 @@ export default function ReelsView({
         }
       }
 
-      // Instant hydration from pre-warmed boot cache or persisted SWR on page 1
-      let hadInstantCache = false;
+      // When switching fresh to /reels from another page (not Back-from-profile),
+      // rotate to a brand-new feed seed so users always discover fresh Reels!
       if (!append && pageNum === 1) {
+        if (!resolvedTargetId && hasMountedReelsOnce) {
+          reelsSeedRef.current = resetSessionFeedSeed("reels");
+          isFreshReelsVisitRef.current = true;
+        } else {
+          isFreshReelsVisitRef.current = false;
+        }
+        hasMountedReelsOnce = true;
+      }
+
+      const seed = reelsSeedRef.current;
+      const cacheKey = `reels:page1:${seed}`;
+
+      // Instant hydration from pre-warmed boot cache or persisted SWR on page 1 (skip stale latest on fresh page switch)
+      let hadInstantCache = false;
+      if (!append && pageNum === 1 && !isFreshReelsVisitRef.current) {
         const warm =
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>(cacheKey, 180_000) ||
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>("reels:latest", 600_000);
@@ -1355,7 +1373,11 @@ export default function ReelsView({
               <ReelSlideCard
                 reel={reel}
                 isActive={idx === activeIndex}
-                preloadVideo={Math.abs(idx - activeIndex) <= 1}
+                preloadVideo={
+                  isMobile
+                    ? idx === activeIndex + 1
+                    : Math.abs(idx - activeIndex) <= 1
+                }
                 pausedByOverlay={mobileCommentOpen}
                 isMobile={isMobile}
                 isOwnPost={isOwnPost}

@@ -393,6 +393,11 @@ export default function MediaCarousel({
                   src={item.url}
                   initialTime={idx === 0 ? initialVideoTime : 0}
                   autoPlay={autoPlayVideo && idx === safeIndex}
+                  preload={
+                    autoPlayVideo && (idx === safeIndex || idx === safeIndex + 1)
+                      ? "auto"
+                      : "none"
+                  }
                   loop
                   playsInline
                   objectFit={objectFit}

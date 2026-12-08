@@ -122,6 +122,7 @@ const PostItem = memo(
     format,
     handleLikeRealtime,
     isMobileView,
+    shouldPreloadVideo,
   }: {
     post: Post;
     hasStories: boolean;
@@ -139,6 +140,7 @@ const PostItem = memo(
     format: (num: number) => string;
     handleLikeRealtime: (postId: string, isLike: boolean) => void;
     isMobileView?: boolean;
+    shouldPreloadVideo?: boolean;
   }) => {
     const isVisible = visiblePosts.includes(post._id);
     const mediaItems = getPostMediaItems(post);
@@ -392,6 +394,7 @@ const PostItem = memo(
                     src={post.fileUrl}
                     posterUrl={post.posterUrl}
                     autoPlay={isVisible}
+                    preload={isVisible || shouldPreloadVideo ? "auto" : "none"}
                     loop
                     playsInline
                     useSharedPool
@@ -689,7 +692,7 @@ export default function HomeUi({
       className={`${styles.homeContainerResponsiveBg} max-w-xl mx-auto font-sans`}
       style={{ color: "#fff" }}
     >
-      {posts.map((post) => {
+      {posts.map((post, postIndex) => {
         const matchedStory =
           (post.author?._id ? storyLookup.get(`id:${post.author._id}`) : undefined) ||
           (post.author?.username ? storyLookup.get(`u:${post.author.username}`) : undefined);
@@ -697,6 +700,13 @@ export default function HomeUi({
         const authorHasViewed = matchedStory
           ? matchedStory.allViewed
           : Boolean(post.hasViewedStories);
+        const activeVisibleIdx =
+          visiblePosts.length > 0
+            ? posts.findIndex((p) => visiblePosts.includes(p._id))
+            : 0;
+        const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
+        const shouldPreloadVideo =
+          postIndex >= baseIdx && postIndex <= baseIdx + 1;
 
         return (
           <div key={post._id} className="mb-0 md:mb-8">
@@ -717,6 +727,7 @@ export default function HomeUi({
               format={format}
               handleLikeRealtime={onLikeRealtime}
               isMobileView={isMobileView}
+              shouldPreloadVideo={shouldPreloadVideo}
             />
           </div>
         );

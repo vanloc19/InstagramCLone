@@ -32,6 +32,8 @@ import {
 } from "@/utils/fastCache";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 
+let hasMountedHomeOnce = false;
+
 export default function Home() {
   const { posts, setPosts, handleLikeRealtime } = usePostContext();
   const [loading, setLoading] = useState(true);
@@ -133,20 +135,27 @@ export default function Home() {
   const notificationItem = navItems.find((item) => item.label === "Thông báo");
   const hasUnreadNotifications = useUnreadNotifications();
 
-  // Load posts đầu tiên (instant SWR hydration + fresh rotated feed + proactive media prefetch)
+  // Load posts đầu tiên (instant SWR hydration on first boot; rotate fresh feed seed on every page switch back to Home)
   const homeSeedRef = useRef<number>(getSessionFeedSeed("home"));
   const initialFetchingRef = useRef(false);
   useEffect(() => {
     if (initialFetchingRef.current) return;
     initialFetchingRef.current = true;
+
+    const isReturningVisit = hasMountedHomeOnce;
+    hasMountedHomeOnce = true;
+
+    if (isReturningVisit) {
+      homeSeedRef.current = resetSessionFeedSeed("home");
+    }
+
     const seed = homeSeedRef.current;
     const sessionCacheKey = `home:page1:${seed}`;
 
     // Instant paint if PostContext already holds posts OR persisted SWR cache exists
-    const cachedSession = readSWR<{ posts: Post[]; hasMore: boolean }>(
-      sessionCacheKey,
-      120_000
-    );
+    const cachedSession = isReturningVisit
+      ? null
+      : readSWR<{ posts: Post[]; hasMore: boolean }>(sessionCacheKey, 120_000);
     const cachedLatest =
       cachedSession ||
       readSWR<{ posts: Post[]; hasMore: boolean }>("home:latest", 600_000);
@@ -164,7 +173,7 @@ export default function Home() {
       prefetchHomePostsWindow(postsRef.current, 0, 8);
     }
 
-    if (cachedSession?.isFresh && hadInstantData) {
+    if (!isReturningVisit && cachedSession?.isFresh && hadInstantData) {
       initialFetchingRef.current = false;
       return;
     }

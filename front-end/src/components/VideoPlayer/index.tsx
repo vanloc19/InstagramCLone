@@ -938,6 +938,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const progressPercent =
       safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
 
+    const effectivePreload =
+      preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata");
+    const shouldAttachLocalSrc = !shouldUseSharedPool && effectivePreload !== "none";
+
     return (
       <div
         className={
@@ -952,9 +956,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       >
         <video
           ref={localRef}
-          src={compatibleSrc}
+          src={shouldAttachLocalSrc ? compatibleSrc : undefined}
           crossOrigin={
-            compatibleSrc.startsWith("http") ? "anonymous" : undefined
+            shouldAttachLocalSrc && compatibleSrc.startsWith("http")
+              ? "anonymous"
+              : undefined
           }
           poster={compact ? posterSrc : undefined}
           data-modal-player={isModalPlayer ? "true" : undefined}
@@ -969,11 +975,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           muted={shouldUseSharedPool ? true : isMutedState}
           loop={loop}
           playsInline={playsInline}
-          preload={
-            shouldUseSharedPool
-              ? "metadata"
-              : preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata")
-          }
+          preload={shouldAttachLocalSrc ? effectivePreload : "none"}
           controlsList="nodownload"
           draggable={false}
           onTimeUpdate={() => {

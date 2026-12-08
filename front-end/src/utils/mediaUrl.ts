@@ -5,6 +5,10 @@ const CLOUDINARY_VIDEO_REGEX =
 
 const VIDEO_EXT_REGEX = /\.(mov|mp4|webm|avi|mkv|m4v)(\?.*)?$/i;
 
+function isCompactMobileViewport(): boolean {
+  return typeof window !== "undefined" && window.innerWidth <= 768;
+}
+
 export function getCompatibleVideoUrl(url?: string | null): string {
   if (!url || typeof url !== "string") return "";
   const trimmed = url.trim();
@@ -25,9 +29,11 @@ export function getCompatibleVideoUrl(url?: string | null): string {
   // Nếu URL chưa có transform codec H.264/MP4 thì chèn vào trước version/publicId
   if (!/(^|[\/,])vc_h264([\/,]|$)/.test(rest)) {
     const isMuted = /(^|[\/,])ac_none([\/,]|$)/.test(rest);
+    const mobileCap = isCompactMobileViewport() ? "w_720,c_limit," : "";
+    const qualityToken = isCompactMobileViewport() ? "q_auto:eco" : "q_auto";
     const codecTransform = isMuted
-      ? "f_mp4,vc_h264,q_auto"
-      : "f_mp4,vc_h264,ac_aac,q_auto";
+      ? `${mobileCap}f_mp4,vc_h264,${qualityToken}`
+      : `${mobileCap}f_mp4,vc_h264,ac_aac,${qualityToken}`;
     rest = `${codecTransform}/${rest}`;
   }
 
@@ -62,9 +68,10 @@ export function getVideoPosterUrl(url?: string | null): string | undefined {
   rest = rest.replace(VIDEO_EXT_REGEX, ".jpg$2");
   const posterParts = [
     ...(cropMatch ? [cropMatch[0]] : []),
+    ...(isCompactMobileViewport() ? ["w_720", "c_limit"] : []),
     soMatch ? soMatch[1] : "so_0",
     "f_jpg",
-    "q_auto",
+    "q_auto:eco",
   ];
   return `${prefix}${posterParts.join(",")}/${rest}`;
 }

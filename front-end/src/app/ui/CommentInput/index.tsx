@@ -8,17 +8,21 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import Image from "next/image";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store";
 import { addComment } from "@/store/comment";
+import { useUser } from "@/app/hooks/useUser";
 import styles from "@/components/Modal/Post/PostModal.module.scss";
-import { Smile, X } from "lucide-react";
+import { ArrowUp, Smile, X } from "lucide-react";
 import { Post } from "@/types/home.type";
 
 const QUICK_EMOJIS = [
   "❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂",
   "😊", "🫶", "✨", "🥳", "😎", "🥺", "💯", "🫂",
 ];
+
+const MOBILE_REACTION_EMOJIS = ["😆", "😊", "🥰", "😂", "😳", "😏", "😅"];
 
 interface ReplyData {
   commentId: string;
@@ -38,6 +42,7 @@ interface CommentInputProps {
   onReplyCancel?: () => void;
   inputStyle?: React.CSSProperties;
   variant?: "default" | "reels";
+  mobileSheet?: boolean;
 }
 
 export default function CommentInput({
@@ -51,8 +56,10 @@ export default function CommentInput({
   inputStyle,
   detail = false,
   variant = "default",
+  mobileSheet = false,
 }: CommentInputProps & { detail?: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
+  const { user } = useUser();
   const [commentText, setCommentText] = useState(externalComment || "");
   const [showEmoji, setShowEmoji] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -179,6 +186,89 @@ export default function CommentInput({
     setShowEmoji(false);
     inputRef.current?.focus();
   };
+
+  if (mobileSheet) {
+    return (
+      <div className={styles.mobileSheetComposer}>
+        {replyTo && (
+          <div className={styles.replyBanner}>
+            <span>
+              Đang trả lời <strong>@{replyTo.username}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={onReplyCancel}
+              aria-label="Hủy trả lời"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        <div className={styles.mobileEmojiStrip} role="toolbar" aria-label="Emoji nhanh">
+          {MOBILE_REACTION_EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              className={styles.mobileEmojiChip}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertEmoji(emoji)}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+
+        <form
+          ref={formRef}
+          onSubmit={submitHandler}
+          className={styles.mobileComposerRow}
+        >
+          <div className={styles.mobileComposerAvatar}>
+            {user?.profilePicture ? (
+              <Image
+                src={user.profilePicture}
+                alt={user.username || "Bạn"}
+                width={36}
+                height={36}
+                unoptimized
+                className="w-full h-full object-cover rounded-full"
+              />
+            ) : (
+              <span>{(user?.username || "U").charAt(0).toUpperCase()}</span>
+            )}
+          </div>
+
+          <div className={styles.mobileComposerPill}>
+            <textarea
+              ref={inputRef}
+              rows={1}
+              placeholder={
+                replyTo ? `Trả lời @${replyTo.username}...` : "Thêm bình luận..."
+              }
+              value={inputValue}
+              onChange={inputChangeHandler}
+              onKeyDown={handleKeyDown}
+              className={styles.mobileComposerInput}
+              disabled={isCurrentlySubmitting}
+              autoFocus={Boolean(replyTo)}
+              style={inputStyle}
+            />
+          </div>
+
+          <button
+            type="submit"
+            className={`${styles.mobileSendBtn} ${canSubmit ? styles.mobileSendBtnActive : ""}`}
+            disabled={!canSubmit || isCurrentlySubmitting}
+            aria-label="Gửi bình luận"
+          >
+            <ArrowUp size={18} strokeWidth={2.5} />
+          </button>
+        </form>
+        {error && <div className={styles.errorMessage}>{error}</div>}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.composerWrap}>

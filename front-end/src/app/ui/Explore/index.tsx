@@ -23,6 +23,7 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchAvailableUsers } from "@/store/messengerSlice";
 import { useUser } from "@/app/hooks/useUser";
 import { getSessionUserId } from "@/utils/authSession";
+import { resetSessionFeedSeed } from "@/utils/fastCache";
 import PostModal from "@/components/Modal/Post/PostModal";
 import type { Post } from "@/types/home.type";
 import styles from "./Explore.module.scss";
@@ -170,6 +171,7 @@ export default function ExploreUi() {
   });
 
   const exploreInnerRef = useRef<HTMLDivElement>(null);
+  const exploreSeedRef = useRef<number>(resetSessionFeedSeed("explore"));
   const isFetchingRef = useRef(false);
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -251,7 +253,7 @@ export default function ExploreUi() {
         setLoadingMore(true);
       }
 
-      const data = await getExplorePosts(pageNum, PAGE_LIMIT);
+      const data = await getExplorePosts(pageNum, PAGE_LIMIT, exploreSeedRef.current);
       const list: Post[] = Array.isArray(data?.posts) ? data.posts : [];
 
       setPosts((prev) => {

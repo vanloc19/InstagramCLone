@@ -91,7 +91,9 @@ export function dedupeRequest<T>(
   return promise;
 }
 
-export function getSessionFeedSeed(channel: "home" | "reels"): number {
+export type FeedSeedChannel = "home" | "reels" | "explore";
+
+export function getSessionFeedSeed(channel: FeedSeedChannel): number {
   const existing = sessionSeeds.get(channel);
   if (existing) return existing;
   const fresh =
@@ -102,7 +104,13 @@ export function getSessionFeedSeed(channel: "home" | "reels"): number {
   return fresh;
 }
 
-export function resetSessionFeedSeed(channel: "home" | "reels"): number {
+export function resetSessionFeedSeed(channel: FeedSeedChannel): number {
+  const prev = sessionSeeds.get(channel);
   sessionSeeds.delete(channel);
-  return getSessionFeedSeed(channel);
+  let next = getSessionFeedSeed(channel);
+  if (prev !== undefined && next === prev) {
+    next = ((prev ^ 0x9e3779b9) + 1) >>> 0 || 1;
+    sessionSeeds.set(channel, next);
+  }
+  return next;
 }

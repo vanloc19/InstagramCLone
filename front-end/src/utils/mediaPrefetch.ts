@@ -10,7 +10,22 @@ const MAX_CACHE_API_ENTRIES = 48;
 
 const DEFAULT_HIGH_PRIORITY_BYTES = Math.round(1.5 * 1024 * 1024); // ~1.5 MB (~4-6s opening buffer)
 const DEFAULT_NORMAL_BYTES = 1024 * 1024; // ~1 MB (~3-4s opening buffer)
+const MOBILE_HIGH_PRIORITY_BYTES = 640 * 1024; // ~640 KB fast opening buffer on mobile Chromium
+const MOBILE_NORMAL_BYTES = 384 * 1024; // ~384 KB
 const AUDIO_PREFETCH_BYTES = 256 * 1024; // ~256 KB (~8-10s MP3)
+
+function isIOSWebKit(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
+function isMobileViewport(): boolean {
+  return typeof window !== "undefined" && window.innerWidth <= 768;
+}
 
 type QueueTask = {
   id: string;
@@ -197,10 +212,25 @@ export function prefetchVideoChunk(
   const compatible = getCompatibleVideoUrl(rawUrl);
   if (!compatible) return null;
 
+  // On iOS Safari / WebKit, CoreMedia (<video>) does not share cache with fetch() Range responses,
+  // so background fetch() chunks only steal cellular/Wi-Fi bandwidth from the active <video>.
+  // Rely on real <video preload="auto"> on the immediate next slide instead.
+  if (isIOSWebKit()) {
+    return compatible;
+  }
+
   const priority = options.priority ?? "normal";
-  const bytes =
-    options.bytes ??
-    (priority === "high" ? DEFAULT_HIGH_PRIORITY_BYTES : DEFAULT_NORMAL_BYTES);
+  const mobile = isMobileViewport();
+  const fallbackBytes = mobile
+    ? priority === "high"
+      ? MOBILE_HIGH_PRIORITY_BYTES
+      : MOBILE_NORMAL_BYTES
+    : priority === "high"
+    ? DEFAULT_HIGH_PRIORITY_BYTES
+    : DEFAULT_NORMAL_BYTES;
+  const bytes = mobile
+    ? Math.min(options.bytes ?? fallbackBytes, fallbackBytes)
+    : options.bytes ?? fallbackBytes;
   enqueueMediaRange(compatible, bytes, priority, options.group ?? "video");
   return compatible;
 }

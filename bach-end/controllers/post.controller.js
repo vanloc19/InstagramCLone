@@ -1453,6 +1453,10 @@ export const getExplore = async (req, res) => {
       Math.max(1, parseInt(String(req.query.limit || "24"), 10) || 24)
     );
     const loggedInUserId = req.user?.id?.toString() || null;
+    const effectiveSeed =
+      parseFeedSeed(req.query.seed) ||
+      (Math.floor(Date.now() / 1_800_000) >>> 0) ||
+      1;
 
     const [me, realPosts, storyMusicTracks] = await Promise.all([
       loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)
@@ -1479,15 +1483,23 @@ export const getExplore = async (req, res) => {
       return true;
     });
 
-    // Interleave real posts into top page cleanly alongside all virtual Explore posts & Reels
+    // Interleave real posts into top page cleanly alongside freshly shuffled virtual Explore posts & Reels
     const pinnedFirst = visibleReal.slice(0, 2);
-    const remainingReal = visibleReal.slice(2);
+    const remainingReal = seededShuffle(
+      visibleReal.slice(2),
+      (effectiveSeed ^ 0x5bd1e995) >>> 0
+    );
     const realIds = new Set(visibleReal.map((p) => p._id.toString()));
-    const virtualList = VIRTUAL_EXPLORE_FEED.filter(
-      (vp) => !realIds.has(String(vp._id))
+    const virtualList = seededShuffle(
+      VIRTUAL_EXPLORE_FEED.filter((vp) => !realIds.has(String(vp._id))),
+      effectiveSeed
     );
 
-    const allOrdered = [...pinnedFirst, ...virtualList.slice(0, 6), ...remainingReal, ...virtualList.slice(6)];
+    const allOrdered = [
+      ...seededShuffle([...pinnedFirst, ...virtualList.slice(0, 6)], (effectiveSeed ^ 0x1b873593) >>> 0),
+      ...remainingReal,
+      ...virtualList.slice(6),
+    ];
     const total = allOrdered.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;

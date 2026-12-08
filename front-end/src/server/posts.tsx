@@ -212,9 +212,10 @@ export const getReels = async (page = 1, limit = 14, seed?: number) => {
   return res.json();
 };
 
-export const getExplorePosts = async (page = 1, limit = 24) => {
+export const getExplorePosts = async (page = 1, limit = 24, seed?: number) => {
+  const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
   const res = await apiFetch(
-    `${getBaseUrl()}/explore?page=${page}&limit=${limit}`,
+    `${getBaseUrl()}/explore?page=${page}&limit=${limit}${seedQuery}`,
     {
       method: "GET",
       cache: "no-store",
