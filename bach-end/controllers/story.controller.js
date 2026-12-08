@@ -11,6 +11,7 @@ import {
   markVirtualStoryViewed,
 } from '../helper/virtualStories.js';
 import { getVirtualUserByIdentifier } from '../helper/realisticEngagement.js';
+import { invalidateStoryCaches } from '../utils/responseCache.js';
 
 // Lấy kho lưu trữ stories đã hết hạn
 export const getArchivedStories = async (req, res) => {
@@ -222,6 +223,7 @@ export const createStory = async (req, res) => {
 
     const newStory = await Story.create(storyData);
     await newStory.populate('author', 'username profilePicture checkMark');
+    invalidateStoryCaches();
 
     res.status(201).json({
       success: true,

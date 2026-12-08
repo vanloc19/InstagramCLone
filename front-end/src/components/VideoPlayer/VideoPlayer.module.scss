@@ -36,6 +36,28 @@
   border-radius: inherit;
 }
 
+.sharedVideoSlot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+
+  video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    pointer-events: none;
+  }
+}
+
+.sharedVideoSlotReady {
+  opacity: 1;
+}
+
 .caption {
   position: absolute;
   top: 30%;
@@ -48,6 +70,7 @@
   width: 90%;
   text-shadow: 0 2px 8px #000, 0 0 2px #000;
   pointer-events: none;
+  z-index: 2;
   font-family: var(--font-family-system);
 }
 
@@ -133,7 +156,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
 }
 
 .volumeControl {
@@ -143,7 +166,41 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
+}
+
+.muteActionRow {
+  display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.unmuteHintPill {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: rgba(24, 24, 24, 0.8);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: volumePillIn 160ms ease-out;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+
+  &:hover {
+    background: rgba(44, 44, 44, 0.92);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
 }
 
 .volumeSliderPill {

@@ -32,6 +32,14 @@ import {
   removeLikeNotification,
 } from "../server/notification.service.js";
 import { getIO } from "../middlewares/socket.middleware.js";
+import {
+  getCache,
+  setCache,
+  invalidateFeedCaches,
+  invalidateUserCaches,
+  parseFeedSeed,
+  seededShuffle,
+} from "../utils/responseCache.js";
 
 // Đăng bài viết (1 hoặc nhiều ảnh/video - tối đa 10 mục)
 export const createPost = async (req, res) => {
@@ -110,6 +118,10 @@ export const createPost = async (req, res) => {
     await User.findByIdAndUpdate(authorId, {
       $addToSet: { posts: newPost._id },
     });
+
+    invalidateFeedCaches();
+    invalidateUserCaches(authorId);
+    if (currentUser.username) invalidateUserCaches(currentUser.username);
 
     const realtimePost = {
       ...newPost.toObject(),
@@ -217,6 +229,9 @@ export const deletePostById = async (req, res) => {
 
     await post.deleteOne();
     await User.findByIdAndUpdate(currentUserId, { $pull: { posts: postId } });
+    invalidateFeedCaches();
+    invalidateUserCaches(currentUserId);
+    if (currentUser.username) invalidateUserCaches(currentUser.username);
 
     res.status(200).json({ success: true, message: "Xóa bài viết thành công" });
   } catch (error) {
@@ -263,6 +278,9 @@ export const updatePost = async (req, res) => {
       },
       { new: true }
     ).populate("author", "username profilePicture fullName checkMark");
+
+    invalidateFeedCaches();
+    invalidateUserCaches(currentUserId);
 
     res.status(200).json({
       success: true,
@@ -362,18 +380,125 @@ async function enrichPost(post, loggedInUserId) {
   };
 }
 
+// Batch-enrich multiple posts in 2 parallel DB queries (eliminates N+1 on Reels, Profile, Explore)
+async function enrichPostsBatch(posts, loggedInUserId) {
+  if (!Array.isArray(posts) || posts.length === 0) return [];
+  const loggedStr = loggedInUserId ? loggedInUserId.toString() : null;
+
+  const matchIds = [];
+  const virtualIds = [];
+  for (const post of posts) {
+    const pid = post._id.toString();
+    matchIds.push(pid);
+    if (mongoose.Types.ObjectId.isValid(pid)) {
+      matchIds.push(new mongoose.Types.ObjectId(pid));
+    }
+    if (isVirtualPostId(pid)) {
+      virtualIds.push(pid);
+    }
+  }
+
+  const [commentAgg, virtualDocs] = await Promise.all([
+    matchIds.length > 0
+      ? Comment.aggregate([
+          { $match: { post: { $in: matchIds } } },
+          {
+            $group: {
+              _id: {
+                postId: { $toString: "$post" },
+                isReply: { $ne: ["$parentId", null] },
+              },
+              count: { $sum: 1 },
+            },
+          },
+        ])
+      : Promise.resolve([]),
+    virtualIds.length > 0
+      ? VirtualInteraction.find({
+          targetType: "post",
+          targetId: { $in: virtualIds },
+        }).lean()
+      : Promise.resolve([]),
+  ]);
+
+  const commentMap = new Map();
+  for (const row of commentAgg) {
+    const pid = row._id.postId;
+    const entry = commentMap.get(pid) || { top: 0, reply: 0 };
+    if (row._id.isReply) entry.reply += row.count;
+    else entry.top += row.count;
+    commentMap.set(pid, entry);
+  }
+
+  const virtualLikesMap = new Map(
+    virtualDocs.map((d) => [d.targetId, d.likes || []])
+  );
+
+  return posts.map((post) => {
+    const pid = post._id.toString();
+    const isVirtual = isVirtualPostId(pid);
+    const dbCounts = commentMap.get(pid) || { top: 0, reply: 0 };
+    const { seedTopCount, seedReplyCount } = getSeedCommentSummaryForPost(
+      pid,
+      post
+    );
+    const commentCount = dbCounts.top + seedTopCount;
+    const replyCount = dbCounts.reply + seedReplyCount;
+    const totalComments = commentCount + replyCount;
+
+    let totalLikes = 0;
+    let isLike = false;
+    if (isVirtual) {
+      const extraLikes = virtualLikesMap.get(pid) || [];
+      totalLikes = getPostBaseLikes(pid, post) + extraLikes.length;
+      isLike = loggedStr
+        ? extraLikes.some((id) => id.toString() === loggedStr)
+        : false;
+    } else {
+      const likesArr = (post.likes || []).map((id) => id.toString());
+      totalLikes = getPostBaseLikes(pid, post) + likesArr.length;
+      isLike = loggedStr ? likesArr.includes(loggedStr) : false;
+    }
+
+    return {
+      ...post,
+      likes: totalLikes,
+      totalLikes,
+      commentCount,
+      replyCount,
+      totalComments,
+      isBuffed: false,
+      engagement: {
+        likes: totalLikes,
+        comments: totalComments,
+        total: totalLikes + totalComments,
+      },
+      isLike,
+    };
+  });
+}
+
 export const getPostUser = async (req, res) => {
   try {
     const { userId } = req.params;
     const { type } = req.query;
     const loggedInUserId = req.user?.id;
+    const cacheKey = `posts:user:${String(userId || "").toLowerCase()}:${type || "all"}:${loggedInUserId || "anon"}`;
+    const cachedPostsPayload = getCache(cacheKey);
+    if (cachedPostsPayload !== undefined) {
+      return res.status(200).json(cachedPostsPayload);
+    }
 
     let user = null;
     if (mongoose.Types.ObjectId.isValid(userId)) {
-      user = await User.findById(userId);
+      user = await User.findById(userId)
+        .select("_id username email isFake isVirtual isPrivate followers")
+        .lean();
     }
     if (!user) {
-      user = await User.findOne({ username: userId });
+      user = await User.findOne({ username: userId })
+        .select("_id username email isFake isVirtual isPrivate followers")
+        .lean();
     }
 
     // Nếu không phải user thật trong DB -> kiểm tra persona ảo (và kiểm tra bản ghi DB theo username)
@@ -385,20 +510,25 @@ export const getPostUser = async (req, res) => {
           message: "Không tìm thấy người dùng",
         });
       }
-      user = await User.findOne({ username: virtualUser.username });
+      user = await User.findOne({ username: virtualUser.username })
+        .select("_id username email isFake isVirtual isPrivate followers")
+        .lean();
       if (!user) {
         let vPosts = getVirtualPostsByUsername(virtualUser._id);
         if (type === "image" || type === "video") {
           vPosts = vPosts.filter((p) => p.type === type);
         }
-        const processedVirtualPosts = await Promise.all(
-          vPosts.map((p) => enrichPost(p, loggedInUserId))
+        const processedVirtualPosts = await enrichPostsBatch(
+          vPosts,
+          loggedInUserId
         );
-        return res.status(200).json({
+        const payload = {
           success: true,
           posts: processedVirtualPosts,
           isBuffedUser: false,
-        });
+        };
+        setCache(cacheKey, payload, 30_000);
+        return res.status(200).json(payload);
       }
     }
 
@@ -430,13 +560,10 @@ export const getPostUser = async (req, res) => {
       .populate("author", "username profilePicture fullName checkMark")
       .lean();
 
-    const processedPosts = await Promise.all(
-      posts.map((post) => enrichPost(post, loggedInUserId))
-    );
-
     const isSeededVirtual = Boolean(
       user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
     );
+    let combinedRaw = posts;
     if (isSeededVirtual) {
       const virtualMeta = getVirtualUserByIdentifier(user.username);
       if (virtualMeta) {
@@ -444,22 +571,18 @@ export const getPostUser = async (req, res) => {
         if (type === "image" || type === "video") {
           vPosts = vPosts.filter((p) => p.type === type);
         }
-        const processedVirtualPosts = await Promise.all(
-          vPosts.map((p) => enrichPost(p, loggedInUserId))
-        );
-        return res.status(200).json({
-          success: true,
-          posts: [...processedPosts, ...processedVirtualPosts],
-          isBuffedUser: false,
-        });
+        combinedRaw = [...posts, ...vPosts];
       }
     }
 
-    res.status(200).json({
+    const processedAll = await enrichPostsBatch(combinedRaw, loggedInUserId);
+    const payload = {
       success: true,
-      posts: processedPosts,
+      posts: processedAll,
       isBuffedUser: false,
-    });
+    };
+    setCache(cacheKey, payload, 25_000);
+    return res.status(200).json(payload);
   } catch (error) {
     console.error("Lỗi khi lấy bài viết người dùng:", error);
     res.status(500).json({ success: false, message: "Lỗi máy chủ" });
@@ -678,6 +801,7 @@ export const likePost = async (req, res) => {
 
       const totalLikes =
         (vpost.baseLikes || 0) + (updatedDoc?.likes?.length || 0);
+      invalidateFeedCaches();
       return res.status(200).json({ success: true, isLike, totalLikes });
     }
 
@@ -725,6 +849,7 @@ export const likePost = async (req, res) => {
     }
 
     await post.save();
+    invalidateFeedCaches();
     const totalLikes =
       getPostBaseLikes(post._id.toString(), post) + post.likes.length;
     res.status(200).json({ success: true, isLike, totalLikes });
@@ -1038,33 +1163,53 @@ function stableHashIndex(str, mod) {
   return mod > 0 ? (h >>> 0) % mod : 0;
 }
 
-// Lấy danh sách Reels (chỉ các bài viết dạng video, tái sử dụng dữ liệu Post + engagement thật)
+async function getCachedRealVideoPosts() {
+  const cached = getCache("reels:realVideos");
+  if (cached !== undefined) return cached;
+  const rows = await Post.find({
+    $or: [{ type: "video" }, { "media.type": "video" }],
+  })
+    .populate("author", "username fullName profilePicture checkMark isPrivate")
+    .sort({ createdAt: -1 })
+    .lean();
+  return setCache("reels:realVideos", rows, 30_000);
+}
+
+async function getCachedExploreRealPosts() {
+  const cached = getCache("explore:realPosts");
+  if (cached !== undefined) return cached;
+  const rows = await Post.find()
+    .populate("author", "username fullName profilePicture checkMark isPrivate")
+    .sort({ createdAt: -1 })
+    .lean();
+  return setCache("explore:realPosts", rows, 30_000);
+}
+
+// Lấy danh sách Reels (chỉ các bài viết dạng video, ưu tiên video thật tải lên + xoay ngẫu nhiên theo phiên)
 export const getReels = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
     const limit = Math.min(
       30,
-      Math.max(1, parseInt(String(req.query.limit || "12"), 10) || 12)
+      Math.max(1, parseInt(String(req.query.limit || "14"), 10) || 14)
     );
     const loggedInUserId = req.user?.id?.toString() || null;
+    const effectiveSeed =
+      parseFeedSeed(req.query.seed) ||
+      (Math.floor(Date.now() / 1_800_000) >>> 0) ||
+      1;
 
-    let followingSet = new Set();
-    if (loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)) {
-      const me = await User.findById(loggedInUserId).select("following").lean();
-      if (Array.isArray(me?.following)) {
-        followingSet = new Set(me.following.map((id) => id.toString()));
-      }
-    }
-
-    const [realVideoPosts, storyMusicTracks] = await Promise.all([
-      Post.find({
-        $or: [{ type: "video" }, { "media.type": "video" }],
-      })
-        .populate("author", "username fullName profilePicture checkMark isPrivate")
-        .sort({ createdAt: -1 })
-        .lean(),
+    const [me, realVideoPosts, storyMusicTracks] = await Promise.all([
+      loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)
+        ? User.findById(loggedInUserId).select("following").lean()
+        : Promise.resolve(null),
+      getCachedRealVideoPosts(),
       getCachedStoryMusicTracks(),
     ]);
+
+    const followingSet = new Set(
+      Array.isArray(me?.following) ? me.following.map((id) => id.toString()) : []
+    );
 
     const visibleReal = realVideoPosts.filter((post) => {
       if (!post.author) return false;
@@ -1079,55 +1224,61 @@ export const getReels = async (req, res) => {
       return true;
     });
 
-    const total = visibleReal.length + VIRTUAL_REELS_FEED.length;
+    // Prioritize real user-uploaded videos first (randomized per session), followed by randomized virtual Reels
+    const shuffledReal = seededShuffle(visibleReal, effectiveSeed);
+    const shuffledVirtual = seededShuffle(
+      VIRTUAL_REELS_FEED,
+      (effectiveSeed ^ 0x9e3779b9) >>> 0
+    );
+
+    const total = shuffledReal.length + shuffledVirtual.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
 
-    const realSlice = visibleReal.slice(
-      Math.min(startIndex, visibleReal.length),
-      Math.min(endIndex, visibleReal.length)
+    const realSlice = shuffledReal.slice(
+      Math.min(startIndex, shuffledReal.length),
+      Math.min(endIndex, shuffledReal.length)
     );
-    const virtualSlice = VIRTUAL_REELS_FEED.slice(
-      Math.max(0, startIndex - visibleReal.length),
-      Math.max(0, endIndex - visibleReal.length)
+    const virtualSlice = shuffledVirtual.slice(
+      Math.max(0, startIndex - shuffledReal.length),
+      Math.max(0, endIndex - shuffledReal.length)
     );
     const pageItems = [...realSlice, ...virtualSlice];
 
-    const reels = await Promise.all(
-      pageItems.map(async (post) => {
-        const enriched = await enrichPost(post, loggedInUserId);
-        const videoMedia = Array.isArray(post.media)
-          ? post.media.find((m) => m?.type === "video" && m?.url)
-          : null;
-        const authorId = post.author?._id?.toString() || "";
-        const hasNativeAudio = post.hasNativeAudio !== false;
+    const enrichedList = await enrichPostsBatch(pageItems, loggedInUserId);
 
-        let fallbackAudio = null;
-        if (!hasNativeAudio && storyMusicTracks.length > 0) {
-          const track =
-            storyMusicTracks[
-              stableHashIndex(String(post._id), storyMusicTracks.length)
-            ];
-          if (track?.media) {
-            fallbackAudio = {
-              url: track.media,
-              title: track.nameMusic,
-              author: track.author,
-              image: track.image,
-            };
-          }
+    const reels = enrichedList.map((enriched) => {
+      const videoMedia = Array.isArray(enriched.media)
+        ? enriched.media.find((m) => m?.type === "video" && m?.url)
+        : null;
+      const authorId = enriched.author?._id?.toString() || "";
+      const hasNativeAudio = enriched.hasNativeAudio !== false;
+
+      let fallbackAudio = null;
+      if (!hasNativeAudio && storyMusicTracks.length > 0) {
+        const track =
+          storyMusicTracks[
+            stableHashIndex(String(enriched._id), storyMusicTracks.length)
+          ];
+        if (track?.media) {
+          fallbackAudio = {
+            url: track.media,
+            title: track.nameMusic,
+            author: track.author,
+            image: track.image,
+          };
         }
+      }
 
-        return {
-          ...enriched,
-          type: "video",
-          fileUrl: videoMedia?.url || post.fileUrl,
-          hasNativeAudio,
-          fallbackAudio,
-          isFollowing: Boolean(authorId && followingSet.has(authorId)),
-        };
-      })
-    );
+      return {
+        ...enriched,
+        type: "video",
+        fileUrl: videoMedia?.url || enriched.fileUrl,
+        hasNativeAudio,
+        fallbackAudio,
+        isFollowing: Boolean(authorId && followingSet.has(authorId)),
+      };
+    });
 
     return res.status(200).json({
       success: true,
@@ -1189,21 +1340,17 @@ export const getExplore = async (req, res) => {
     );
     const loggedInUserId = req.user?.id?.toString() || null;
 
-    let followingSet = new Set();
-    if (loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)) {
-      const me = await User.findById(loggedInUserId).select("following").lean();
-      if (Array.isArray(me?.following)) {
-        followingSet = new Set(me.following.map((id) => id.toString()));
-      }
-    }
-
-    const [realPosts, storyMusicTracks] = await Promise.all([
-      Post.find()
-        .populate("author", "username fullName profilePicture checkMark isPrivate")
-        .sort({ createdAt: -1 })
-        .lean(),
+    const [me, realPosts, storyMusicTracks] = await Promise.all([
+      loggedInUserId && mongoose.Types.ObjectId.isValid(loggedInUserId)
+        ? User.findById(loggedInUserId).select("following").lean()
+        : Promise.resolve(null),
+      getCachedExploreRealPosts(),
       getCachedStoryMusicTracks(),
     ]);
+
+    const followingSet = new Set(
+      Array.isArray(me?.following) ? me.following.map((id) => id.toString()) : []
+    );
 
     const visibleReal = realPosts.filter((post) => {
       if (!post.author) return false;
@@ -1232,36 +1379,35 @@ export const getExplore = async (req, res) => {
     const endIndex = startIndex + limit;
     const pageItems = allOrdered.slice(startIndex, endIndex);
 
-    const posts = await Promise.all(
-      pageItems.map(async (post) => {
-        const enriched = await enrichPost(post, loggedInUserId);
-        const authorId = post.author?._id?.toString() || "";
-        const hasNativeAudio = post.hasNativeAudio !== false;
+    const enrichedList = await enrichPostsBatch(pageItems, loggedInUserId);
 
-        let fallbackAudio = null;
-        if (post.type === "video" && !hasNativeAudio && storyMusicTracks.length > 0) {
-          const track =
-            storyMusicTracks[
-              stableHashIndex(String(post._id), storyMusicTracks.length)
-            ];
-          if (track?.media) {
-            fallbackAudio = {
-              url: track.media,
-              title: track.nameMusic,
-              author: track.author,
-              image: track.image,
-            };
-          }
+    const posts = enrichedList.map((enriched) => {
+      const authorId = enriched.author?._id?.toString() || "";
+      const hasNativeAudio = enriched.hasNativeAudio !== false;
+
+      let fallbackAudio = null;
+      if (enriched.type === "video" && !hasNativeAudio && storyMusicTracks.length > 0) {
+        const track =
+          storyMusicTracks[
+            stableHashIndex(String(enriched._id), storyMusicTracks.length)
+          ];
+        if (track?.media) {
+          fallbackAudio = {
+            url: track.media,
+            title: track.nameMusic,
+            author: track.author,
+            image: track.image,
+          };
         }
+      }
 
-        return {
-          ...enriched,
-          hasNativeAudio,
-          fallbackAudio,
-          isFollowing: Boolean(authorId && followingSet.has(authorId)),
-        };
-      })
-    );
+      return {
+        ...enriched,
+        hasNativeAudio,
+        fallbackAudio,
+        isFollowing: Boolean(authorId && followingSet.has(authorId)),
+      };
+    });
 
     return res.status(200).json({
       success: true,

@@ -11,6 +11,8 @@ import { StoryProvider } from "@/contexts/StoryContext";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useUser } from "@/app/hooks/useUser";
+import { initGlobalMediaAudioUnlock } from "@/utils/iosVideoPool";
+import { scheduleAppBootWarmup } from "@/utils/profilePrefetch";
 import CallProvider from "./CallProvider";
 import InboxSync from './InboxSync';
 
@@ -29,6 +31,10 @@ function AuthenticatedCallProvider() {
     return () => window.removeEventListener("storage", syncId);
   }, [pathname, user?._id, user?.id]);
 
+  useEffect(() => {
+    scheduleAppBootWarmup(user);
+  }, [user]);
+
   const activeUserId = user?._id || user?.id || storedUserId;
   if (!activeUserId) return null;
   return <CallProvider userId={activeUserId} />;
@@ -39,6 +45,10 @@ export default function ClientProviders({
 }: {
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    initGlobalMediaAudioUnlock();
+  }, []);
+
   return (
     <ProtectedRoute>
       <Provider store={store}>

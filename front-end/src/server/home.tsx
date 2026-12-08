@@ -1,10 +1,11 @@
 // server/home.ts
 import { getAuthToken } from "./auth";
 import { SuggestUsersResponse } from "@/types/user.type";
+import { invalidateSWR } from "@/utils/fastCache";
 
 const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/home`;
 
-export const getHomePosts = async (page = 1, limit = 10) => {
+export const getHomePosts = async (page = 1, limit = 10, seed?: number) => {
   try {
     const token = getAuthToken();
 
@@ -16,8 +17,9 @@ export const getHomePosts = async (page = 1, limit = 10) => {
       headers["Authorization"] = `Bearer ${token}`;
     }
 
+    const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
     const response = await fetch(
-      `${BASE_URL}/getPostHome?page=${page}&limit=${limit}`,
+      `${BASE_URL}/getPostHome?page=${page}&limit=${limit}${seedQuery}`,
       {
         method: "GET",
         headers,
@@ -123,6 +125,8 @@ export const createStory = async (formData: FormData) => {
     }
 
     const data = await response.json();
+    invalidateSWR("stories:");
+    invalidateSWR("profile:");
     return data; // trả về { success, message, story }
   } catch (error) {
     throw error;

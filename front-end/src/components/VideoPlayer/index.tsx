@@ -8,98 +8,31 @@ import React, {
   useImperativeHandle,
   useMemo,
   useCallback,
+  useId,
 } from "react";
 import { FaExpand } from "react-icons/fa";
 import { BsPauseFill } from "react-icons/bs";
 import { HiMiniPlay } from "react-icons/hi2";
 import { Volume2, VolumeX } from "lucide-react";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import {
+  claimSharedVideo,
+  initGlobalMediaAudioUnlock,
+  markSharedVideoUnlocked,
+  primeSharedVideoOnGesture,
+  releaseSharedVideo,
+  subscribeMediaGestureUnlock,
+} from "@/utils/iosVideoPool";
 import styles from "./VideoPlayer.module.scss";
 
 // Global mute & volume preference: default UNMUTED so videos play with sound whenever browser policy allows
 let globalMuted = false;
 let globalVolume = 1;
-let audioSessionUnlocked = false;
-let globalUnlockInstalled = false;
-let sharedSilentAudio: HTMLAudioElement | null = null;
 const muteListeners = new Set<(muted: boolean) => void>();
 const volumeListeners = new Set<(vol: number) => void>();
-const mediaUnlockListeners = new Set<() => void>();
-
-// Tiny 44-byte silent PCM WAV to unlock HTMLMediaElement unmuted playback on iOS Safari inside user gestures
-const SILENT_WAV_DATA_URI =
-  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
-
-// Prime both HTMLMediaElement (silent WAV) and WebAudio on first valid user gesture so iOS Safari unlocks audio reliably
-function unlockIOSAudioSession(): void {
-  if (typeof window === "undefined") return;
-
-  if (!audioSessionUnlocked) {
-    try {
-      if (!sharedSilentAudio) {
-        sharedSilentAudio = new Audio(SILENT_WAV_DATA_URI);
-        sharedSilentAudio.preload = "auto";
-        sharedSilentAudio.setAttribute("playsinline", "true");
-        sharedSilentAudio.setAttribute("webkit-playsinline", "true");
-      }
-      sharedSilentAudio.muted = false;
-      sharedSilentAudio.volume = 0.01;
-      const audioPlay = sharedSilentAudio.play();
-      if (audioPlay) {
-        audioPlay
-          .then(() => {
-            audioSessionUnlocked = true;
-            sharedSilentAudio?.pause();
-            if (sharedSilentAudio) sharedSilentAudio.currentTime = 0;
-          })
-          .catch(() => {
-            // Gesture did not qualify yet (e.g. scroll-only touch); stays armed for next tap
-          });
-      }
-    } catch {
-      // Ignore HTMLAudio unlock errors
-    }
-
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === "suspended") {
-          void ctx.resume().catch(() => {});
-        }
-        const buffer = ctx.createBuffer(1, 1, 22050);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        source.start(0);
-        window.setTimeout(() => {
-          void ctx.close().catch(() => {});
-        }, 500);
-      }
-    } catch {
-      // Ignore if AudioContext is restricted
-    }
-  }
-}
-
-function ensureGlobalAudioUnlockListeners(): void {
-  if (globalUnlockInstalled || typeof window === "undefined") return;
-  globalUnlockInstalled = true;
-  const onUserGesture = () => {
-    unlockIOSAudioSession();
-    mediaUnlockListeners.forEach((cb) => cb());
-  };
-  window.addEventListener("pointerdown", onUserGesture, { capture: true, passive: true });
-  window.addEventListener("touchend", onUserGesture, { capture: true, passive: true });
-  window.addEventListener("click", onUserGesture, { capture: true, passive: true });
-  window.addEventListener("keydown", onUserGesture, { capture: true, passive: true });
-}
 
 if (typeof window !== "undefined") {
-  ensureGlobalAudioUnlockListeners();
+  initGlobalMediaAudioUnlock();
 }
 
 // Exclusive video playback & modal audio coordinator (guarantees only 1 video plays at a time)
@@ -176,6 +109,7 @@ interface VideoPlayerProps {
   showFullscreen?: boolean;
   isModalPlayer?: boolean;
   compact?: boolean;
+  useSharedPool?: boolean;
   showProgressBar?: boolean;
   showVolumeSlider?: boolean;
   onExpand?: (currentTime: number) => void;
@@ -205,6 +139,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       showFullscreen = false,
       isModalPlayer = false,
       compact = false,
+      useSharedPool = false,
       showProgressBar = true,
       showVolumeSlider: allowVolumeSlider = true,
       onExpand,
@@ -213,11 +148,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     },
     ref
   ) => {
+    const ownerId = useId();
     const localRef = useRef<HTMLVideoElement>(null);
+    const sharedSlotRef = useRef<HTMLDivElement>(null);
+    const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
     const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     // Track whether this video was temporarily muted solely by browser autoplay policy (not by user)
     const policyMutedRef = useRef(false);
     const lastPolicyUnlockAtRef = useRef(0);
+    const userPausedRef = useRef(false);
 
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
@@ -225,6 +164,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [isMutedState, setIsMutedState] = useState<boolean>(
       mutedProp !== undefined ? mutedProp : globalMuted
     );
+    const [policyMutedUi, setPolicyMutedUi] = useState(false);
+    const [sharedActive, setSharedActive] = useState(false);
+    const [sharedFrameReady, setSharedFrameReady] = useState(false);
     const [volumeState, setVolumeState] = useState<number>(globalVolume);
     const [showVolumeSlider, setShowVolumeSlider] = useState(false);
     const [isDraggingVolume, setIsDraggingVolume] = useState(false);
@@ -241,6 +183,25 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+    const onPlayRef = useRef(onPlay);
+    const onPauseRef = useRef(onPause);
+    const onLoadedMetadataRef = useRef(onLoadedMetadata);
+    const fallbackStageRef = useRef(fallbackStage);
+    const initialTimeRef = useRef(initialTime);
+    const classNameRef = useRef(className);
+    const styleRef = useRef(style);
+    onPlayRef.current = onPlay;
+    onPauseRef.current = onPause;
+    onLoadedMetadataRef.current = onLoadedMetadata;
+    fallbackStageRef.current = fallbackStage;
+    initialTimeRef.current = initialTime;
+    classNameRef.current = className;
+    styleRef.current = style;
+
+    const shouldUseSharedPool = Boolean(
+      useSharedPool && autoPlay && !isModalPlayer && !compact
+    );
+
     const primarySrc = useMemo(() => getCompatibleVideoUrl(src), [src]);
     const compatibleSrc = useMemo(() => {
       if (fallbackStage === 2 && src && src !== primarySrc) return src;
@@ -248,9 +209,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, [fallbackStage, primarySrc, src]);
     const posterSrc = useMemo(() => getVideoPosterUrl(src), [src]);
 
+    const getActiveVideo = useCallback((): HTMLVideoElement | null => {
+      return sharedVideoRef.current || localRef.current;
+    }, []);
+
     useEffect(() => {
+      userPausedRef.current = false;
       setHasError(false);
       setHasFirstFrame(false);
+      setSharedFrameReady(false);
       setPosterFailed(false);
       setFallbackStage(0);
       if (retryTimerRef.current) {
@@ -265,18 +232,22 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       };
     }, [src]);
 
-    useImperativeHandle(ref, () => localRef.current as HTMLVideoElement, []);
+    useImperativeHandle(
+      ref,
+      () => getActiveVideo() as HTMLVideoElement,
+      [getActiveVideo, sharedActive]
+    );
 
     useEffect(() => {
       onMuteChange?.(isMutedState);
     }, [isMutedState, onMuteChange]);
 
     useEffect(() => {
-      onVideoElement?.(localRef.current);
+      onVideoElement?.(getActiveVideo());
       return () => {
         onVideoElement?.(null);
       };
-    }, [onVideoElement, compatibleSrc]);
+    }, [onVideoElement, compatibleSrc, sharedActive, getActiveVideo]);
 
     // Sync with global mute preference when muted prop isn't forced
     useEffect(() => {
@@ -286,6 +257,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       }
       const listener = (m: boolean) => {
         policyMutedRef.current = false;
+        setPolicyMutedUi(false);
         setIsMutedState(m);
       };
       muteListeners.add(listener);
@@ -304,82 +276,366 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, []);
 
     useEffect(() => {
+      if (sharedVideoRef.current) {
+        sharedVideoRef.current.muted = isMutedState;
+        sharedVideoRef.current.volume = volumeState;
+      }
       if (localRef.current) {
-        localRef.current.muted = isMutedState;
+        localRef.current.muted = shouldUseSharedPool ? true : isMutedState;
         localRef.current.volume = volumeState;
       }
-    }, [isMutedState, volumeState]);
+    }, [isMutedState, volumeState, sharedActive, shouldUseSharedPool]);
 
     // Set initial playback timestamp when provided (e.g. opening modal from feed)
     useEffect(() => {
       setHasError(false);
-      if (localRef.current && initialTime > 0) {
-        localRef.current.currentTime = initialTime;
+      const video = getActiveVideo();
+      if (video && initialTime > 0) {
+        video.currentTime = initialTime;
         setCurrentTime(initialTime);
       }
-    }, [initialTime, compatibleSrc]);
+    }, [initialTime, compatibleSrc, getActiveVideo]);
 
     // Attempt autoplay with sound first; only fall back to temporary mute on NotAllowedError
-    const attemptPlay = useCallback(() => {
-      const video = localRef.current;
-      if (!video) return;
-      if (!isModalPlayer && modalLockCount > 0) {
-        if (!video.paused) video.pause();
+    const attemptPlay = useCallback(
+      (targetVideo?: HTMLVideoElement | null) => {
+        const video = targetVideo ?? getActiveVideo();
+        if (!video) return;
+        if (!isModalPlayer && modalLockCount > 0) {
+          if (!video.paused) video.pause();
+          return;
+        }
+        if (!autoPlay || userPausedRef.current || video.dataset.userPaused) return;
+
+        const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
+        video.muted = desiredMuted;
+        video.volume = globalVolume;
+        setIsMutedState(desiredMuted);
+
+        const playPromise = video.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              policyMutedRef.current = false;
+              setPolicyMutedUi(false);
+              if (!video.muted) {
+                markSharedVideoUnlocked();
+              }
+            })
+            .catch((err: unknown) => {
+              const errName = err instanceof DOMException ? err.name : "";
+              if (errName === "AbortError") return;
+              // Browser blocked unmuted autoplay before first user gesture: fall back to muted play without muting global preference
+              if (!video.muted) {
+                policyMutedRef.current = true;
+                setPolicyMutedUi(true);
+                video.muted = true;
+                setIsMutedState(true);
+                video.play().catch(() => {
+                  // Will retry on onCanPlay / onLoadedData
+                });
+              }
+            });
+        }
+      },
+      [autoPlay, isModalPlayer, mutedProp, getActiveVideo]
+    );
+
+    // Claim the persistent shared <video> element when active so iOS Safari keeps unmuted playback
+    // unlocked across Reel slides, Home feed videos, and route transitions without per-video taps.
+    useEffect(() => {
+      if (!shouldUseSharedPool) {
+        if (sharedVideoRef.current) {
+          sharedVideoRef.current = null;
+          releaseSharedVideo(ownerId);
+          setSharedActive(false);
+          setSharedFrameReady(false);
+          setPolicyMutedUi(false);
+        }
         return;
       }
-      if (!autoPlay || video.dataset.userPaused) return;
+
+      const slot = sharedSlotRef.current;
+      if (!slot) return;
+
+      // Ensure the dormant local <video> never plays alongside the shared pool element
+      if (localRef.current) {
+        if (!localRef.current.paused) localRef.current.pause();
+        localRef.current.muted = true;
+      }
+
+      let disposed = false;
+      let attachedVideo: HTMLVideoElement | null = null;
+      let detachListeners: (() => void) | null = null;
+
+      const handleReleased = () => {
+        if (disposed) return;
+        disposed = true;
+        detachListeners?.();
+        detachListeners = null;
+        if (attachedVideo && activePlayingVideo === attachedVideo) {
+          activePlayingVideo = null;
+        }
+        sharedVideoRef.current = null;
+        setSharedActive(false);
+        setSharedFrameReady(false);
+        setIsPlayingState(false);
+        setIsBuffering(false);
+        setPolicyMutedUi(false);
+      };
+
+      const video = claimSharedVideo(ownerId, slot, handleReleased);
+      if (!video) return;
+      attachedVideo = video;
+      sharedVideoRef.current = video;
+
+      const expectedSrc = compatibleSrc;
+      const isCurrent = () =>
+        !disposed &&
+        sharedVideoRef.current === video &&
+        video.dataset.poolSrc === expectedSrc;
+
+      video.className = [styles.video, classNameRef.current || ""]
+        .filter(Boolean)
+        .join(" ");
+      video.style.objectFit = objectFit;
+      video.style.width = "100%";
+      video.style.height = "100%";
+      video.style.borderRadius =
+        styleRef.current?.borderRadius !== undefined
+          ? String(styleRef.current.borderRadius)
+          : "";
+      video.loop = loop;
+      video.playsInline = playsInline;
+      video.setAttribute("playsinline", "true");
+      video.setAttribute("webkit-playsinline", "true");
+      video.preload = "auto";
+      if (expectedSrc.startsWith("http")) {
+        video.crossOrigin = "anonymous";
+      } else {
+        video.removeAttribute("crossorigin");
+      }
 
       const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
       video.muted = desiredMuted;
+      video.volume = globalVolume;
       setIsMutedState(desiredMuted);
 
-      const playPromise = video.play();
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            policyMutedRef.current = false;
-          })
-          .catch((err: unknown) => {
-            const errName = err instanceof DOMException ? err.name : "";
-            if (errName === "AbortError") return;
-            // Browser blocked unmuted autoplay before first user gesture: fall back to muted play without muting global preference
-            if (!video.muted) {
-              policyMutedRef.current = true;
-              video.muted = true;
-              setIsMutedState(true);
-              video.play().catch(() => {
-                // Will retry on onCanPlay / onLoadedData
-              });
-            }
-          });
-      }
-    }, [autoPlay, isModalPlayer, mutedProp]);
+      const handleTimeUpdate = () => {
+        if (!isCurrent()) return;
+        const t = video.currentTime;
+        if (t > 0) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
+        setCurrentTime(t);
+      };
 
-    // Run autoplay / pause whenever visibility or source changes
+      const handleLoadedMetadata = (ev: Event) => {
+        if (!isCurrent()) return;
+        if (!isNaN(video.duration)) {
+          setDuration(video.duration);
+        }
+        if (initialTimeRef.current > 0 && video.currentTime < 0.1) {
+          video.currentTime = initialTimeRef.current;
+        }
+        setIsBuffering(false);
+        onLoadedMetadataRef.current?.({
+          nativeEvent: ev,
+          currentTarget: video,
+          target: video,
+        } as unknown as React.SyntheticEvent<HTMLVideoElement, Event>);
+      };
+
+      const handleLoadedData = () => {
+        if (!isCurrent()) return;
+        setHasError(false);
+        setSharedFrameReady(true);
+        setHasFirstFrame(true);
+        if (autoPlay && video.paused && !userPausedRef.current) {
+          attemptPlay(video);
+        }
+      };
+
+      const handleCanPlay = () => {
+        if (!isCurrent()) return;
+        setHasError(false);
+        setSharedFrameReady(true);
+        setHasFirstFrame(true);
+        setIsBuffering(false);
+        if (autoPlay && video.paused && !userPausedRef.current) {
+          attemptPlay(video);
+        }
+      };
+
+      const handleWaiting = () => {
+        if (!isCurrent()) return;
+        setIsBuffering(true);
+      };
+
+      const handlePlaying = () => {
+        if (!isCurrent()) return;
+        if (!isModalPlayer && modalLockCount > 0) {
+          video.pause();
+          return;
+        }
+        registerExclusiveVideoPlay(video);
+        setSharedFrameReady(true);
+        setHasFirstFrame(true);
+        setIsBuffering(false);
+        setIsPlayingState(true);
+        if (!video.muted) {
+          policyMutedRef.current = false;
+          setPolicyMutedUi(false);
+          markSharedVideoUnlocked();
+        }
+      };
+
+      const handlePlay = () => {
+        if (!isCurrent()) return;
+        if (!isModalPlayer && modalLockCount > 0) {
+          video.pause();
+          return;
+        }
+        registerExclusiveVideoPlay(video);
+        userPausedRef.current = false;
+        delete video.dataset.userPaused;
+        setIsPlayingState(true);
+        onPlayRef.current?.();
+      };
+
+      const handlePause = () => {
+        if (!isCurrent()) return;
+        setIsPlayingState(false);
+        setIsBuffering(false);
+        onPauseRef.current?.();
+      };
+
+      const handleError = () => {
+        if (!isCurrent()) return;
+        setIsBuffering(false);
+        const stage = fallbackStageRef.current;
+        if (stage === 0) {
+          setFallbackStage(1);
+          if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = setTimeout(() => {
+            if (!isCurrent()) return;
+            video.load();
+            if (autoPlay && !userPausedRef.current) {
+              attemptPlay(video);
+            }
+          }, 900);
+          return;
+        }
+        if (stage === 1 && src && src !== primarySrc) {
+          setFallbackStage(2);
+          return;
+        }
+        setHasError(true);
+      };
+
+      video.addEventListener("timeupdate", handleTimeUpdate);
+      video.addEventListener("loadedmetadata", handleLoadedMetadata);
+      video.addEventListener("loadeddata", handleLoadedData);
+      video.addEventListener("canplay", handleCanPlay);
+      video.addEventListener("waiting", handleWaiting);
+      video.addEventListener("playing", handlePlaying);
+      video.addEventListener("play", handlePlay);
+      video.addEventListener("pause", handlePause);
+      video.addEventListener("error", handleError);
+
+      detachListeners = () => {
+        video.removeEventListener("timeupdate", handleTimeUpdate);
+        video.removeEventListener("loadedmetadata", handleLoadedMetadata);
+        video.removeEventListener("loadeddata", handleLoadedData);
+        video.removeEventListener("canplay", handleCanPlay);
+        video.removeEventListener("waiting", handleWaiting);
+        video.removeEventListener("playing", handlePlaying);
+        video.removeEventListener("play", handlePlay);
+        video.removeEventListener("pause", handlePause);
+        video.removeEventListener("error", handleError);
+      };
+
+      const srcChanged = video.dataset.poolSrc !== expectedSrc;
+      if (srcChanged) {
+        setSharedFrameReady(false);
+        setHasFirstFrame(false);
+        setDuration(0);
+        setCurrentTime(0);
+        video.pause();
+        video.dataset.poolSrc = expectedSrc;
+        video.src = expectedSrc;
+        video.load();
+      } else if (video.readyState >= 2) {
+        setSharedFrameReady(true);
+        setHasFirstFrame(true);
+        if (!isNaN(video.duration) && video.duration > 0) {
+          setDuration(video.duration);
+        }
+        setCurrentTime(video.currentTime || 0);
+      }
+
+      setSharedActive(true);
+      attemptPlay(video);
+
+      return () => {
+        if (!disposed) {
+          disposed = true;
+          detachListeners?.();
+          detachListeners = null;
+          sharedVideoRef.current = null;
+          releaseSharedVideo(ownerId);
+          setSharedActive(false);
+          setSharedFrameReady(false);
+          setIsPlayingState(false);
+          setIsBuffering(false);
+          setPolicyMutedUi(false);
+        }
+      };
+    }, [
+      shouldUseSharedPool,
+      ownerId,
+      compatibleSrc,
+      loop,
+      playsInline,
+      objectFit,
+      autoPlay,
+      isModalPlayer,
+      mutedProp,
+      attemptPlay,
+      primarySrc,
+      src,
+    ]);
+
+    // Run autoplay / pause for non-pooled videos whenever visibility or source changes
     useEffect(() => {
       const video = localRef.current;
       if (!video) return;
+      if (shouldUseSharedPool) {
+        if (!video.paused) video.pause();
+        return;
+      }
       if (!isModalPlayer && modalLockCount > 0) {
         if (!video.paused) video.pause();
         return;
       }
-      if (autoPlay && !video.dataset.userPaused) {
-        attemptPlay();
+      if (autoPlay && !userPausedRef.current && !video.dataset.userPaused) {
+        attemptPlay(video);
       } else if (!autoPlay && !video.paused) {
         video.pause();
       }
-    }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay]);
+    }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay, shouldUseSharedPool]);
 
     // If browser/iOS autoplay policy forced temporary mute before a valid gesture,
     // unlock audio synchronously on pointerdown / touchend / click / keydown (preventing React re-renders from re-muting).
     useEffect(() => {
-      ensureGlobalAudioUnlockListeners();
       if (mutedProp !== undefined) return;
       const unlockAudio = () => {
-        const video = localRef.current;
+        const video = getActiveVideo();
         if (
           !video ||
           !autoPlay ||
+          userPausedRef.current ||
           video.dataset.userPaused ||
           globalMuted ||
           (!policyMutedRef.current && !video.muted && !video.paused)
@@ -393,6 +649,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.muted = false;
         video.volume = globalVolume;
         policyMutedRef.current = false;
+        setPolicyMutedUi(false);
         setIsMutedState(false);
         if (wasPolicyMuted) {
           lastPolicyUnlockAtRef.current = Date.now();
@@ -402,33 +659,36 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (playPromise !== undefined) {
           playPromise
             .then(() => {
-              audioSessionUnlocked = true;
+              markSharedVideoUnlocked();
             })
             .catch((err: unknown) => {
               const errName = err instanceof DOMException ? err.name : "";
               if (errName === "AbortError") return;
               // Gesture did not qualify for iOS unmute (e.g., passive scroll): keep muted playback running & stay armed!
               policyMutedRef.current = true;
+              setPolicyMutedUi(true);
               video.muted = true;
               setIsMutedState(true);
-              if (video.paused && autoPlay && !video.dataset.userPaused) {
+              if (
+                video.paused &&
+                autoPlay &&
+                !userPausedRef.current &&
+                !video.dataset.userPaused
+              ) {
                 video.play().catch(() => {});
               }
             });
         }
       };
 
-      mediaUnlockListeners.add(unlockAudio);
-      return () => {
-        mediaUnlockListeners.delete(unlockAudio);
-      };
-    }, [mutedProp, autoPlay, isModalPlayer]);
+      return subscribeMediaGestureUnlock(unlockAudio);
+    }, [mutedProp, autoPlay, isModalPlayer, getActiveVideo]);
 
     // Subscribe feed videos to modal lock so background videos pause when modal/story opens & resume cleanly on close
     useEffect(() => {
       if (isModalPlayer) return;
       const listener = (locked: boolean) => {
-        const video = localRef.current;
+        const video = getActiveVideo();
         if (!video) return;
         if (locked) {
           if (!video.paused) {
@@ -443,8 +703,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             setCurrentTime(lastModalVideoState.currentTime);
             lastModalVideoState = null;
           }
-          if (autoPlay && !video.dataset.userPaused) {
-            attemptPlay();
+          if (autoPlay && !userPausedRef.current && !video.dataset.userPaused) {
+            attemptPlay(video);
           }
         }
       };
@@ -452,7 +712,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return () => {
         modalLockListeners.delete(listener);
       };
-    }, [isModalPlayer, compatibleSrc, autoPlay, attemptPlay]);
+    }, [isModalPlayer, compatibleSrc, autoPlay, attemptPlay, getActiveVideo]);
 
     useEffect(() => {
       const video = localRef.current;
@@ -463,11 +723,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             activePlayingVideo = null;
           }
         }
+        releaseSharedVideo(ownerId);
         if (hideBadgeTimerRef.current) {
           clearTimeout(hideBadgeTimerRef.current);
         }
       };
-    }, []);
+    }, [ownerId]);
 
     const flashCenterBadge = useCallback(() => {
       setShowCenterBadge(true);
@@ -489,8 +750,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const togglePlayPause = useCallback(
       (e?: React.MouseEvent) => {
         e?.stopPropagation();
-        unlockIOSAudioSession();
-        const video = localRef.current;
+        primeSharedVideoOnGesture();
+        const video = getActiveVideo();
         if (!video) return;
 
         // Avoid pausing a video on the exact same tap whose touchend/capture just unlocked its policy-muted audio
@@ -503,20 +764,32 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           video.muted = false;
           video.volume = globalVolume;
           policyMutedRef.current = false;
+          setPolicyMutedUi(false);
           setIsMutedState(false);
-          void video.play().catch(() => {});
+          void video
+            .play()
+            .then(() => {
+              markSharedVideoUnlocked();
+            })
+            .catch(() => {});
           return;
         }
 
         if (video.paused) {
+          userPausedRef.current = false;
           delete video.dataset.userPaused;
           const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
           video.muted = desiredMuted;
+          video.volume = globalVolume;
           setIsMutedState(desiredMuted);
           policyMutedRef.current = false;
+          setPolicyMutedUi(false);
           video
             .play()
             .then(() => {
+              if (!video.muted) {
+                markSharedVideoUnlocked();
+              }
               flashCenterBadge();
             })
             .catch(() => {
@@ -525,50 +798,74 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               video.play().catch(() => {});
             });
         } else {
+          userPausedRef.current = true;
           video.dataset.userPaused = "true";
           video.pause();
           setShowCenterBadge(true);
         }
       },
-      [flashCenterBadge, mutedProp]
+      [flashCenterBadge, mutedProp, getActiveVideo]
     );
 
     const toggleMute = useCallback(
       (e: React.MouseEvent) => {
         e.stopPropagation();
-        unlockIOSAudioSession();
+        primeSharedVideoOnGesture();
         const nextMuted = !isMutedState;
         policyMutedRef.current = false;
+        setPolicyMutedUi(false);
         if (!nextMuted && volumeState === 0) {
           setVolumeState(0.75);
           setGlobalVolumeState(0.75);
         }
-        if (localRef.current) {
-          localRef.current.muted = nextMuted;
+        const video = getActiveVideo();
+        if (video) {
+          video.muted = nextMuted;
+          if (!nextMuted) {
+            video.volume = volumeState === 0 ? 0.75 : volumeState;
+            if (video.paused && autoPlay && !userPausedRef.current) {
+              void video
+                .play()
+                .then(() => {
+                  markSharedVideoUnlocked();
+                })
+                .catch(() => {});
+            } else if (!video.paused) {
+              markSharedVideoUnlocked();
+            }
+          }
         }
         setIsMutedState(nextMuted);
         setGlobalMutedState(nextMuted);
       },
-      [isMutedState, volumeState]
+      [isMutedState, volumeState, autoPlay, getActiveVideo]
     );
 
-    const updateVolumeFromClientY = useCallback((clientY: number) => {
-      const track = volumeTrackRef.current;
-      if (!track) return;
-      const rect = track.getBoundingClientRect();
-      const raw = (rect.bottom - clientY) / Math.max(1, rect.height);
-      const nextVol = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
-      const nextMuted = nextVol <= 0.01;
-      policyMutedRef.current = false;
-      if (localRef.current) {
-        localRef.current.volume = nextVol;
-        localRef.current.muted = nextMuted;
-      }
-      setVolumeState(nextVol);
-      setGlobalVolumeState(nextVol);
-      setIsMutedState(nextMuted);
-      setGlobalMutedState(nextMuted);
-    }, []);
+    const updateVolumeFromClientY = useCallback(
+      (clientY: number) => {
+        const track = volumeTrackRef.current;
+        if (!track) return;
+        const rect = track.getBoundingClientRect();
+        const raw = (rect.bottom - clientY) / Math.max(1, rect.height);
+        const nextVol = Math.round(Math.max(0, Math.min(1, raw)) * 100) / 100;
+        const nextMuted = nextVol <= 0.01;
+        policyMutedRef.current = false;
+        setPolicyMutedUi(false);
+        const video = getActiveVideo();
+        if (video) {
+          video.volume = nextVol;
+          video.muted = nextMuted;
+          if (!nextMuted && !video.paused) {
+            markSharedVideoUnlocked();
+          }
+        }
+        setVolumeState(nextVol);
+        setGlobalVolumeState(nextVol);
+        setIsMutedState(nextMuted);
+        setGlobalMutedState(nextMuted);
+      },
+      [getActiveVideo]
+    );
 
     const openVolumeSlider = () => {
       if (volumeCloseTimerRef.current) {
@@ -589,16 +886,18 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
       e.stopPropagation();
       const time = parseFloat(e.target.value);
-      if (localRef.current) {
-        localRef.current.currentTime = time;
+      const video = getActiveVideo();
+      if (video) {
+        video.currentTime = time;
         setCurrentTime(time);
       }
     };
 
     const handleFullscreen = (e: React.MouseEvent) => {
       e.stopPropagation();
-      if (localRef.current?.requestFullscreen) {
-        localRef.current.requestFullscreen();
+      const video = getActiveVideo();
+      if (video?.requestFullscreen) {
+        video.requestFullscreen();
       }
     };
 
@@ -640,13 +939,18 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             .filter(Boolean)
             .join(" ")}
           style={{ objectFit, ...style }}
-          muted={isMutedState}
+          muted={shouldUseSharedPool ? true : isMutedState}
           loop={loop}
           playsInline={playsInline}
-          preload={preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata")}
+          preload={
+            shouldUseSharedPool
+              ? "metadata"
+              : preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata")
+          }
           controlsList="nodownload"
           draggable={false}
           onTimeUpdate={() => {
+            if (shouldUseSharedPool) return;
             if (localRef.current) {
               const t = localRef.current.currentTime;
               if (t > 0 && !hasFirstFrame) setHasFirstFrame(true);
@@ -657,61 +961,88 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             }
           }}
           onLoadedMetadata={(e) => {
-            if (localRef.current) {
+            if (!shouldUseSharedPool && localRef.current) {
               setDuration(localRef.current.duration);
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {
                 localRef.current.currentTime = initialTime;
               }
+              setIsBuffering(false);
             }
-            setIsBuffering(false);
-            onLoadedMetadata?.(e);
+            if (!sharedActive) {
+              onLoadedMetadata?.(e);
+            }
           }}
           onLoadedData={() => {
+            if (shouldUseSharedPool) return;
             setHasError(false);
             setHasFirstFrame(true);
-            if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
-              attemptPlay();
+            if (
+              autoPlay &&
+              localRef.current?.paused &&
+              !userPausedRef.current &&
+              !localRef.current.dataset.userPaused
+            ) {
+              attemptPlay(localRef.current);
             }
           }}
           onCanPlay={() => {
+            if (shouldUseSharedPool) return;
             setHasError(false);
             setHasFirstFrame(true);
             setIsBuffering(false);
-            if (autoPlay && localRef.current?.paused && !localRef.current.dataset.userPaused) {
-              attemptPlay();
+            if (
+              autoPlay &&
+              localRef.current?.paused &&
+              !userPausedRef.current &&
+              !localRef.current.dataset.userPaused
+            ) {
+              attemptPlay(localRef.current);
             }
           }}
-          onWaiting={() => setIsBuffering(true)}
+          onWaiting={() => {
+            if (shouldUseSharedPool) return;
+            setIsBuffering(true);
+          }}
           onPlaying={() => {
+            if (shouldUseSharedPool) return;
             if (!isModalPlayer && modalLockCount > 0) {
               localRef.current?.pause();
               return;
             }
             if (localRef.current) {
               registerExclusiveVideoPlay(localRef.current);
+              if (!localRef.current.muted) {
+                policyMutedRef.current = false;
+                setPolicyMutedUi(false);
+                markSharedVideoUnlocked();
+              }
             }
             setHasFirstFrame(true);
             setIsBuffering(false);
             setIsPlayingState(true);
           }}
           onPlay={() => {
+            if (shouldUseSharedPool) return;
             if (!isModalPlayer && modalLockCount > 0) {
               localRef.current?.pause();
               return;
             }
             if (localRef.current) {
               registerExclusiveVideoPlay(localRef.current);
+              userPausedRef.current = false;
               delete localRef.current.dataset.userPaused;
             }
             setIsPlayingState(true);
             onPlay?.();
           }}
           onPause={() => {
+            if (shouldUseSharedPool) return;
             setIsPlayingState(false);
             setIsBuffering(false);
             onPause?.();
           }}
           onError={() => {
+            if (shouldUseSharedPool) return;
             setIsBuffering(false);
             // Retry once on transient network/transcode glitch, then fallback to raw URL before showing error
             if (fallbackStage === 0) {
@@ -721,7 +1052,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 const v = localRef.current;
                 if (v) {
                   v.load();
-                  if (autoPlay) attemptPlay();
+                  if (autoPlay && !userPausedRef.current) attemptPlay(v);
                 }
               }, 900);
               return;
@@ -733,6 +1064,16 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             setHasError(true);
           }}
         />
+
+        {/* Imperative host slot for the persistent iOS shared <video> pool (never contains React children) */}
+        {useSharedPool && !isModalPlayer && !compact && (
+          <div
+            ref={sharedSlotRef}
+            className={`${styles.sharedVideoSlot} ${
+              sharedActive && sharedFrameReady ? styles.sharedVideoSlotReady : ""
+            }`}
+          />
+        )}
 
         {/* Custom poster <img> overlay so mobile Safari/Chrome ALWAYS honor object-fit: cover before first frame decodes */}
         {!compact && posterSrc && !hasFirstFrame && !posterFailed && !hasError && (
@@ -808,7 +1149,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                const video = localRef.current;
+                const video = getActiveVideo();
                 const time = video ? video.currentTime : 0;
                 if (video && !video.paused) {
                   video.pause();
@@ -823,7 +1164,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             </button>
           )}
 
-          <div className={onExpand ? styles.volumeControlInline : undefined}>
+          <div className={styles.volumeControlInline}>
             {allowVolumeSlider && showVolumeSlider && (
               <div
                 className={styles.volumeSliderPill}
@@ -869,15 +1210,32 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={toggleMute}
-              className={styles.muteButton}
-              aria-label={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
-              title={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
-            >
-              {isMutedState ? <VolumeX size={14} /> : <Volume2 size={14} />}
-            </button>
+            <div className={styles.muteActionRow}>
+              {!compact &&
+                policyMutedUi &&
+                isMutedState &&
+                !globalMuted &&
+                mutedProp === undefined && (
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    className={styles.unmuteHintPill}
+                    aria-label="Chạm để bật tiếng"
+                  >
+                    Chạm để bật tiếng
+                  </button>
+                )}
+
+              <button
+                type="button"
+                onClick={toggleMute}
+                className={styles.muteButton}
+                aria-label={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
+                title={isMutedState ? "Bật âm thanh" : "Tắt âm thanh"}
+              >
+                {isMutedState ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              </button>
+            </div>
           </div>
         </div>
 

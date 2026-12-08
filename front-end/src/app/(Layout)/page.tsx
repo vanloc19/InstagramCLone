@@ -23,6 +23,14 @@ import {
   releaseVideoModalLock,
 } from "@/components/VideoPlayer";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
+import {
+  dedupeRequest,
+  getSessionFeedSeed,
+  readSWR,
+  resetSessionFeedSeed,
+  writeSWR,
+} from "@/utils/fastCache";
+import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 
 export default function Home() {
   const { posts, setPosts, handleLikeRealtime } = usePostContext();
@@ -125,20 +133,75 @@ export default function Home() {
   const notificationItem = navItems.find((item) => item.label === "Thông báo");
   const hasUnreadNotifications = useUnreadNotifications();
 
-  // Load posts đầu tiên (guarded against StrictMode duplicate mount fetch)
+  // Load posts đầu tiên (instant SWR hydration + fresh rotated feed + proactive media prefetch)
+  const homeSeedRef = useRef<number>(getSessionFeedSeed("home"));
   const initialFetchingRef = useRef(false);
   useEffect(() => {
     if (initialFetchingRef.current) return;
     initialFetchingRef.current = true;
+    const seed = homeSeedRef.current;
+    const sessionCacheKey = `home:page1:${seed}`;
+
+    // Instant paint if PostContext already holds posts OR persisted SWR cache exists
+    const cachedSession = readSWR<{ posts: Post[]; hasMore: boolean }>(
+      sessionCacheKey,
+      120_000
+    );
+    const cachedLatest =
+      cachedSession ||
+      readSWR<{ posts: Post[]; hasMore: boolean }>("home:latest", 600_000);
+
+    let hadInstantData = postsRef.current.length > 0;
+    if (!hadInstantData && cachedLatest?.data?.posts?.length) {
+      setPosts(cachedLatest.data.posts);
+      setHasMore(Boolean(cachedLatest.data.hasMore));
+      setPage(1);
+      setLoading(false);
+      hadInstantData = true;
+      prefetchHomePostsWindow(cachedLatest.data.posts, 0, 8);
+    } else if (hadInstantData) {
+      setLoading(false);
+      prefetchHomePostsWindow(postsRef.current, 0, 8);
+    }
+
+    if (cachedSession?.isFresh && hadInstantData) {
+      initialFetchingRef.current = false;
+      return;
+    }
+
     async function fetchPosts() {
       try {
-        setLoading(true);
-        const response = await getHomePosts(1, limit);
-        setPosts(response.posts);
-        setHasMore(response.hasMore);
+        if (!hadInstantData) setLoading(true);
+        const response = await dedupeRequest(
+          `req:home:1:${seed}`,
+          () => getHomePosts(1, limit, seed)
+        );
+        const fetchedPosts: Post[] = Array.isArray(response?.posts)
+          ? response.posts
+          : [];
+        setPosts(fetchedPosts);
+        setHasMore(Boolean(response?.hasMore));
         setPage(1);
+        if (fetchedPosts.length > 0) {
+          writeSWR(
+            sessionCacheKey,
+            { posts: fetchedPosts, hasMore: Boolean(response?.hasMore) },
+            { persist: false }
+          );
+          writeSWR(
+            "home:latest",
+            {
+              posts: fetchedPosts.slice(0, 12),
+              hasMore: Boolean(response?.hasMore),
+            },
+            { persist: true }
+          );
+          prefetchHomePostsWindow(fetchedPosts, 0, 8);
+        }
       } catch (err) {
-        setError((err as Error).message);
+        if (!hadInstantData) {
+          setError((err as Error).message);
+        }
       } finally {
         initialFetchingRef.current = false;
         setLoading(false);
@@ -147,7 +210,7 @@ export default function Home() {
     fetchPosts();
   }, [setPosts, limit]);
 
-  // Optimized load more with synchronous ref lock
+  // Optimized load more with synchronous ref lock (consistent session seed)
   const loadMorePosts = useCallback(async () => {
     if (!hasMoreRef.current || loadingMoreRef.current || loadingRef.current) {
       return;
@@ -157,10 +220,14 @@ export default function Home() {
     try {
       setLoadingMore(true);
       const nextPage = pageRef.current + 1;
-      const response = await getHomePosts(nextPage, limit);
+      const seed = homeSeedRef.current;
+      const response = await dedupeRequest(
+        `req:home:${nextPage}:${seed}`,
+        () => getHomePosts(nextPage, limit, seed)
+      );
 
       const existingIds = new Set(postsRef.current.map((post) => post._id));
-      const newPosts = response.posts.filter(
+      const newPosts: Post[] = (response.posts || []).filter(
         (post: { _id: string }) => !existingIds.has(post._id)
       );
 
@@ -168,6 +235,7 @@ export default function Home() {
         setPosts((prev) => [...prev, ...newPosts]);
         setPage(nextPage);
         pageRef.current = nextPage;
+        prefetchHomePostsWindow(newPosts, 0, 6);
       }
 
       setHasMore(response.hasMore);
@@ -196,7 +264,9 @@ export default function Home() {
   const handlePostDeleted = async () => {
     try {
       setLoading(true);
-      const response = await getHomePosts(1, limit);
+      const nextSeed = resetSessionFeedSeed("home");
+      homeSeedRef.current = nextSeed;
+      const response = await getHomePosts(1, limit, nextSeed);
       setPosts(response.posts);
       setHasMore(response.hasMore);
       setPage(1);

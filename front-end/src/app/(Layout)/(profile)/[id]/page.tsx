@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import ProfileClient from "./ProfileClient";
 import { fetchPublicProfileSeo } from "@/lib/postSeo";
@@ -109,84 +110,88 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProfilePage({ params }: ProfilePageProps) {
-  const { id } = await params;
-  const decodedId = decodeURIComponent(id);
+async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
   const siteUrl = getSiteUrl();
   const profile = await fetchPublicProfileSeo(decodedId);
+  if (!profile) return null;
 
-  const profileUrl = profile
-    ? `${siteUrl}/${encodeURIComponent(profile.username)}`
-    : `${siteUrl}/${encodeURIComponent(decodedId)}`;
+  const profileUrl = `${siteUrl}/${encodeURIComponent(profile.username)}`;
 
-  const jsonLd = profile
-    ? {
-        "@context": "https://schema.org",
-        "@type": "ProfilePage",
-        "@id": profileUrl,
-        url: profileUrl,
-        ...(profile.updatedAt ? { dateModified: profile.updatedAt } : {}),
-        mainEntity: {
-          "@type": "Person",
-          name: profile.fullName || profile.username,
-          alternateName: `@${profile.username}`,
-          identifier: profile.username,
-          url: profileUrl,
-          ...(profile.bio ? { description: profile.bio } : {}),
-          ...(profile.profilePicture ? { image: profile.profilePicture } : {}),
-          interactionStatistic: [
-            {
-              "@type": "InteractionCounter",
-              interactionType: "https://schema.org/FollowAction",
-              userInteractionCount: profile.followersCount,
-            },
-          ],
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ProfilePage",
+    "@id": profileUrl,
+    url: profileUrl,
+    ...(profile.updatedAt ? { dateModified: profile.updatedAt } : {}),
+    mainEntity: {
+      "@type": "Person",
+      name: profile.fullName || profile.username,
+      alternateName: `@${profile.username}`,
+      identifier: profile.username,
+      url: profileUrl,
+      ...(profile.bio ? { description: profile.bio } : {}),
+      ...(profile.profilePicture ? { image: profile.profilePicture } : {}),
+      interactionStatistic: [
+        {
+          "@type": "InteractionCounter",
+          interactionType: "https://schema.org/FollowAction",
+          userInteractionCount: profile.followersCount,
         },
-        publisher: {
-          "@id": `${siteUrl}/#organization`,
-        },
-      }
-    : null;
+      ],
+    },
+    publisher: {
+      "@id": `${siteUrl}/#organization`,
+    },
+  };
 
   return (
     <>
-      {jsonLd && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
-        />
-      )}
-      {profile && (
-        <section className="sr-only" aria-label={`Hồ sơ công khai ${profile.username}`}>
-          <h1>
-            {profile.fullName || profile.username} (@{profile.username}) trên {SITE_NAME}
-          </h1>
-          {profile.bio && <p>{profile.bio}</p>}
-          <p>
-            {profile.postsCount} bài viết • {profile.followersCount} người theo dõi •{" "}
-            {profile.followingCount} đang theo dõi
-          </p>
-          {profile.recentPosts.length > 0 && (
-            <nav aria-label={`Bài viết công khai của ${profile.username}`}>
-              <ul>
-                {profile.recentPosts.map((post) => (
-                  <li key={post._id}>
-                    <Link
-                      href={
-                        post.type === "video"
-                          ? `/reels/${encodeURIComponent(post._id)}`
-                          : `/post/${encodeURIComponent(post._id)}`
-                      }
-                    >
-                      {post.caption || `Bài viết của @${profile.username}`}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          )}
-        </section>
-      )}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+      />
+      <section className="sr-only" aria-label={`Hồ sơ công khai ${profile.username}`}>
+        <h1>
+          {profile.fullName || profile.username} (@{profile.username}) trên {SITE_NAME}
+        </h1>
+        {profile.bio && <p>{profile.bio}</p>}
+        <p>
+          {profile.postsCount} bài viết • {profile.followersCount} người theo dõi •{" "}
+          {profile.followingCount} đang theo dõi
+        </p>
+        {profile.recentPosts.length > 0 && (
+          <nav aria-label={`Bài viết công khai của ${profile.username}`}>
+            <ul>
+              {profile.recentPosts.map((post) => (
+                <li key={post._id}>
+                  <Link
+                    href={
+                      post.type === "video"
+                        ? `/reels/${encodeURIComponent(post._id)}`
+                        : `/post/${encodeURIComponent(post._id)}`
+                    }
+                  >
+                    {post.caption || `Bài viết của @${profile.username}`}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </section>
+    </>
+  );
+}
+
+export default async function ProfilePage({ params }: ProfilePageProps) {
+  const { id } = await params;
+  const decodedId = decodeURIComponent(id);
+
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ProfileSeoMarkup decodedId={decodedId} />
+      </Suspense>
       <ProfileClient />
     </>
   );

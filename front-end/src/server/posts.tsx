@@ -1,6 +1,7 @@
 // server/posts.tsx
 
 import { getAuthToken } from "./auth";
+import { invalidateSWR } from "@/utils/fastCache";
 
 const createAuthHeaders = (): Record<string, string> => {
   const headers: Record<string, string> = {};
@@ -25,7 +26,12 @@ export const createPost = async (formData: FormData) => {
     throw error; // Rethrow the error object from the server
   }
 
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };
 
 export const getUserPosts = async ({
@@ -91,7 +97,12 @@ export const deletePostById = async (postId: string) => {
     throw error; // Rethrow the error object from the server
   }
 
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };
 
 // === COMMENT SECTION: ONLY USE API FOR INITIAL LOAD ===
@@ -133,7 +144,12 @@ export const addCommentToPost = async (
     const errorData = await res.json();
     throw errorData;
   }
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };
 
 /**
@@ -190,23 +206,37 @@ export const likePost = async (postId: string) => {
     throw error;
   }
 
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };
 
-export const getReels = async (page = 1, limit = 12) => {
-  const res = await fetch(`${BASE_URL}/reels?page=${page}&limit=${limit}`, {
-    method: "GET",
-    headers: createAuthHeaders(),
-    credentials: "include",
-    cache: "no-store",
-  });
+export const getReels = async (page = 1, limit = 14, seed?: number) => {
+  const seedQuery = seed ? `&seed=${encodeURIComponent(String(seed))}` : "";
+  const res = await fetch(
+    `${BASE_URL}/reels?page=${page}&limit=${limit}${seedQuery}`,
+    {
+      method: "GET",
+      headers: createAuthHeaders(),
+      credentials: "include",
+      cache: "no-store",
+    }
+  );
 
   if (!res.ok) {
     const error = await res.json().catch(() => ({ message: "Không thể tải Reels" }));
     throw error;
   }
 
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };
 
 export const getExplorePosts = async (page = 1, limit = 24) => {
@@ -224,5 +254,10 @@ export const getExplorePosts = async (page = 1, limit = 24) => {
     throw error;
   }
 
-  return res.json();
+  const data = await res.json();
+  invalidateSWR("home:");
+  invalidateSWR("reels:");
+  invalidateSWR("profilePosts:");
+  invalidateSWR("profile:");
+  return data;
 };

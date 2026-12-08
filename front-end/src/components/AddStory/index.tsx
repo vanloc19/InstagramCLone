@@ -9,9 +9,14 @@ import IsProfile from "../isProfile";
 import { useUser } from "@/app/hooks/useUser";
 import {
   deleteHighlight,
-  getUserHighlights,
   type Highlight,
 } from "@/server/highlights";
+import { readSWR } from "@/utils/fastCache";
+import {
+  fetchAndCacheHighlights,
+  getProfileHighlightsCacheKey,
+  PROFILE_HIGHLIGHTS_TTL_MS,
+} from "@/utils/profilePrefetch";
 import HighlightViewerModal from "./HighlightViewerModal";
 import HighlightEditorModal from "./HighlightEditorModal";
 
@@ -22,8 +27,17 @@ interface AddStoryProps {
 
 export default function AddStory({ profileId, username }: AddStoryProps) {
   const { user } = useUser();
-  const [highlights, setHighlights] = useState<Highlight[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialKey = username || profileId;
+  const initialHighlights = initialKey
+    ? readSWR<Highlight[]>(
+        getProfileHighlightsCacheKey(initialKey),
+        PROFILE_HIGHLIGHTS_TTL_MS
+      )?.data
+    : undefined;
+  const [highlights, setHighlights] = useState<Highlight[]>(
+    initialHighlights || []
+  );
+  const [loading, setLoading] = useState(!initialHighlights);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [showEditor, setShowEditor] = useState(false);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
@@ -61,13 +75,22 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    void getUserHighlights(key)
+    const cached = readSWR<Highlight[]>(
+      getProfileHighlightsCacheKey(key),
+      PROFILE_HIGHLIGHTS_TTL_MS
+    );
+    if (cached && Array.isArray(cached.data)) {
+      setHighlights(cached.data);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    void fetchAndCacheHighlights(key)
       .then((list) => {
         if (!cancelled) setHighlights(list);
       })
       .catch(() => {
-        if (!cancelled) setHighlights([]);
+        if (!cancelled && !cached) setHighlights([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

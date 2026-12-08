@@ -22,6 +22,8 @@ import VideoPlayer from "@/components/VideoPlayer";
 import { getVideoPosterUrl } from "@/utils/mediaUrl";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
+import { prefetchProfileBundle } from "@/utils/profilePrefetch";
+import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 
 type AuthorType = Post["author"];
 
@@ -250,6 +252,8 @@ const PostItem = memo(
             <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[#f5f5f5]">
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
+                onPointerEnter={() => prefetchProfileBundle(post.author.username)}
+                onTouchStart={() => prefetchProfileBundle(post.author.username)}
                 onClick={(e) => {
                   e.stopPropagation();
                   onUserClick(post.author.username);
@@ -389,6 +393,7 @@ const PostItem = memo(
                     autoPlay={isVisible}
                     loop
                     playsInline
+                    useSharedPool
                     objectFit="cover"
                     onVideoElement={setActiveVideoEl}
                     onLoadedMetadata={(e) => {
@@ -561,7 +566,7 @@ export default function HomeUi({
           return changed ? newVisible : prev;
         });
       },
-      { threshold: 0.35 }
+      { threshold: 0.55 }
     );
 
     Object.keys(postRefs.current).forEach((postId) => {
@@ -575,6 +580,16 @@ export default function HomeUi({
       observer.disconnect();
     };
   }, [postIdsKey]);
+
+  // Proactively warm upcoming Home feed posts/videos whenever viewport advances
+  useEffect(() => {
+    if (visiblePosts.length === 0 || posts.length === 0) return;
+    const lastVisibleId = visiblePosts[visiblePosts.length - 1];
+    const idx = posts.findIndex((p) => p._id === lastVisibleId);
+    if (idx !== -1) {
+      prefetchHomePostsWindow(posts, idx + 1, 6);
+    }
+  }, [visiblePosts, posts]);
 
   // Socket rooms cho realtime updates
   useEffect(() => {

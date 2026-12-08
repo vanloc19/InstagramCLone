@@ -15,6 +15,8 @@ import { getStoriesByUser } from "@/server/story";
 import StoryModal from "@/components/Modal/Story/StoryModal";
 import type { Story, StoryMusicInfo } from "@/types/story.type";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
+import { prefetchStoryItems } from "@/utils/mediaPrefetch";
+import { dedupeRequest } from "@/utils/fastCache";
 
 // Tiny 44-byte silent PCM WAV to unlock unmuted autoplay inside user click gestures before async story API resolves
 const SILENT_WAV_DATA_URI =
@@ -51,6 +53,7 @@ interface StoryContextType {
     initialIndex?: number,
     authorQueue?: StoryAuthorType[]
   ) => Promise<void>;
+  prefetchStoryAuthors: (authors: StoryAuthorType[], maxCount?: number) => void;
   isLoading: boolean;
   isAuthorViewed: (authorId: string, fallbackViewed?: boolean) => boolean;
   viewedStatusVersion: number;
@@ -118,9 +121,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     story: StoryModalItem;
   } | null>(null);
 
-  // Cache prefetched stories by authorId so user-to-user transitions are instantaneous (0ms)
+  // Cache prefetched stories by authorId with TTL so opening & user-to-user transitions are instantaneous (0ms)
   const prefetchedByAuthorRef = useRef<Record<string, StoryModalItem[]>>({});
+  const prefetchedAtRef = useRef<Record<string, number>>({});
   const activeAuthorIdRef = useRef<string | null>(null);
+  const STORY_PREFETCH_TTL_MS = 90_000;
   // Always-mounted <audio> element at provider root so user-click autoplay unlocks BEFORE async API fetches finish
   const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -160,9 +165,14 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const loadAuthorStories = useCallback(
-    async (author: StoryAuthorType): Promise<StoryModalItem[]> => {
+    async (
+      author: StoryAuthorType,
+      options: { forceFresh?: boolean } = {}
+    ): Promise<StoryModalItem[]> => {
       const cached = prefetchedByAuthorRef.current[author._id];
-      if (cached && cached.length > 0) {
+      const fetchedAt = prefetchedAtRef.current[author._id] || 0;
+      const isFresh = Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS;
+      if (!options.forceFresh && cached && cached.length > 0 && isFresh) {
         return cached;
       }
       const result = await dispatch(getStoryById(author._id));
@@ -170,12 +180,53 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         const transformed = transformRawStories(result.payload);
         if (transformed.length > 0) {
           prefetchedByAuthorRef.current[author._id] = transformed;
+          prefetchedAtRef.current[author._id] = Date.now();
+          prefetchStoryItems(transformed, 0, 8);
         }
         return transformed;
       }
-      return [];
+      return cached || [];
     },
     [dispatch]
+  );
+
+  // Warm upcoming authors' story metadata + media (images, ~5-10s video opening chunks, music audio)
+  const warmSingleAuthor = useCallback(
+    (author: StoryAuthorType, mediaCount = 4): Promise<StoryModalItem[]> => {
+      const cached = prefetchedByAuthorRef.current[author._id];
+      const fetchedAt = prefetchedAtRef.current[author._id] || 0;
+      if (
+        cached &&
+        cached.length > 0 &&
+        Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS
+      ) {
+        prefetchStoryItems(cached, 0, mediaCount);
+        return Promise.resolve(cached);
+      }
+
+      return dedupeRequest(`req:storyAuthor:${author._id}`, async () => {
+        const raw = await getStoriesByUser(author._id);
+        const list = transformRawStories(raw);
+        if (list.length > 0) {
+          prefetchedByAuthorRef.current[author._id] = list;
+          prefetchedAtRef.current[author._id] = Date.now();
+          prefetchStoryItems(list, 0, mediaCount);
+        }
+        return list;
+      }).catch(() => []);
+    },
+    []
+  );
+
+  const prefetchStoryAuthors = useCallback(
+    (authors: StoryAuthorType[], maxCount = 5) => {
+      if (!Array.isArray(authors) || authors.length === 0) return;
+      authors.slice(0, maxCount).forEach((author, idx) => {
+        if (!author?._id) return;
+        void warmSingleAuthor(author, idx < 2 ? 4 : 2);
+      });
+    },
+    [warmSingleAuthor]
   );
 
   const prefetchAdjacentAuthor = useCallback(
@@ -188,6 +239,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
 
+      // Lookahead 6 upcoming story authors (TikTok-style) + 1 previous author
       const nextAuthor = queue[idx + 1] || null;
       if (!nextAuthor) {
         setNextAuthorPreview(null);
@@ -195,20 +247,22 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         const cachedNext = prefetchedByAuthorRef.current[nextAuthor._id];
         if (cachedNext && cachedNext.length > 0) {
           setNextAuthorPreview({ author: nextAuthor, story: cachedNext[0] });
+          prefetchStoryItems(cachedNext, 0, 6);
         } else {
           setNextAuthorPreview(null);
-          getStoriesByUser(nextAuthor._id)
-            .then((raw) => {
-              const list = transformRawStories(raw);
-              if (list.length > 0) {
-                prefetchedByAuthorRef.current[nextAuthor._id] = list;
-                if (activeAuthorIdRef.current === currentAuthorId) {
-                  setNextAuthorPreview({ author: nextAuthor, story: list[0] });
-                }
-              }
-            })
-            .catch(() => {});
+          void warmSingleAuthor(nextAuthor, 6).then((list) => {
+            if (list.length > 0 && activeAuthorIdRef.current === currentAuthorId) {
+              setNextAuthorPreview({ author: nextAuthor, story: list[0] });
+            }
+          });
         }
+      }
+
+      // Prefetch authors +2 .. +6 ahead in background
+      for (let offset = 2; offset <= 6; offset++) {
+        const upcoming = queue[idx + offset];
+        if (!upcoming?._id) break;
+        void warmSingleAuthor(upcoming, offset <= 3 ? 4 : 2);
       }
 
       const prevAuthor = queue[idx - 1] || null;
@@ -223,24 +277,18 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
           });
         } else {
           setPrevAuthorPreview(null);
-          getStoriesByUser(prevAuthor._id)
-            .then((raw) => {
-              const list = transformRawStories(raw);
-              if (list.length > 0) {
-                prefetchedByAuthorRef.current[prevAuthor._id] = list;
-                if (activeAuthorIdRef.current === currentAuthorId) {
-                  setPrevAuthorPreview({
-                    author: prevAuthor,
-                    story: list[list.length - 1],
-                  });
-                }
-              }
-            })
-            .catch(() => {});
+          void warmSingleAuthor(prevAuthor, 2).then((list) => {
+            if (list.length > 0 && activeAuthorIdRef.current === currentAuthorId) {
+              setPrevAuthorPreview({
+                author: prevAuthor,
+                story: list[list.length - 1],
+              });
+            }
+          });
         }
       }
     },
-    []
+    [warmSingleAuthor]
   );
 
   const applyAuthorStories = useCallback(
@@ -263,6 +311,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         Math.max(0, Math.min(startIndex, transformed.length - 1))
       );
       setShowModal(true);
+      // Warm remaining slides of the current author immediately
+      prefetchStoryItems(transformed, Math.max(0, startIndex + 1), 8);
       prefetchAdjacentAuthor(queue, author._id);
     },
     [prefetchAdjacentAuthor]
@@ -288,14 +338,28 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         : [author, ...resolvedQueue];
 
       setAuthorQueue(finalQueue);
-      setIsLoading(true);
       setModalAuthor(author);
       setModalInitialIndex(initialIndex);
 
+      // Instant 0ms open if already prefetched, with silent background revalidation when stale
+      const existingCached = prefetchedByAuthorRef.current[author._id];
+      const fetchedAt = prefetchedAtRef.current[author._id] || 0;
+      const isFresh = Date.now() - fetchedAt <= STORY_PREFETCH_TTL_MS;
+      if (existingCached && existingCached.length > 0) {
+        applyAuthorStories(author, existingCached, initialIndex, finalQueue);
+        if (!isFresh) {
+          void loadAuthorStories(author, { forceFresh: true }).then((fresh) => {
+            if (fresh.length > 0 && activeAuthorIdRef.current === author._id) {
+              setModalStories(fresh);
+            }
+          });
+        }
+        return;
+      }
+
+      setIsLoading(true);
       try {
-        // Always fetch fresh on initial open (clears stale cache for this user)
-        delete prefetchedByAuthorRef.current[author._id];
-        const transformed = await loadAuthorStories(author);
+        const transformed = await loadAuthorStories(author, { forceFresh: true });
         if (transformed.length > 0) {
           applyAuthorStories(author, transformed, initialIndex, finalQueue);
         } else {
@@ -373,7 +437,13 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
 
   return (
     <StoryContext.Provider
-      value={{ openStory, isLoading, isAuthorViewed, viewedStatusVersion }}
+      value={{
+        openStory,
+        prefetchStoryAuthors,
+        isLoading,
+        isAuthorViewed,
+        viewedStatusVersion,
+      }}
     >
       {children}
       <audio

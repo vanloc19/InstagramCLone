@@ -1,5 +1,6 @@
 import User from "../models/user.model.js";
 import Post from "../models/post.model.js";
+import Story from "../models/story.model.js";
 import cloudinary from "../config/cloudinary.config.js";
 import { uploadImage } from "../utils/cloudinaryUpload.js";
 import mongoose from "mongoose";
@@ -12,6 +13,12 @@ import {
 import { getVirtualStoryStatusMap } from "../helper/virtualStories.js";
 import { ensureVirtualUserDoc } from "../helper/virtualMessengerSeed.js";
 import { createNotification } from "../server/notification.service.js";
+import {
+  getCache,
+  setCache,
+  invalidateUserCaches,
+  invalidateFeedCaches,
+} from "../utils/responseCache.js";
 
 function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 40) {
   const pool = [...VIRTUAL_USERS, ...EXTENDED_USERS];
@@ -365,6 +372,12 @@ export const getPublicSitemapUsers = async (req, res) => {
 export const getUser = async (req, res) => {
   try {
     const { identifier } = req.params;
+    const viewerId = req.user?.id?.toString() || null;
+    const cacheKey = `user:profile:${String(identifier || "").toLowerCase()}:${viewerId || "anon"}`;
+    const cachedProfile = getCache(cacheKey);
+    if (cachedProfile !== undefined) {
+      return res.status(200).json(cachedProfile);
+    }
 
     let user = null;
     const isValidObjectId = mongoose.Types.ObjectId.isValid(identifier);
@@ -401,11 +414,10 @@ export const getUser = async (req, res) => {
           )
           .lean();
         if (!user) {
-          const viewerId = req.user?.id?.toString() || null;
           const virtualStoryStatus = getVirtualStoryStatusMap(viewerId).get(
             virtualUser.username
           );
-          return res.status(200).json({
+          const payload = {
             success: true,
             user: sanitizePublicUserProfile({
               ...virtualUser,
@@ -413,7 +425,9 @@ export const getUser = async (req, res) => {
               hasStories: Boolean(virtualStoryStatus?.hasStory),
               hasViewedStories: Boolean(virtualStoryStatus?.hasViewedStories),
             }),
-          });
+          };
+          setCache(cacheKey, payload, 45_000);
+          return res.status(200).json(payload);
         }
       } else {
         return res.status(404).json({
@@ -423,11 +437,21 @@ export const getUser = async (req, res) => {
       }
     }
 
-    // Đồng bộ danh sách post thật + virtual creator nếu là tài khoản cộng đồng đã seed
-    const realPosts = await Post.find({ author: user._id })
-      .select("_id")
-      .lean();
-    const viewerId = req.user?.id?.toString() || null;
+    // Đồng bộ danh sách post thật + story đang hoạt động SONG SONG
+    const now = new Date();
+    const storyFilter = {
+      author: user._id,
+      isArchived: false,
+    };
+    if (user.username !== "vanloc19_6") {
+      storyFilter.expiresAt = { $gt: now };
+    }
+
+    const [realPosts, activeUserStories] = await Promise.all([
+      Post.find({ author: user._id }).select("_id").lean(),
+      Story.find(storyFilter).select("_id viewers").lean(),
+    ]);
+
     const isSeededVirtual = Boolean(
       user.email?.endsWith("@virtual.ig.local") || user.isFake || user.isVirtual
     );
@@ -467,19 +491,6 @@ export const getUser = async (req, res) => {
     user.archivedStoriesCount = user.archivedStories.length;
     user.archivedStories.sort((a, b) => b.createdAt - a.createdAt);
 
-    const now = new Date();
-    const storyModel = (await import("../models/story.model.js")).default;
-    const storyFilter = {
-      author: user._id,
-      isArchived: false,
-    };
-    if (user.username !== "vanloc19_6") {
-      storyFilter.expiresAt = { $gt: now };
-    }
-    const activeUserStories = await storyModel
-      .find(storyFilter)
-      .select("_id viewers")
-      .lean();
     const virtualStoryStatus = virtualMeta
       ? getVirtualStoryStatusMap(viewerId).get(user.username)
       : null;
@@ -502,12 +513,14 @@ export const getUser = async (req, res) => {
       user.isPrivate && !isOwner && !user.isFollowing
     );
 
-    res.status(200).json({
+    const payload = {
       success: true,
       user: isOwner
         ? user
         : sanitizePublicUserProfile(user, { hidePrivateContent }),
-    });
+    };
+    setCache(cacheKey, payload, 30_000);
+    res.status(200).json(payload);
   } catch (error) {
     console.error("Lỗi khi lấy thông tin người dùng:", error);
     res.status(500).json({
@@ -562,6 +575,9 @@ export const uploadAvatar = async (req, res) => {
       profilePicture: updatedUser.profilePicture,
       user: updatedUser,
     });
+    invalidateUserCaches(userId);
+    if (updatedUser?.username) invalidateUserCaches(updatedUser.username);
+    invalidateFeedCaches();
   } catch (error) {
     console.error("Lỗi khi upload avatar:", error);
     res
@@ -599,6 +615,9 @@ export const deleteAvatar = async (req, res) => {
       profilePicture: userResponse.profilePicture,
       user: userResponse,
     });
+    invalidateUserCaches(userId);
+    if (userResponse?.username) invalidateUserCaches(userResponse.username);
+    invalidateFeedCaches();
   } catch (error) {
     console.error("Lỗi khi xóa avatar:", error);
     res
@@ -625,6 +644,9 @@ export const updateBio = async (req, res) => {
         .status(404)
         .json({ success: false, message: "Không tìm thấy người dùng" });
     }
+
+    invalidateUserCaches(userId);
+    if (updatedUser?.username) invalidateUserCaches(updatedUser.username);
 
     res.status(200).json({
       success: true,
@@ -829,6 +851,11 @@ export const updateProfile = async (req, res) => {
       .select("-password")
       .lean();
 
+    invalidateUserCaches(userId);
+    if (currentUser?.username) invalidateUserCaches(currentUser.username);
+    if (updatedUser?.username) invalidateUserCaches(updatedUser.username);
+    invalidateFeedCaches();
+
     return res.status(200).json({
       success: true,
       message: "Đã lưu thay đổi",
@@ -984,6 +1011,10 @@ export const toggleFollowUser = async (req, res) => {
         fromUser: currentUserId,
       });
     }
+
+    invalidateUserCaches(currentUserId);
+    invalidateUserCaches(targetUser._id.toString());
+    if (targetUser.username) invalidateUserCaches(targetUser.username);
 
     return res.status(200).json({
       success: true,

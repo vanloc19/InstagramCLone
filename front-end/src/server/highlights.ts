@@ -1,5 +1,7 @@
 "use client";
 
+import { invalidateSWR } from "@/utils/fastCache";
+
 const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/highlights`;
 
 export type HighlightItem = {
@@ -84,6 +86,7 @@ export async function createHighlight(payload: {
   if (!res.ok || !data?.highlight) {
     throw new Error(data?.message || "Không thể tạo tin nổi bật");
   }
+  invalidateSWR("profileHighlights:");
   return data.highlight;
 }
 
@@ -125,6 +128,7 @@ export async function updateHighlight(
   if (!res.ok) {
     throw new Error(data?.message || "Không thể cập nhật tin nổi bật");
   }
+  invalidateSWR("profileHighlights:");
   return data;
 }
 
@@ -138,4 +142,5 @@ export async function deleteHighlight(id: string): Promise<void> {
     const data = await res.json().catch(() => ({}));
     throw new Error(data?.message || "Không thể xóa tin nổi bật");
   }
+  invalidateSWR("profileHighlights:");
 }

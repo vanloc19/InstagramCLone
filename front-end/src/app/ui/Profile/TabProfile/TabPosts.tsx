@@ -3,7 +3,6 @@ import { usePost } from "@/app/hooks/usePost";
 import Image from "next/image";
 import { Camera, Clapperboard, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getUserPosts } from "@/server/posts";
 import { User } from "@/types/user.type";
 import PostModal from "@/components/Modal/Post/PostModal";
 import { getVideoPosterUrl, getCompatibleVideoUrl } from "@/utils/mediaUrl";
@@ -11,6 +10,12 @@ import { useDelayedLoading } from "@/app/hooks/useDelayedLoading";
 import { POST_CREATED_EVENT } from "@/contexts/PostContext";
 import { socketService } from "@/server/socket";
 import type { Post } from "@/types/home.type";
+import { readSWR, writeSWR } from "@/utils/fastCache";
+import {
+  fetchAndCacheProfilePosts,
+  getProfilePostsCacheKey,
+  PROFILE_POSTS_TTL_MS,
+} from "@/utils/profilePrefetch";
 
 type GridPost = {
   _id: string;
@@ -55,15 +60,25 @@ function formatGridStat(value: number): string {
   return value.toLocaleString("vi-VN");
 }
 
-const userPostsCache = new Map<string, GridPost[]>();
-
 const PostSkeleton = () => (
   <div className={`${styles.postTile} ig-skeleton`} />
 );
 
+function readCachedUserPosts(user: User): GridPost[] | undefined {
+  const keys = [user?.username, user?._id].filter(Boolean) as string[];
+  for (const k of keys) {
+    const hit = readSWR<GridPost[]>(
+      getProfilePostsCacheKey(k),
+      PROFILE_POSTS_TTL_MS
+    );
+    if (hit && Array.isArray(hit.data)) return hit.data;
+  }
+  return undefined;
+}
+
 export default function TabPosts({ user }: { user: User }) {
-  const cacheKey = user?._id || user?.username || "";
-  const cachedPosts = cacheKey ? userPostsCache.get(cacheKey) : undefined;
+  const cacheKey = user?.username || user?._id || "";
+  const cachedPosts = cacheKey ? readCachedUserPosts(user) : undefined;
 
   const {
     selectedPost,
@@ -84,7 +99,7 @@ export default function TabPosts({ user }: { user: User }) {
 
   useEffect(() => {
     let cancelled = false;
-    const existing = cacheKey ? userPostsCache.get(cacheKey) : undefined;
+    const existing = cacheKey ? readCachedUserPosts(user) : undefined;
     if (existing) {
       setPosts(existing);
       setIsLoading(false);
@@ -94,15 +109,11 @@ export default function TabPosts({ user }: { user: User }) {
 
     const fetchPosts = async () => {
       try {
-        const data = await getUserPosts({
+        const list = await fetchAndCacheProfilePosts<GridPost>({
           userId: user._id,
           username: user.username,
         });
         if (!cancelled) {
-          const list = Array.isArray(data) ? data : [];
-          if (cacheKey) {
-            userPostsCache.set(cacheKey, list);
-          }
           setPosts(list);
         }
       } catch {
@@ -123,7 +134,7 @@ export default function TabPosts({ user }: { user: User }) {
     return () => {
       cancelled = true;
     };
-  }, [cacheKey, user?._id, user?.username]);
+  }, [cacheKey, user]);
 
   // Realtime prepend newly created posts belonging to this profile without page reload
   useEffect(() => {
@@ -153,7 +164,9 @@ export default function TabPosts({ user }: { user: User }) {
       setPosts((prev) => {
         if (prev.some((p) => p._id === gridItem._id)) return prev;
         const next = [gridItem, ...prev];
-        if (cacheKey) userPostsCache.set(cacheKey, next);
+        if (cacheKey) {
+          writeSWR(getProfilePostsCacheKey(cacheKey), next, { persist: true });
+        }
         return next;
       });
     };

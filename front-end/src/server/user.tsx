@@ -9,6 +9,7 @@ import {
   ChangePasswordPayload,
   ChangePasswordResponse,
 } from "@/types/user.type";
+import { invalidateSWR } from "@/utils/fastCache";
 
 export interface DeleteUserResponse {
   success: boolean;
@@ -154,6 +155,8 @@ export const uploadAvatar = async (
     }
 
     const data = await response.json();
+    invalidateSWR("profile:");
+    invalidateSWR("home:");
     const resolvedPicture = data.profilePicture || data.user?.profilePicture || "";
     return {
       success: data.success,
@@ -185,6 +188,8 @@ export const deleteAvatar = async (): Promise<DeleteAvatarResponse> => {
       throw new Error(errorData.message || "Xóa ảnh đại diện thất bại");
     }
 
+    invalidateSWR("profile:");
+    invalidateSWR("home:");
     return (await response.json()) as DeleteAvatarResponse;
   } catch (error) {
     throw error;
@@ -216,6 +221,7 @@ export const updateBio = async (bio: string): Promise<UpdateBioResponse> => {
     }
 
     const data = await response.json();
+    invalidateSWR("profile:");
     return data as UpdateBioResponse;
   } catch (error) {
     throw error;
@@ -247,6 +253,8 @@ export const updateProfile = async (
       throw new Error(data.message || "Cập nhật hồ sơ thất bại");
     }
 
+    invalidateSWR("profile:");
+    invalidateSWR("home:");
     return data as UpdateProfileResponse;
   } catch (error) {
     throw error;
@@ -315,6 +323,7 @@ export const followUserApi = async (
     }
 
     // ✅ Giả định server trả về { success, message, action, followUser }
+    invalidateSWR("profile:");
     return data as ToggleFollowResponse;
   } catch (error) {
     if (error instanceof Error) {

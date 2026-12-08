@@ -11,24 +11,58 @@ import {
   getPostBaseLikes,
   getSeedCommentSummaryForPost,
 } from "../helper/realisticEngagement.js";
+import {
+  getCache,
+  setCache,
+  parseFeedSeed,
+  seededShuffle,
+} from "../utils/responseCache.js";
+
+const PINNED_CREATOR_RE = /huyen|camtu|vanloc/i;
+
+async function getCachedVanlocUser() {
+  const cached = getCache("meta:vanlocUser");
+  if (cached !== undefined) return cached;
+  const doc = await User.findOne({ username: "vanloc19_6" })
+    .select("_id username")
+    .lean();
+  return setCache("meta:vanlocUser", doc || null, 300_000);
+}
+
+async function getCachedHomeRealPosts() {
+  const cached = getCache("home:realPosts");
+  if (cached !== undefined) return cached;
+  const posts = await Post.find()
+    .populate("author", "username profilePicture fullName checkMark")
+    .sort({ createdAt: -1 })
+    .lean();
+  return setCache("home:realPosts", posts, 30_000);
+}
+
+function isVideoPost(post) {
+  return (
+    post?.type === "video" ||
+    (Array.isArray(post?.media) && post.media.some((m) => m?.type === "video"))
+  );
+}
 
 export const getPostHome = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.max(1, parseInt(req.query.limit) || 15);
     const loggedInUserId = req.user?.id?.toString() || null;
+    const effectiveSeed =
+      parseFeedSeed(req.query.seed) ||
+      (Math.floor(Date.now() / 1_800_000) >>> 0) ||
+      1;
 
-    // 1. Lấy bài viết thật
-    const posts = await Post.find()
-      .populate("author", "username profilePicture fullName checkMark")
-      .sort({ createdAt: -1 })
-      .lean();
-
-    // 2. Lấy danh sách story đang hoạt động & trạng thái đã xem từ DB
+    // 1 & 2. Fetch real posts, cached vanloc meta, and active stories in parallel
     const now = new Date();
-    const vanlocUserForFeed = await User.findOne({ username: "vanloc19_6" })
-      .select("_id")
-      .lean();
+    const [posts, vanlocUserForFeed] = await Promise.all([
+      getCachedHomeRealPosts(),
+      getCachedVanlocUser(),
+    ]);
+
     const activeStoriesForFeed = await Story.find({
       isArchived: false,
       $or: [
@@ -60,7 +94,8 @@ export const getPostHome = async (req, res) => {
       usersViewedAllStoriesMap.set(aid, allViewed);
     }
 
-    // 3. Pin bài viết nổi bật của camtu.tran (53k tim, 10k cmt) vào đúng vị trí thứ 2 (index 1) trên Trang chủ
+    // 3. Keep pinned top posts (huyen, camtu.tran, vanloc) fixed at the top,
+    // and naturally shuffle remaining uploaded videos & posts below using session seed.
     const validRealPosts = posts.filter((post) => post.author);
     const PINNED_ID = "vpost_u_vuser_55_0";
     const pinnedCamtu = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_ID);
@@ -68,33 +103,86 @@ export const getPostHome = async (req, res) => {
       ? VIRTUAL_HOME_FEED.filter((p) => p._id !== PINNED_ID)
       : VIRTUAL_HOME_FEED;
 
-    const totalPosts =
-      validRealPosts.length +
-      virtualWithoutPinned.length +
-      (pinnedCamtu ? 1 : 0);
-    const startIndex = (page - 1) * limit;
-    const endIndex = startIndex + limit;
-    const hasMore = endIndex < totalPosts;
+    const pinnedItems = [];
+    const pinnedRealIds = new Set();
+    const pinnedCreatorSeen = new Set();
 
-    // Build combined index-accurate slice: [real[0], pinnedCamtu, ...real[1..], ...virtual]
-    const pageItems = [];
-    for (let idx = startIndex; idx < Math.min(endIndex, totalPosts); idx++) {
-      if (idx === 0 && validRealPosts.length > 0) {
-        pageItems.push({ kind: "real", post: validRealPosts[0] });
-      } else if (pinnedCamtu && idx === (validRealPosts.length > 0 ? 1 : 0)) {
-        pageItems.push({ kind: "virtual", post: pinnedCamtu });
-      } else {
-        const shiftedIdx = pinnedCamtu && idx > (validRealPosts.length > 0 ? 1 : 0) ? idx - 1 : idx;
-        if (shiftedIdx < validRealPosts.length) {
-          pageItems.push({ kind: "real", post: validRealPosts[shiftedIdx] });
-        } else {
-          const vIdx = shiftedIdx - validRealPosts.length;
-          if (virtualWithoutPinned[vIdx]) {
-            pageItems.push({ kind: "virtual", post: virtualWithoutPinned[vIdx] });
-          }
+    if (validRealPosts.length > 0) {
+      const first = validRealPosts[0];
+      pinnedItems.push({ kind: "real", post: first });
+      pinnedRealIds.add(first._id.toString());
+      const u0 = String(first.author?.username || "").toLowerCase();
+      if (u0) pinnedCreatorSeen.add(u0);
+    }
+    if (pinnedCamtu) {
+      pinnedItems.push({ kind: "virtual", post: pinnedCamtu });
+      pinnedCreatorSeen.add("camtu.tran");
+    }
+
+    // Keep one featured post per remaining pinned creator (huyen, vanloc, camtu) near the top
+    for (const post of validRealPosts) {
+      const pid = post._id.toString();
+      if (pinnedRealIds.has(pid)) continue;
+      const uname = String(post.author?.username || "").toLowerCase();
+      if (PINNED_CREATOR_RE.test(uname) && !pinnedCreatorSeen.has(uname)) {
+        pinnedItems.push({ kind: "real", post });
+        pinnedRealIds.add(pid);
+        pinnedCreatorSeen.add(uname);
+      }
+    }
+
+    const remainingReal = validRealPosts.filter(
+      (p) => !pinnedRealIds.has(p._id.toString())
+    );
+    const realVideos = seededShuffle(
+      remainingReal.filter((p) => isVideoPost(p)),
+      effectiveSeed
+    );
+    const realImages = seededShuffle(
+      remainingReal.filter((p) => !isVideoPost(p)),
+      (effectiveSeed ^ 0x5bd1e995) >>> 0
+    );
+    const shuffledVirtual = seededShuffle(
+      virtualWithoutPinned,
+      (effectiveSeed ^ 0x9e3779b9) >>> 0
+    );
+
+    // Interleave prioritized user-uploaded videos + remaining real posts + shuffled virtual posts naturally
+    const rotatedTail = [];
+    let rv = 0;
+    let ri = 0;
+    let vi = 0;
+    while (rv < realVideos.length || ri < realImages.length || vi < shuffledVirtual.length) {
+      if (rv < realVideos.length) {
+        rotatedTail.push({ kind: "real", post: realVideos[rv++] });
+      }
+      if (vi < shuffledVirtual.length) {
+        rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
+      }
+      if (rv < realVideos.length) {
+        rotatedTail.push({ kind: "real", post: realVideos[rv++] });
+      } else if (ri < realImages.length) {
+        rotatedTail.push({ kind: "real", post: realImages[ri++] });
+      }
+      if (vi < shuffledVirtual.length) {
+        rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
+      }
+      if (ri < realImages.length) {
+        rotatedTail.push({ kind: "real", post: realImages[ri++] });
+      }
+      if (rv >= realVideos.length && ri >= realImages.length && vi < shuffledVirtual.length) {
+        while (vi < shuffledVirtual.length) {
+          rotatedTail.push({ kind: "virtual", post: shuffledVirtual[vi++] });
         }
       }
     }
+
+    const combinedFeed = [...pinnedItems, ...rotatedTail];
+    const totalPosts = combinedFeed.length;
+    const startIndex = (page - 1) * limit;
+    const endIndex = startIndex + limit;
+    const hasMore = endIndex < totalPosts;
+    const pageItems = combinedFeed.slice(startIndex, endIndex);
 
     const pageRealPosts = pageItems
       .filter((item) => item.kind === "real")
@@ -103,7 +191,7 @@ export const getPostHome = async (req, res) => {
       .filter((item) => item.kind === "virtual")
       .map((item) => item.post);
 
-    // 4. Batch-fetch số lượng comment thật CHỈ cho các bài viết trên trang hiện tại
+    // 4 & 5. Batch-fetch real comments and virtual likes IN PARALLEL for the current page only
     const realPostObjectIds = pageRealPosts.map((p) => p._id);
     const realPostIdStrings = pageRealPosts.map((p) => p._id.toString());
     const virtualPostIdStrings = pageVirtualPosts.map((p) => p._id);
@@ -114,9 +202,9 @@ export const getPostHome = async (req, res) => {
       ...virtualPostIdStrings,
     ];
 
-    const commentAgg =
+    const [commentAgg, virtualLikesDocs] = await Promise.all([
       matchIds.length > 0
-        ? await Comment.aggregate([
+        ? Comment.aggregate([
             { $match: { post: { $in: matchIds } } },
             {
               $group: {
@@ -128,7 +216,14 @@ export const getPostHome = async (req, res) => {
               },
             },
           ])
-        : [];
+        : Promise.resolve([]),
+      virtualPostIdStrings.length > 0
+        ? VirtualInteraction.find({
+            targetType: "post",
+            targetId: { $in: virtualPostIdStrings },
+          }).lean()
+        : Promise.resolve([]),
+    ]);
 
     const realCommentCounts = new Map();
     for (const row of commentAgg) {
@@ -142,14 +237,6 @@ export const getPostHome = async (req, res) => {
       realCommentCounts.set(pid, entry);
     }
 
-    // 5. Batch-fetch likes thật trên các bài viết ảo của trang hiện tại
-    const virtualLikesDocs =
-      virtualPostIdStrings.length > 0
-        ? await VirtualInteraction.find({
-            targetType: "post",
-            targetId: { $in: virtualPostIdStrings },
-          }).lean()
-        : [];
     const virtualLikesMap = new Map(
       virtualLikesDocs.map((d) => [d.targetId, d.likes || []])
     );
@@ -341,32 +428,34 @@ export const getStoryHome = async (req, res) => {
           )
       );
 
-    const vanlocUser = await User.findOne({ username: "vanloc19_6" }).lean();
+    const vanlocUser = await getCachedVanlocUser();
     if (vanlocUser) {
       if (!userId) {
-        const vanlocStories = await Story.find({
-          author: vanlocUser._id,
-          isArchived: false,
-        })
-          .select("_id author viewers")
-          .populate("author", "username profilePicture checkMark")
-          .sort({ createdAt: -1 })
-          .lean();
         storyCondition.author = { $ne: vanlocUser._id };
-        const stories = await Story.find(storyCondition)
-          .select("_id author viewers")
-          .populate("author", "username profilePicture checkMark")
-          .sort({ createdAt: -1 })
-          .lean();
+        const [vanlocStories, stories, virtualStories] = await Promise.all([
+          Story.find({
+            author: vanlocUser._id,
+            isArchived: false,
+          })
+            .select("_id author viewers")
+            .populate("author", "username profilePicture checkMark")
+            .sort({ createdAt: -1 })
+            .lean(),
+          Story.find(storyCondition)
+            .select("_id author viewers")
+            .populate("author", "username profilePicture checkMark")
+            .sort({ createdAt: -1 })
+            .lean(),
+          getVirtualHomeStories(myId),
+        ]);
         const allStories = [...vanlocStories, ...stories];
         const myStories = allStories.filter(
-          (story) => story.author._id.toString() === myId.toString()
+          (story) => story.author?._id?.toString() === myId.toString()
         );
         const otherStories = allStories.filter(
-          (story) => story.author._id.toString() !== myId.toString()
+          (story) => story.author?._id?.toString() !== myId.toString()
         );
         const sortedStories = [...myStories, ...otherStories];
-        const virtualStories = await getVirtualHomeStories(myId);
         return res.status(200).json({
           success: true,
           stories: [
@@ -400,20 +489,22 @@ export const getStoryHome = async (req, res) => {
       }
     }
 
-    const stories = await Story.find(storyCondition)
-      .select("_id author viewers")
-      .populate("author", "username profilePicture checkMark")
-      .sort({ createdAt: -1 })
-      .lean();
+    const [stories, virtualStories] = await Promise.all([
+      Story.find(storyCondition)
+        .select("_id author viewers")
+        .populate("author", "username profilePicture checkMark")
+        .sort({ createdAt: -1 })
+        .lean(),
+      !userId ? getVirtualHomeStories(myId) : Promise.resolve([]),
+    ]);
 
     const myStories = stories.filter(
-      (story) => story.author._id.toString() === myId.toString()
+      (story) => story.author?._id?.toString() === myId.toString()
     );
     const otherStories = stories.filter(
-      (story) => story.author._id.toString() !== myId.toString()
+      (story) => story.author?._id?.toString() !== myId.toString()
     );
     const sortedStories = [...myStories, ...otherStories];
-    const virtualStories = !userId ? await getVirtualHomeStories(myId) : [];
 
     res.status(200).json({
       success: true,

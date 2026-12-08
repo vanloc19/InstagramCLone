@@ -24,7 +24,7 @@ interface StoryAuthor {
 
 export default function StoryUserHome() {
   const dispatch = useAppDispatch();
-  const { openStory } = useStory();
+  const { openStory, prefetchStoryAuthors } = useStory();
   const { stories, loading, error } = useAppSelector((state) => state.story);
   const [showCreateStory, setShowCreateStory] = useState(false);
   const [canSlidePrev, setCanSlidePrev] = useState(false);
@@ -57,6 +57,19 @@ export default function StoryUserHome() {
     }, 120);
     return () => window.clearTimeout(timer);
   }, [stories.length, syncNavArrows]);
+
+  // Proactively warm the first 5 story authors (API + images + opening video buffers + audio)
+  // so tapping any Story ring opens instantaneously
+  useEffect(() => {
+    if (stories.length === 0) return;
+    const timer = window.setTimeout(() => {
+      prefetchStoryAuthors(
+        stories.map((g) => g.author),
+        5
+      );
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [stories, prefetchStoryAuthors]);
 
   const handleSlideBy = (delta: number) => {
     const inst = swiperRef.current;

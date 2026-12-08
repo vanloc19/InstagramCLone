@@ -22,6 +22,14 @@ import { POST_CREATED_EVENT } from "@/contexts/PostContext";
 import { socketService } from "@/server/socket";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import {
+  dedupeRequest,
+  getSessionFeedSeed,
+  readSWR,
+  writeSWR,
+} from "@/utils/fastCache";
+import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
+import { prefetchProfileBundle } from "@/utils/profilePrefetch";
+import {
   IgBookmarkIcon,
   IgChevronDownIcon,
   IgChevronUpIcon,
@@ -210,6 +218,8 @@ function ReelSlideCard({
         <button
           type="button"
           className={styles.avatarBtn}
+          onPointerEnter={() => prefetchProfileBundle(username)}
+          onTouchStart={() => prefetchProfileBundle(username)}
           onClick={() => onAuthorClick(username)}
           aria-label={`Xem trang cá nhân ${username}`}
         >
@@ -228,6 +238,8 @@ function ReelSlideCard({
         <button
           type="button"
           className={styles.usernameBtn}
+          onPointerEnter={() => prefetchProfileBundle(username)}
+          onTouchStart={() => prefetchProfileBundle(username)}
           onClick={() => onAuthorClick(username)}
         >
           <span>{username}</span>
@@ -302,6 +314,7 @@ function ReelSlideCard({
               preload={isActive || preloadVideo ? "auto" : "metadata"}
               loop
               playsInline
+              useSharedPool
               objectFit="cover"
               showProgressBar={false}
               containerStyle={
@@ -502,17 +515,83 @@ export default function ReelsView({
     };
   }, []);
 
+  const reelsSeedRef = useRef<number>(getSessionFeedSeed("reels"));
+
   const loadReelsPage = useCallback(
     async (pageNum: number, append: boolean) => {
+      const seed = reelsSeedRef.current;
+      const cacheKey = `reels:page1:${seed}`;
+
+      // Instant hydration from pre-warmed boot cache or persisted SWR on page 1
+      let hadInstantCache = false;
+      if (!append && pageNum === 1) {
+        const warm =
+          readSWR<{ reels: ReelPost[]; hasMore: boolean }>(cacheKey, 180_000) ||
+          readSWR<{ reels: ReelPost[]; hasMore: boolean }>("reels:latest", 600_000);
+        if (warm && Array.isArray(warm.data?.reels) && warm.data.reels.length > 0) {
+          let cachedList = [...warm.data.reels];
+          if (initialReelId) {
+            const idx = cachedList.findIndex((p) => p._id === initialReelId);
+            if (idx > 0) {
+              const [found] = cachedList.splice(idx, 1);
+              cachedList = [found, ...cachedList];
+            }
+          }
+          if (!initialReelId || cachedList[0]?._id === initialReelId) {
+            hadInstantCache = true;
+            setReels(cachedList);
+            setHasMore(Boolean(warm.data.hasMore));
+            setPage(1);
+            setLoading(false);
+            prefetchReelsWindow(cachedList, 0, 9);
+            // If boot cache for THIS session's random seed is fresh, skip redundant page 1 fetch!
+            const sessionHit = readSWR<{ reels: ReelPost[]; hasMore: boolean }>(
+              cacheKey,
+              180_000
+            );
+            if (sessionHit?.isFresh) {
+              setFollowingMap((prev) => {
+                const next = { ...prev };
+                for (const item of cachedList) {
+                  const aid = item.author?._id;
+                  if (aid && typeof item.isFollowing === "boolean" && !(aid in next)) {
+                    next[aid] = item.isFollowing;
+                  }
+                }
+                return next;
+              });
+              return;
+            }
+          }
+        }
+      }
+
       try {
         if (append) setLoadingMore(true);
-        else setLoading(true);
-        const res = await getReels(pageNum, 12);
+        else if (!hadInstantCache) setLoading(true);
+
+        const res = await dedupeRequest(
+          `req:reels:${pageNum}:${seed}`,
+          () => getReels(pageNum, 14, seed)
+        );
         let list: ReelPost[] = Array.isArray(res?.reels)
           ? res.reels
           : Array.isArray(res?.posts)
           ? res.posts
           : [];
+
+        if (!append && pageNum === 1 && list.length > 0) {
+          writeSWR(
+            cacheKey,
+            { reels: list, hasMore: Boolean(res?.hasMore) },
+            { persist: false }
+          );
+          writeSWR(
+            "reels:latest",
+            { reels: list.slice(0, 14), hasMore: Boolean(res?.hasMore) },
+            { persist: true }
+          );
+        }
 
         // If opened via /reels/[id], pin that specific reel at index 0 cleanly
         if (!append && initialReelId) {
@@ -759,9 +838,15 @@ export default function ReelsView({
     return () => observer.disconnect();
   }, [reels.length]);
 
-  // Preload next page when nearing the end
+  // TikTok-style sliding-window media prefetch: warm opening ~5-10s chunks + posters + audio for next 9 Reels
   useEffect(() => {
-    if (hasMore && !loadingMore && reels.length > 0 && activeIndex >= reels.length - 2) {
+    if (reels.length === 0) return;
+    prefetchReelsWindow(reels, activeIndex, 9);
+  }, [activeIndex, reels]);
+
+  // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full
+  useEffect(() => {
+    if (hasMore && !loadingMore && reels.length > 0 && activeIndex >= reels.length - 7) {
       loadReelsPage(page + 1, true);
     }
   }, [activeIndex, hasMore, loadingMore, loadReelsPage, page, reels.length]);
