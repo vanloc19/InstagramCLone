@@ -30,6 +30,7 @@ import {
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { hasClientAuthSession } from "@/utils/authSession";
 import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import {
@@ -228,6 +229,10 @@ function ReelSlideCard({
   }, [fallbackTrack, isActive, pausedByOverlay, isVideoPlaying, isVideoMuted]);
 
   const handleDoubleClick = () => {
+    if (!hasClientAuthSession()) {
+      onLike(reel);
+      return;
+    }
     setShowHeartBurst(false);
     requestAnimationFrame(() => setShowHeartBurst(true));
     if (!reel.isLike) {
@@ -1053,7 +1058,7 @@ export default function ReelsView({
   }, [activeIndex, moreReel, scrollToIndex]);
 
   const requireAuth = () => {
-    if (!user?._id) {
+    if (!user?._id && !hasClientAuthSession()) {
       router.push("/accounts/login");
       return false;
     }
@@ -1124,6 +1129,7 @@ export default function ReelsView({
   };
 
   const handleRepost = (reel: ReelPost) => {
+    if (!requireAuth()) return;
     setRepostedIds((prev) => {
       const next = new Set(prev);
       if (next.has(reel._id)) {
@@ -1157,6 +1163,7 @@ export default function ReelsView({
   };
 
   const handleSave = (reel: ReelPost) => {
+    if (!requireAuth()) return;
     setSavedIds((prev) => {
       const next = new Set(prev);
       if (next.has(reel._id)) {
@@ -1232,6 +1239,7 @@ export default function ReelsView({
         }
         break;
       case "report":
+        if (!requireAuth()) return;
         showToast("Đã gửi báo cáo. Cảm ơn phản hồi của bạn.");
         break;
       default:

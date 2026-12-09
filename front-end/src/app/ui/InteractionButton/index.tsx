@@ -3,12 +3,14 @@
 import styles from "@/components/Modal/Post/PostModal.module.scss";
 import { Post } from "@/types/home.type";
 import { CSSProperties, useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useCount } from "@/app/hooks/useCount";
 import { GoHeart, GoHeartFill } from "react-icons/go";
 import { IoBookmarkOutline } from "react-icons/io5";
 import Image from "next/image";
 import { socketService } from "@/server/socket";
 import { useUser } from "@/app/hooks/useUser";
+import { hasClientAuthSession } from "@/utils/authSession";
 
 interface InteractionButtonProps {
   post: Post;
@@ -31,6 +33,7 @@ export default function InteractionButton({
 }: InteractionButtonProps) {
   const { format } = useCount();
   const { user } = useUser();
+  const router = useRouter();
   const [liked, setLiked] = useState(Boolean(isLiked));
   const [totalLikes, setTotalLikes] = useState(TotalHeart || 0);
 
@@ -56,6 +59,10 @@ export default function InteractionButton({
   }, [isLiked, TotalHeart]);
 
   const handleLike = useCallback(() => {
+    if (!user?._id && !hasClientAuthSession()) {
+      router.push("/accounts/login");
+      return;
+    }
     if (!user?._id) return;
     if (liked) {
       setLiked(false);
@@ -67,7 +74,7 @@ export default function InteractionButton({
       onLikeRealtime?.(post._id, true);
     }
     socketService.emitPostLike({ postId: post._id, userId: user._id });
-  }, [post._id, user?._id, liked, onLikeRealtime]);
+  }, [post._id, user?._id, liked, onLikeRealtime, router]);
 
   return (
     <div className={styles.interactionBar} style={{ width: "100%", ...style }}>
@@ -103,7 +110,16 @@ export default function InteractionButton({
           )}
         </button>
       </div>
-      <button type="button" className={styles.actionButton} aria-label="Lưu">
+      <button
+        type="button"
+        className={styles.actionButton}
+        aria-label="Lưu"
+        onClick={() => {
+          if (!user?._id && !hasClientAuthSession()) {
+            router.push("/accounts/login");
+          }
+        }}
+      >
         <IoBookmarkOutline size={24} />
       </button>
     </div>

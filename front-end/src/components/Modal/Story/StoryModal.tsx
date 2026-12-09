@@ -254,7 +254,7 @@ const StoryModal: React.FC<
       pendingAuthorSwitchRef.current = null;
       const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, stories.length - 1)));
       setCurrent(clamped);
-      setVideoRef(null);
+      setIsBuffering(false);
       resetProgress();
       const targetSwiperIdx = clamped + leadOffset;
       if (swiperRef.current) {
@@ -694,9 +694,7 @@ const StoryModal: React.FC<
     });
 
     if (effectivePlaying) {
-      if (videoRef.readyState < 2) {
-        setIsBuffering(true);
-      }
+      setIsBuffering(videoRef.readyState < 2);
       tryPlayVideo();
     } else {
       videoRef.pause();
@@ -711,7 +709,16 @@ const StoryModal: React.FC<
       videoRef.removeEventListener("canplay", handleReady);
       videoRef.removeEventListener("loadeddata", handleReady);
     };
-  }, [videoRef, open, effectivePlaying, isMuted, story?.audioUrl, story?.muteOriginalAudio]);
+  }, [
+    videoRef,
+    open,
+    effectivePlaying,
+    isMuted,
+    story?._id,
+    story?.mediaUrl,
+    story?.audioUrl,
+    story?.muteOriginalAudio,
+  ]);
 
   // Smooth RAF progress bar — pauses while buffering or viewing details sheet!
   useEffect(() => {
@@ -872,7 +879,6 @@ const StoryModal: React.FC<
         unlockStoryAudio(targetSlideUrl);
         setIsPlaying(true);
       }
-      setVideoRef(null);
       setCurrent(realIdx);
     },
     [

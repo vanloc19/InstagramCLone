@@ -139,6 +139,10 @@ export function isSessionAuthenticated(): boolean {
   return Boolean(accessToken && sessionUser);
 }
 
+export function hasClientAuthSession(): boolean {
+  return Boolean(getSessionUserId() || getAccessToken() || hasSessionHintCookie());
+}
+
 export function setAuthSession(params: {
   accessToken?: string | null;
   expiresIn?: number;

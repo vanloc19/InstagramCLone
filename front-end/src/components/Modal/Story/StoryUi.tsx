@@ -1,4 +1,5 @@
 import React from "react";
+import { useRouter } from "next/navigation";
 import { Swiper, SwiperSlide } from "swiper/react";
 import {
   X,
@@ -18,7 +19,11 @@ import SwiperCore from "swiper";
 import { useAdaptiveBackground } from "@/app/hooks/useAdaptiveBackground";
 import { timeStory } from "@/app/hooks/useTimeStory";
 import { useUser } from "@/app/hooks/useUser";
-import { getSessionUserId, getSessionUsername } from "@/utils/authSession";
+import {
+  getSessionUserId,
+  getSessionUsername,
+  hasClientAuthSession,
+} from "@/utils/authSession";
 import IsProfile from "@/components/isProfile";
 import { sendMessage as sendMessageApi } from "@/server/messenger";
 import { socketService } from "@/server/socket";
@@ -38,7 +43,7 @@ interface StoryPooledVideoHostProps {
   poster?: string;
   muted: boolean;
   fitClass: string;
-  setVideoRef: (el: HTMLVideoElement | null) => void;
+  setVideoRef: React.Dispatch<React.SetStateAction<HTMLVideoElement | null>>;
   onLoadedMetadata: (video: HTMLVideoElement) => void;
   onEnded: () => void;
 }
@@ -77,7 +82,7 @@ function StoryPooledVideoHost({
       if (disposed) return;
       disposed = true;
       videoNodeRef.current = null;
-      setVideoRefRef.current(null);
+      setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
 
     const video = claimStoryVideo(ownerId, host, handleReleased, src);
@@ -124,15 +129,15 @@ function StoryPooledVideoHost({
     video.addEventListener("loadedmetadata", handleMeta);
     video.addEventListener("ended", handleEnded);
 
-    const srcChanged = video.dataset.poolSrc !== src;
+    const srcChanged = video.dataset.poolSrc !== src || Boolean(video.error);
     if (srcChanged) {
       video.pause();
       video.dataset.poolSrc = src;
       video.src = src;
       video.load();
     } else {
-      // Pre-warmed standby slot hit! Reset to 0 only if previously played past start
-      if (video.currentTime > 0.25) {
+      // Pre-warmed standby slot hit! Reset to 0 if ended or previously played past start
+      if (video.ended || video.currentTime > 0.25) {
         try {
           video.currentTime = 0;
         } catch {
@@ -152,7 +157,7 @@ function StoryPooledVideoHost({
       video.removeEventListener("ended", handleEnded);
       videoNodeRef.current = null;
       releaseStoryVideo(ownerId);
-      setVideoRefRef.current(null);
+      setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
   }, [storyId, src, poster]);
 
@@ -254,7 +259,7 @@ interface StoryUiProps {
     React.SetStateAction<Record<string, "object-contain" | "object-cover">>
   >;
   activeVideoEl: HTMLVideoElement | null;
-  setVideoRef: (el: HTMLVideoElement | null) => void;
+  setVideoRef: React.Dispatch<React.SetStateAction<HTMLVideoElement | null>>;
   uniqueViewerCount: number;
 }
 
@@ -287,6 +292,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
   setVideoRef,
   uniqueViewerCount,
 }) => {
+  const router = useRouter();
   const story = stories[current];
   const { getSlideBackground } = useAdaptiveBackground(stories, current);
   const [message, setMessage] = React.useState("");
@@ -396,7 +402,15 @@ const StoryUi: React.FC<StoryUiProps> = ({
     };
   }, []);
 
+  const ensureStoryAuth = React.useCallback(() => {
+    if (userId || hasClientAuthSession()) return true;
+    onClose();
+    router.push("/accounts/login");
+    return false;
+  }, [userId, onClose, router]);
+
   const handleSendMessage = async () => {
+    if (!ensureStoryAuth()) return;
     const trimmed = message.trim();
     if (!trimmed || !userId || !receiverId || sendingRef.current) return;
     sendingRef.current = true;
@@ -432,6 +446,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
 
   // Thả tim Story -> gửi tin nhắn chứa ❤️ kèm video/ảnh Story đó qua Messenger
   const handleHeartStory = async () => {
+    if (!ensureStoryAuth()) return;
     if (!story?._id) return;
     const storyId = story._id;
     const nextLiked = !likedStories[storyId];
@@ -1160,6 +1175,7 @@ const StoryUi: React.FC<StoryUiProps> = ({
                               />
                             )}
                             <StoryPooledVideoHost
+                              key={s._id}
                               storyId={s._id}
                               src={getCompatibleVideoUrl(s.mediaUrl)}
                               poster={posterSrc}
@@ -1327,6 +1343,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         handleKeyPress={handleKeyPress}
                         isLiked={Boolean(story?._id && likedStories[story._id])}
                         onHeartClick={handleHeartStory}
+                        onInputFocus={() => {
+                          ensureStoryAuth();
+                        }}
                         placeholder={`Trả lời ${author.username}...`}
                         sending={sending}
                       />
@@ -1399,6 +1418,9 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         handleKeyPress={handleKeyPress}
                         isLiked={Boolean(story?._id && likedStories[story._id])}
                         onHeartClick={handleHeartStory}
+                        onInputFocus={() => {
+                          ensureStoryAuth();
+                        }}
                         placeholder={`Trả lời ${author.username}...`}
                         sending={sending}
                       />

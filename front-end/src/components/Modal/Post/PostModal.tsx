@@ -16,7 +16,7 @@ import InteractionButton from "@/app/ui/InteractionButton";
 import { BiDotsHorizontalRounded } from "react-icons/bi";
 import { useCount } from "@/app/hooks/useCount";
 import { usePostContext } from "@/contexts/PostContext";
-import { getSessionUsername } from "@/utils/authSession";
+import { getSessionUsername, hasClientAuthSession } from "@/utils/authSession";
 import ShortenCaption from "@/components/ShortenCaption";
 import MediaCarousel, { getPostMediaItems } from "@/components/MediaCarousel";
 import AmbientGlow from "@/components/AmbientGlow";
@@ -361,6 +361,16 @@ export default function PostModal({
   };
 
   const handleSettingAction = async (action: string) => {
+    if (
+      (action === "delete" || action === "report" || action === "block") &&
+      !hasClientAuthSession()
+    ) {
+      setShowSettings(false);
+      if (onClose) onClose();
+      router.push("/accounts/login");
+      return;
+    }
+
     if (action === "delete") {
       try {
         await deletePostById(post._id);

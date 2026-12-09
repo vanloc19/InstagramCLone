@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { useRouter } from "next/navigation";
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store";
 import {
@@ -14,7 +15,7 @@ import { Heart } from "lucide-react";
 import { MentionText } from "@/components/MentionText";
 import { socketService } from "@/server/socket";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
-import { getSessionUserId } from "@/utils/authSession";
+import { getSessionUserId, hasClientAuthSession } from "@/utils/authSession";
 
 export interface ReplyData {
   commentId: string;
@@ -38,6 +39,7 @@ export const CommentItem = memo(({
   isHighlighted?: boolean;
 }) => {
   const { fromNow } = useTime();
+  const router = useRouter();
   const dispatch = useDispatch<AppDispatch>();
   const handleUserClick = useHandleUserClick();
   const activeItemId = useSelector(
@@ -58,6 +60,10 @@ export const CommentItem = memo(({
       : 0;
 
   const handleReplyClick = () => {
+    if (!hasClientAuthSession()) {
+      router.push("/accounts/login");
+      return;
+    }
     onReply({
       commentId: comment._id,
       username: comment.author.username,
@@ -69,7 +75,11 @@ export const CommentItem = memo(({
     e.stopPropagation();
     const userId =
       typeof window !== "undefined" ? getSessionUserId() : null;
-    if (!userId || !resolvedItemId) return;
+    if (!userId) {
+      router.push("/accounts/login");
+      return;
+    }
+    if (!resolvedItemId) return;
 
     dispatch(
       toggleCommentLikeOptimistic({

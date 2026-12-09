@@ -16,9 +16,10 @@
 .panel {
   position: fixed;
   top: 0;
-  left: 70px;
+  left: 72px;
   height: 100vh;
   background-color: var(--ig-primary-background);
+  border-right: 1px solid var(--ig-stroke);
   transform: translateX(-100%);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 99;
@@ -27,32 +28,22 @@
     transform: translateX(0);
   }
 
-  // Different widths for different types
-  &.search {
-    width: 400px;
-
-    @media (min-width: 1920px) {
-      width: 450px;
-    }
-
-    @media (min-width: 2400px) {
-      width: 500px;
-    }
-
-    @media (max-width: 768px) {
-      width: 100vw;
-    }
-  }
-
+  // Match Messenger sidebar widths across every desktop & ultrawide breakpoint
+  // so Search / Notifications cover the inbox sidebar cleanly with zero overhang
+  &.search,
   &.notification {
     width: 400px;
 
+    @media (max-width: 1024px) {
+      width: 320px;
+    }
+
     @media (min-width: 1920px) {
-      width: 450px;
+      width: clamp(500px, 28vw, 580px);
     }
 
     @media (min-width: 2400px) {
-      width: 500px;
+      width: clamp(620px, 28vw, 760px);
     }
 
     @media (max-width: 768px) {

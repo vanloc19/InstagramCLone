@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -20,6 +21,7 @@ import type { Highlight } from "@/server/highlights";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import AmbientGlow from "@/components/AmbientGlow";
 import { sendMessage as sendMessageApi } from "@/server/messenger";
+import { hasClientAuthSession } from "@/utils/authSession";
 import styles from "./HighlightViewerModal.module.scss";
 
 interface HighlightViewerModalProps {
@@ -83,6 +85,7 @@ export default function HighlightViewerModal({
   onClose,
   onDeleteHighlight,
 }: HighlightViewerModalProps) {
+  const router = useRouter();
   const [albumIdx, setAlbumIdx] = useState(
     Math.max(0, Math.min(highlights.length - 1, initialAlbumIndex))
   );
@@ -145,6 +148,13 @@ export default function HighlightViewerModal({
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2000);
   }, []);
+
+  const ensureHighlightAuth = useCallback(() => {
+    if (hasClientAuthSession()) return true;
+    onClose();
+    router.push("/accounts/login");
+    return false;
+  }, [onClose, router]);
 
   const selectAlbum = useCallback(
     (nextAlbumIdx: number) => {
@@ -343,6 +353,7 @@ export default function HighlightViewerModal({
 
   const handleSendReply = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!ensureHighlightAuth()) return;
     const trimmed = replyText.trim();
     const receiver = ownerId || ownerUsername;
     if (!trimmed || !receiver || sendingReplyRef.current) return;
@@ -804,7 +815,10 @@ export default function HighlightViewerModal({
                               type="text"
                               value={replyText}
                               onChange={(e) => setReplyText(e.target.value)}
-                              onFocus={() => setIsInputFocused(true)}
+                              onFocus={() => {
+                                if (!ensureHighlightAuth()) return;
+                                setIsInputFocused(true);
+                              }}
                               onBlur={() => setIsInputFocused(false)}
                               placeholder={`Trả lời ${ownerUsername || hl.title}...`}
                               aria-label={`Trả lời ${ownerUsername || hl.title}`}
@@ -819,12 +833,13 @@ export default function HighlightViewerModal({
                             aria-label={
                               isLiked ? "Bỏ thích tin nổi bật" : "Thích tin nổi bật"
                             }
-                            onClick={() =>
+                            onClick={() => {
+                              if (!ensureHighlightAuth()) return;
                               setLikedSlides((prev) => ({
                                 ...prev,
                                 [slideKey]: !prev[slideKey],
-                              }))
-                            }
+                              }));
+                            }}
                           >
                             <Heart
                               size={24}

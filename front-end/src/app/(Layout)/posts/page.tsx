@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   SITE_NAME,
   createPageMetadata,
@@ -6,7 +7,7 @@ import {
   serializeJsonLd,
 } from "@/lib/seo";
 import { fetchPublicPostsDirectory } from "@/lib/postSeo";
-import PostsDirectory from "@/app/ui/PostsDirectory";
+import ExploreUi from "@/app/ui/Explore";
 
 export const metadata: Metadata = createPageMetadata({
   title: "Danh sách bài viết nổi bật",
@@ -25,7 +26,7 @@ export const metadata: Metadata = createPageMetadata({
 
 export default async function PostsDirectoryPage() {
   const siteUrl = getSiteUrl();
-  const { items, total, hasMore } = await fetchPublicPostsDirectory(48);
+  const { items } = await fetchPublicPostsDirectory(48);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -50,11 +51,25 @@ export default async function PostsDirectoryPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
-      <PostsDirectory
-        initialItems={items}
-        initialHasMore={hasMore}
-        totalCount={total}
-      />
+      <section className="sr-only" aria-label="Danh sách bài viết công khai nổi bật">
+        <h1>Danh sách bài viết nổi bật trên {SITE_NAME}</h1>
+        {items.length > 0 && (
+          <ul>
+            {items.map((item) => (
+              <li key={item._id}>
+                <Link href={`/post/${encodeURIComponent(item._id)}`}>
+                  {item.caption || `Bài viết của @${item.authorUsername}`}
+                </Link>{" "}
+                —{" "}
+                <Link href={`/${encodeURIComponent(item.authorUsername)}`}>
+                  @{item.authorUsername}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <ExploreUi />
     </>
   );
 }

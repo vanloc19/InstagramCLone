@@ -9,11 +9,13 @@ import {
   useRef,
 } from "react";
 import { useDispatch, useSelector } from "react-redux";
+import { useRouter } from "next/navigation";
 import { AppDispatch, RootState } from "@/store";
 import { addComment } from "@/store/comment";
 import styles from "@/components/Modal/Post/PostModal.module.scss";
 import { Smile, X } from "lucide-react";
 import { Post } from "@/types/home.type";
+import { hasClientAuthSession } from "@/utils/authSession";
 
 const QUICK_EMOJIS = [
   "❤️", "🙌", "🔥", "👏", "😢", "😍", "😮", "😂",
@@ -53,7 +55,15 @@ export default function CommentInput({
   variant = "default",
 }: CommentInputProps & { detail?: boolean }) {
   const dispatch = useDispatch<AppDispatch>();
+  const router = useRouter();
   const [commentText, setCommentText] = useState(externalComment || "");
+
+  const ensureAuth = useCallback(() => {
+    if (hasClientAuthSession()) return true;
+    inputRef.current?.blur();
+    router.push("/accounts/login");
+    return false;
+  }, [router]);
   const [showEmoji, setShowEmoji] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -100,6 +110,7 @@ export default function CommentInput({
 
   const handleReduxSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!ensureAuth()) return;
     if (commentText.trim().length === 0 || isCurrentlySubmitting) return;
 
     const actualCommentText = commentText.trim();
@@ -131,7 +142,17 @@ export default function CommentInput({
     }
   };
 
-  const submitHandler = handleSubmitComment || handleReduxSubmit;
+  const submitHandler = (e: FormEvent) => {
+    if (!ensureAuth()) {
+      e.preventDefault();
+      return;
+    }
+    if (handleSubmitComment) {
+      handleSubmitComment(e);
+    } else {
+      void handleReduxSubmit(e);
+    }
+  };
   const inputValue =
     externalComment !== undefined ? externalComment : commentText;
   const inputChangeHandler = externalHandleChange || handleInputChange;
@@ -174,6 +195,7 @@ export default function CommentInput({
   };
 
   const insertEmoji = (emoji: string) => {
+    if (!ensureAuth()) return;
     if (externalHandleChange) return;
     setCommentText((prev) => `${prev}${emoji}`);
     setShowEmoji(false);
@@ -225,7 +247,10 @@ export default function CommentInput({
             type="button"
             className={styles.emojiBtn}
             aria-label="Chọn biểu tượng cảm xúc"
-            onClick={() => setShowEmoji((prev) => !prev)}
+            onClick={() => {
+              if (!ensureAuth()) return;
+              setShowEmoji((prev) => !prev);
+            }}
           >
             <Smile size={22} strokeWidth={1.75} />
           </button>
@@ -240,6 +265,12 @@ export default function CommentInput({
             }
             value={inputValue}
             onChange={inputChangeHandler}
+            onFocus={() => {
+              ensureAuth();
+            }}
+            onClick={() => {
+              ensureAuth();
+            }}
             onKeyDown={handleKeyDown}
             className={styles.commentInput}
             disabled={isCurrentlySubmitting}
@@ -264,7 +295,10 @@ export default function CommentInput({
             type="button"
             className={styles.emojiBtn}
             aria-label="Chọn biểu tượng cảm xúc"
-            onClick={() => setShowEmoji((prev) => !prev)}
+            onClick={() => {
+              if (!ensureAuth()) return;
+              setShowEmoji((prev) => !prev);
+            }}
           >
             <Smile size={20} strokeWidth={1.75} />
           </button>
