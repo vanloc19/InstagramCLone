@@ -16,6 +16,13 @@ import {
 } from "@/components/VideoPlayer";
 import { useBodyScrollLock } from "@/utils/bodyScrollLock";
 import { getSessionUserId } from "@/utils/authSession";
+import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import {
+  markStoryVideoUnlocked,
+  primeStoryVideoOnGesture,
+  subscribeMediaGestureUnlock,
+  warmStoryVideoUrl,
+} from "@/utils/iosVideoPool";
 import type { StoryMusicInfo } from "@/types/story.type";
 import StoryUi from "./StoryUi";
 
@@ -95,6 +102,8 @@ const StoryModal: React.FC<
   const [isViewersOpen, setIsViewersOpen] = useState(false);
   const isViewersOpenRef = useRef(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [videoPolicyMuted, setVideoPolicyMuted] = useState(false);
+  const videoPolicyMutedRef = useRef(false);
 
   const effectivePlaying = isPlaying && !isViewersOpen;
 
@@ -156,9 +165,10 @@ const StoryModal: React.FC<
     }
   }, []);
 
-  // Synchronously unlock only the target slide's audio inside direct user click/touch gestures (iOS Safari requirement)
+  // Synchronously unlock only the target slide's audio + Story video pool inside direct user click/touch gestures (iOS Safari requirement)
   const unlockStoryAudio = useCallback(
     (expectedUrl?: string) => {
+      primeStoryVideoOnGesture();
       const audio = getAudioEl();
       if (!audio) return;
       if (!expectedUrl) {
@@ -544,24 +554,37 @@ const StoryModal: React.FC<
   // Preload NEXT slide's audio & image so switching slides plays with 0ms delay
   useEffect(() => {
     const nextSlide = stories[current + 1];
-    if (!open || !nextSlide) return;
+    if (!open) return;
 
-    if (nextSlide.mediaType === "image" && nextSlide.mediaUrl) {
-      const img = new window.Image();
-      img.src = nextSlide.mediaUrl;
-    }
-
-    if (nextSlide.audioUrl && preloadAudioRef.current) {
-      const pre = preloadAudioRef.current;
-      if (pre.getAttribute("data-preload-src") !== nextSlide.audioUrl) {
-        pre.setAttribute("data-preload-src", nextSlide.audioUrl);
-        pre.src = nextSlide.audioUrl;
-        pre.load();
+    if (nextSlide) {
+      if (nextSlide.mediaType === "image" && nextSlide.mediaUrl) {
+        const img = new window.Image();
+        img.src = nextSlide.mediaUrl;
+      } else if (nextSlide.mediaType === "video" && nextSlide.mediaUrl) {
+        warmStoryVideoUrl(getCompatibleVideoUrl(nextSlide.mediaUrl));
       }
-    }
-  }, [open, current, stories]);
 
-  // Control active <video> playback & mute state — simple, never auto-mutes on rapid switches
+      if (nextSlide.audioUrl && preloadAudioRef.current) {
+        const pre = preloadAudioRef.current;
+        if (pre.getAttribute("data-preload-src") !== nextSlide.audioUrl) {
+          pre.setAttribute("data-preload-src", nextSlide.audioUrl);
+          pre.src = nextSlide.audioUrl;
+          pre.load();
+        }
+      }
+      return;
+    }
+
+    // On the last slide of the current author, pre-warm the next author's first Story video in the standby Story pool slot
+    if (
+      nextAuthorPreview?.story?.mediaType === "video" &&
+      nextAuthorPreview.story.mediaUrl
+    ) {
+      warmStoryVideoUrl(getCompatibleVideoUrl(nextAuthorPreview.story.mediaUrl));
+    }
+  }, [open, current, stories, nextAuthorPreview]);
+
+  // Control active <video> playback & mute state with iOS Safari NotAllowedError fallback + gesture unmute recovery
   useEffect(() => {
     if (!videoRef || !open) return;
 
@@ -569,15 +592,57 @@ const StoryModal: React.FC<
     const shouldMuteVideo = story?.audioUrl
       ? story.muteOriginalAudio !== false
       : isMuted;
-    videoRef.muted = shouldMuteVideo;
+
+    if (shouldMuteVideo) {
+      videoPolicyMutedRef.current = false;
+      setVideoPolicyMuted(false);
+    }
+
+    videoRef.muted = shouldMuteVideo || videoPolicyMutedRef.current;
+    videoRef.volume = 1;
 
     const tryPlayVideo = () => {
       if (cancelled || !effectivePlaying) return;
-      videoRef.muted = shouldMuteVideo;
-      if (videoRef.paused) {
-        videoRef.play().catch(() => {
-          // Do not auto-mute or force pause on AbortError / buffering; canplay listener will resume automatically
-        });
+      const desiredMuted = shouldMuteVideo || videoPolicyMutedRef.current;
+      videoRef.muted = desiredMuted;
+      if (!videoRef.paused) {
+        if (!videoRef.muted) {
+          markStoryVideoUnlocked();
+          videoPolicyMutedRef.current = false;
+          setVideoPolicyMuted(false);
+        }
+        return;
+      }
+
+      const playPromise = videoRef.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise
+          .then(() => {
+            if (cancelled) return;
+            setIsBuffering(false);
+            if (!videoRef.muted) {
+              markStoryVideoUnlocked();
+              videoPolicyMutedRef.current = false;
+              setVideoPolicyMuted(false);
+            }
+          })
+          .catch((err: unknown) => {
+            if (cancelled || !effectivePlaying) return;
+            const errName =
+              err && typeof err === "object" && "name" in err
+                ? String((err as { name?: string }).name)
+                : "";
+            if (errName === "AbortError") return;
+
+            // iOS Safari / WebKit blocked unmuted autoplay (e.g. direct /story/[id] open without prior tap):
+            // immediately fall back to muted playback so video NEVER stalls, then auto-unmute on first touch.
+            if (!videoRef.muted) {
+              videoPolicyMutedRef.current = true;
+              setVideoPolicyMuted(true);
+              videoRef.muted = true;
+              videoRef.play().catch(() => {});
+            }
+          });
       }
     };
 
@@ -587,7 +652,13 @@ const StoryModal: React.FC<
       }
     };
     const handlePlaying = () => {
-      if (!cancelled) setIsBuffering(false);
+      if (cancelled) return;
+      setIsBuffering(false);
+      if (!videoRef.muted) {
+        markStoryVideoUnlocked();
+        videoPolicyMutedRef.current = false;
+        setVideoPolicyMuted(false);
+      }
     };
     const handleReady = () => {
       if (cancelled) return;
@@ -600,7 +671,32 @@ const StoryModal: React.FC<
     videoRef.addEventListener("canplay", handleReady);
     videoRef.addEventListener("loadeddata", handleReady);
 
+    // If iOS forced policy-mute on an unprimed session, unmute immediately on the very next touch anywhere
+    const unsubscribeGesture = subscribeMediaGestureUnlock(() => {
+      if (cancelled || !effectivePlaying || shouldMuteVideo) return;
+      if (!videoPolicyMutedRef.current && !videoRef.paused) return;
+      videoRef.muted = false;
+      const retry = videoRef.play();
+      if (retry && typeof retry.then === "function") {
+        retry
+          .then(() => {
+            if (cancelled) return;
+            markStoryVideoUnlocked();
+            videoPolicyMutedRef.current = false;
+            setVideoPolicyMuted(false);
+          })
+          .catch(() => {
+            if (!cancelled && videoPolicyMutedRef.current) {
+              videoRef.muted = true;
+            }
+          });
+      }
+    });
+
     if (effectivePlaying) {
+      if (videoRef.readyState < 2) {
+        setIsBuffering(true);
+      }
       tryPlayVideo();
     } else {
       videoRef.pause();
@@ -609,6 +705,7 @@ const StoryModal: React.FC<
 
     return () => {
       cancelled = true;
+      unsubscribeGesture();
       videoRef.removeEventListener("waiting", handleWaiting);
       videoRef.removeEventListener("playing", handlePlaying);
       videoRef.removeEventListener("canplay", handleReady);
@@ -632,9 +729,10 @@ const StoryModal: React.FC<
       const dt = Math.min(120, Math.max(0, now - lastTickRef.current));
       lastTickRef.current = now;
 
+      const isVideoSlide = Boolean(story?.mediaType?.startsWith("video"));
       let actualDuration = duration;
       if (
-        story?.mediaType === "video" &&
+        isVideoSlide &&
         videoRef &&
         Number.isFinite(videoRef.duration) &&
         videoRef.duration > 0 &&
@@ -643,18 +741,20 @@ const StoryModal: React.FC<
         actualDuration = Math.min(Math.round(videoRef.duration * 1000), 60000);
       }
 
-      // When native video is playing, sync progress accurately to video.currentTime
-      if (
-        story?.mediaType === "video" &&
-        videoRef &&
-        !videoRef.paused &&
-        videoRef.readyState >= 2 &&
-        actualDuration > 0
-      ) {
-        elapsedRef.current = Math.max(
-          elapsedRef.current,
-          videoRef.currentTime * 1000
-        );
+      // When native video is playing, sync progress accurately to video.currentTime;
+      // never tick progress forward while a video slide is still stalled/buffering on iOS!
+      if (isVideoSlide) {
+        if (
+          videoRef &&
+          !videoRef.paused &&
+          videoRef.readyState >= 2 &&
+          actualDuration > 0
+        ) {
+          elapsedRef.current = Math.max(
+            elapsedRef.current,
+            videoRef.currentTime * 1000
+          );
+        }
       } else {
         elapsedRef.current += dt;
       }
@@ -921,7 +1021,7 @@ const StoryModal: React.FC<
         stories={stories}
         current={current}
         progress={progress}
-        isMuted={isMuted}
+        isMuted={isMuted || videoPolicyMuted}
         isPlaying={effectivePlaying}
         onViewersOpenChange={handleViewersOpenChange}
         isBuffering={isBuffering}
@@ -931,11 +1031,46 @@ const StoryModal: React.FC<
         prevStory={goToPrev}
         nextStory={advanceToNext}
         setIsMuted={(updater) => {
+          const currentEffectiveMuted = isMuted || videoPolicyMutedRef.current;
+          const nextMuted =
+            typeof updater === "function"
+              ? updater(currentEffectiveMuted)
+              : updater;
+          videoPolicyMutedRef.current = false;
+          setVideoPolicyMuted(false);
           unlockStoryAudio(story?.audioUrl);
-          setIsMuted(updater);
+          if (videoRef) {
+            const nextVideoMute = story?.audioUrl
+              ? story.muteOriginalAudio !== false
+              : nextMuted;
+            videoRef.muted = nextVideoMute;
+            if (!nextVideoMute) {
+              markStoryVideoUnlocked();
+            }
+            if (effectivePlaying && videoRef.paused) {
+              videoRef.play().catch(() => {});
+            }
+          }
+          setIsMuted(nextMuted);
         }}
         setIsPlaying={(updater) => {
           unlockStoryAudio(story?.audioUrl);
+          // If iOS policy-muted or stalled a video slide, first tap unlocks sound & resumes instead of pausing
+          if (
+            videoRef &&
+            story?.mediaType?.startsWith("video") &&
+            (videoPolicyMutedRef.current || (effectivePlaying && videoRef.paused))
+          ) {
+            const shouldMuteVideo = story?.audioUrl
+              ? story.muteOriginalAudio !== false
+              : isMuted;
+            videoPolicyMutedRef.current = false;
+            setVideoPolicyMuted(false);
+            videoRef.muted = shouldMuteVideo;
+            videoRef.play().catch(() => {});
+            setIsPlaying(true);
+            return;
+          }
           setIsPlaying(updater);
         }}
         initialIndex={initialIndex}

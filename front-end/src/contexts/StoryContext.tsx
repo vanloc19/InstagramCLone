@@ -16,6 +16,11 @@ import StoryModal from "@/components/Modal/Story/StoryModal";
 import type { Story, StoryMusicInfo } from "@/types/story.type";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
+import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import {
+  primeStoryVideoOnGesture,
+  warmStoryVideoUrl,
+} from "@/utils/iosVideoPool";
 import { dedupeRequest } from "@/utils/fastCache";
 
 // Tiny 44-byte silent PCM WAV to unlock unmuted autoplay inside user click gestures before async story API resolves
@@ -311,6 +316,12 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         Math.max(0, Math.min(startIndex, transformed.length - 1))
       );
       setShowModal(true);
+      // Warm current/upcoming video in the persistent primed Story video pool immediately
+      const safeStart = Math.max(0, Math.min(startIndex, transformed.length - 1));
+      const initialSlide = transformed[safeStart];
+      if (initialSlide?.mediaType === "video" && initialSlide.mediaUrl) {
+        warmStoryVideoUrl(getCompatibleVideoUrl(initialSlide.mediaUrl));
+      }
       // Warm remaining slides of the current author immediately
       prefetchStoryItems(transformed, Math.max(0, startIndex + 1), 8);
       prefetchAdjacentAuthor(queue, author._id);
@@ -326,6 +337,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     ) => {
       if (isLoading) return;
       primeSharedAudioOnGesture();
+      primeStoryVideoOnGesture();
 
       const resolvedQueue =
         explicitQueue && explicitQueue.length > 0

@@ -22,7 +22,7 @@ export default function MainContent({
     ? "post"
     : pathname?.startsWith("/reels")
     ? "reels"
-    : pathname?.startsWith("/explore")
+    : pathname?.startsWith("/explore") || pathname?.startsWith("/posts")
     ? "explore"
     : pathname && pathname !== "/"
     ? "profile"

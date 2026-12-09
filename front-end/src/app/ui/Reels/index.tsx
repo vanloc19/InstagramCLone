@@ -29,6 +29,8 @@ import {
   writeSWR,
 } from "@/utils/fastCache";
 import { prefetchReelsWindow } from "@/utils/mediaPrefetch";
+import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import {
   IgBookmarkIcon,
@@ -711,8 +713,15 @@ export default function ReelsView({
   );
 
   // Sync active reel ID into URL bar (/reels/<id>) as user scrolls — preserve Next.js history state!
+  // On initial load of `/reels` (no initialReelId and still on slide 0), keep `/reels` untouched so
+  // crawlers and canonical URL resolution see `/reels` cleanly until the user actually scrolls.
+  const hasScrolledReelsRef = useRef(Boolean(initialReelId));
   useEffect(() => {
+    if (activeIndex > 0) {
+      hasScrolledReelsRef.current = true;
+    }
     if (restoringScrollIndexRef.current !== null) return;
+    if (!hasScrolledReelsRef.current) return;
     const active = reels[activeIndex];
     if (!active?._id || typeof window === "undefined") return;
     const targetPath = `/reels/${active._id}`;
@@ -984,10 +993,21 @@ export default function ReelsView({
     return () => observer.disconnect();
   }, [reels.length]);
 
-  // TikTok-style sliding-window media prefetch: warm opening ~5-10s chunks + posters + audio for next 9 Reels
+  // TikTok-style sliding-window media prefetch + pre-warm activeIndex + 1 in standby iOS video pool slot
   useEffect(() => {
     if (reels.length === 0) return;
     prefetchReelsWindow(reels, activeIndex, 9);
+
+    const nextReel = reels[activeIndex + 1];
+    if (nextReel) {
+      const nextMediaVid = Array.isArray(nextReel.media)
+        ? nextReel.media.find((m) => m?.type === "video" && m?.url)?.url
+        : undefined;
+      const nextRawUrl = nextMediaVid || nextReel.fileUrl;
+      if (nextRawUrl) {
+        warmSharedVideoUrl(getCompatibleVideoUrl(nextRawUrl));
+      }
+    }
   }, [activeIndex, reels]);
 
   // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full
@@ -1373,11 +1393,8 @@ export default function ReelsView({
               <ReelSlideCard
                 reel={reel}
                 isActive={idx === activeIndex}
-                preloadVideo={
-                  isMobile
-                    ? idx === activeIndex + 1
-                    : Math.abs(idx - activeIndex) <= 1
-                }
+                // Next Reel is pre-warmed directly in the standby iosVideoPool slot (0ms handoff, no duplicate download)
+                preloadVideo={idx === activeIndex}
                 pausedByOverlay={mobileCommentOpen}
                 isMobile={isMobile}
                 isOwnPost={isOwnPost}

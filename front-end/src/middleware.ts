@@ -9,10 +9,13 @@ function isAuthRoute(pathname: string): boolean {
 
 function isPublicContentRoute(pathname: string): boolean {
   if (
+    pathname === "/" ||
     pathname === "/explore" ||
     pathname.startsWith("/explore/") ||
     pathname === "/reels" ||
     pathname.startsWith("/reels/") ||
+    pathname === "/posts" ||
+    pathname.startsWith("/posts/") ||
     pathname.startsWith("/post/") ||
     pathname.startsWith("/story/")
   ) {
@@ -48,6 +51,12 @@ export function middleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/", request.url));
     }
     return NextResponse.next();
+  }
+
+  // Canonicalize plural /posts/<id> to /post/<id> with a clean HTTP 308 permanent redirect
+  if (pathname.startsWith("/posts/") && pathname.length > "/posts/".length) {
+    const rest = pathname.slice("/posts/".length);
+    return NextResponse.redirect(new URL(`/post/${rest}`, request.url), 308);
   }
 
   // Allow one-time Google OAuth exchange landing on `/`

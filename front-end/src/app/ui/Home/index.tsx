@@ -24,6 +24,8 @@ import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
 import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
+import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
 
 type AuthorType = Post["author"];
 
@@ -546,31 +548,42 @@ export default function HomeUi({
     () => posts.map((p) => p._id).join(","),
     [posts]
   );
+  const visibilityRatioRef = useRef<Map<string, number>>(new Map());
 
-  // Intersection Observer cho autoplay video khi scroll vào viewport
+  // Intersection Observer cho autoplay video — chọn duy nhất 1 bài dominant nhất trên viewport
+  // để tránh 2 video tranh chấp sharedVideo trên mobile iOS
   useEffect(() => {
+    const ratioMap = visibilityRatioRef.current;
+    ratioMap.clear();
+
     const observer = new IntersectionObserver(
       (entries) => {
+        entries.forEach((entry) => {
+          const postId = entry.target.getAttribute("data-post-id");
+          if (!postId) return;
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            ratioMap.set(postId, entry.intersectionRatio);
+          } else {
+            ratioMap.delete(postId);
+          }
+        });
+
+        let bestId: string | null = null;
+        let bestRatio = 0;
+        ratioMap.forEach((ratio, id) => {
+          if (ratio > bestRatio) {
+            bestRatio = ratio;
+            bestId = id;
+          }
+        });
+
         setVisiblePosts((prev) => {
-          let changed = false;
-          let newVisible = [...prev];
-          entries.forEach((entry) => {
-            const postId = entry.target.getAttribute("data-post-id");
-            if (!postId) return;
-            if (entry.isIntersecting) {
-              if (!newVisible.includes(postId)) {
-                newVisible.push(postId);
-                changed = true;
-              }
-            } else if (newVisible.includes(postId)) {
-              newVisible = newVisible.filter((id) => id !== postId);
-              changed = true;
-            }
-          });
-          return changed ? newVisible : prev;
+          if (!bestId) return prev.length === 0 ? prev : [];
+          if (prev.length === 1 && prev[0] === bestId) return prev;
+          return [bestId];
         });
       },
-      { threshold: 0.55 }
+      { threshold: [0, 0.25, 0.5, 0.75, 1] }
     );
 
     Object.keys(postRefs.current).forEach((postId) => {
@@ -585,13 +598,24 @@ export default function HomeUi({
     };
   }, [postIdsKey]);
 
-  // Proactively warm upcoming Home feed posts/videos whenever viewport advances
+  // Proactively warm upcoming Home feed posts & prime the next single-video post in standby iOS pool slot
   useEffect(() => {
-    if (visiblePosts.length === 0 || posts.length === 0) return;
-    const lastVisibleId = visiblePosts[visiblePosts.length - 1];
-    const idx = posts.findIndex((p) => p._id === lastVisibleId);
-    if (idx !== -1) {
-      prefetchHomePostsWindow(posts, idx + 1, 6);
+    if (posts.length === 0) return;
+    const activeId = visiblePosts[0];
+    const idx = activeId ? posts.findIndex((p) => p._id === activeId) : 0;
+    const baseIdx = idx >= 0 ? idx : 0;
+    prefetchHomePostsWindow(posts, baseIdx + 1, 6);
+
+    for (let i = baseIdx + 1; i < Math.min(posts.length, baseIdx + 5); i++) {
+      const candidate = posts[i];
+      if (!candidate) continue;
+      const isSingleVideo =
+        candidate.type === "video" &&
+        (!Array.isArray(candidate.media) || candidate.media.length <= 1);
+      if (isSingleVideo && candidate.fileUrl) {
+        warmSharedVideoUrl(getCompatibleVideoUrl(candidate.fileUrl));
+        break;
+      }
     }
   }, [visiblePosts, posts]);
 
@@ -705,8 +729,11 @@ export default function HomeUi({
             ? posts.findIndex((p) => visiblePosts.includes(p._id))
             : 0;
         const baseIdx = activeVisibleIdx >= 0 ? activeVisibleIdx : 0;
+        // Single-video Home posts warm next video via iosVideoPool standby slot (0ms handoff, no duplicate fetch);
+        // keep local preload enabled only for active post (or multi-media carousel on baseIdx + 1).
+        const isMultiMedia = Array.isArray(post.media) && post.media.length > 1;
         const shouldPreloadVideo =
-          postIndex >= baseIdx && postIndex <= baseIdx + 1;
+          postIndex === baseIdx || (isMultiMedia && postIndex === baseIdx + 1);
 
         return (
           <div key={post._id} className="mb-0 md:mb-8">

@@ -65,6 +65,10 @@ export interface PublicFeedPreviewItem {
   thumbnailUrl: string;
   authorUsername: string;
   authorFullName: string;
+  authorProfilePicture?: string;
+  likesCount?: number;
+  commentsCount?: number;
+  createdAt?: string | null;
 }
 
 function getBackendApiBaseUrl(): string {
@@ -180,18 +184,50 @@ export async function fetchPublicSitemapUsers(
   }
 }
 
+function deriveServerVideoPoster(url: string): string {
+  if (!url) return "";
+  const match = url.match(
+    /^(https?:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.*)$/i
+  );
+  if (!match) return "";
+  const prefix = match[1];
+  let rest = match[2];
+  const versionIdx = rest.search(/(?:^|\/)v\d+\//);
+  if (versionIdx > 0) {
+    rest = rest.slice(versionIdx + 1);
+  }
+  rest = rest.replace(/\.(mov|mp4|webm|avi|mkv|m4v)(\?.*)?$/i, ".jpg$2");
+  return `${prefix}w_720,c_limit,so_0,f_jpg,q_auto:eco/${rest}`;
+}
+
 function toPreviewItem(raw: Record<string, unknown>): PublicFeedPreviewItem | null {
   const id = String(raw?._id || "").trim();
   if (!id) return null;
   const author = (raw.author || {}) as Record<string, unknown>;
   const type = raw.type === "video" ? "video" : "image";
   const fileUrl = typeof raw.fileUrl === "string" ? raw.fileUrl : "";
+  const posterUrl = typeof raw.posterUrl === "string" ? raw.posterUrl : "";
   const media = Array.isArray(raw.media)
-    ? (raw.media as Array<{ url?: string; type?: string }>)
+    ? (raw.media as Array<{ url?: string; posterUrl?: string; type?: string }>)
     : [];
   const firstImage = media.find((m) => m?.type !== "video" && m?.url)?.url;
+  const firstVideo = media.find((m) => m?.type === "video" && m?.url);
   const thumbnailUrl =
-    firstImage || (type === "image" ? fileUrl : "") || "";
+    posterUrl ||
+    firstVideo?.posterUrl ||
+    firstImage ||
+    (type === "image" ? fileUrl : deriveServerVideoPoster(firstVideo?.url || fileUrl)) ||
+    "";
+
+  const likesRaw = raw.totalLikes ?? raw.likes;
+  const likesCount =
+    typeof likesRaw === "number"
+      ? likesRaw
+      : Array.isArray(likesRaw)
+      ? likesRaw.length
+      : 0;
+  const commentsRaw = raw.totalComments ?? raw.commentCount;
+  const commentsCount = typeof commentsRaw === "number" ? commentsRaw : 0;
 
   return {
     _id: id,
@@ -200,6 +236,11 @@ function toPreviewItem(raw: Record<string, unknown>): PublicFeedPreviewItem | nu
     thumbnailUrl,
     authorUsername: String(author.username || "insstagramz"),
     authorFullName: String(author.fullName || author.username || "Insstagramz"),
+    authorProfilePicture:
+      typeof author.profilePicture === "string" ? author.profilePicture : "",
+    likesCount,
+    commentsCount,
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : null,
   };
 }
 
@@ -228,7 +269,7 @@ export async function fetchPublicExplorePreview(
 }
 
 export async function fetchPublicReelsPreview(
-  limit = 10
+  limit = 36
 ): Promise<PublicFeedPreviewItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
@@ -237,7 +278,7 @@ export async function fetchPublicReelsPreview(
       `${apiBase}/api/posts/reels?page=1&limit=${limit}`,
       {
         next: { revalidate: 300 },
-        signal: AbortSignal.timeout(4000),
+        signal: AbortSignal.timeout(4500),
       }
     );
     if (!res.ok) return [];
@@ -252,5 +293,34 @@ export async function fetchPublicReelsPreview(
       .filter((item: PublicFeedPreviewItem | null): item is PublicFeedPreviewItem => Boolean(item));
   } catch {
     return [];
+  }
+}
+
+export async function fetchPublicPostsDirectory(
+  limit = 48
+): Promise<{ items: PublicFeedPreviewItem[]; total: number; hasMore: boolean }> {
+  try {
+    const apiBase = getBackendApiBaseUrl();
+    if (!apiBase) return { items: [], total: 0, hasMore: false };
+    const res = await fetch(
+      `${apiBase}/api/posts/explore?page=1&limit=${limit}`,
+      {
+        next: { revalidate: 300 },
+        signal: AbortSignal.timeout(4500),
+      }
+    );
+    if (!res.ok) return { items: [], total: 0, hasMore: false };
+    const data = await res.json();
+    const rawList = Array.isArray(data?.posts) ? data.posts : [];
+    const items = rawList
+      .map((item: Record<string, unknown>) => toPreviewItem(item))
+      .filter((item: PublicFeedPreviewItem | null): item is PublicFeedPreviewItem => Boolean(item));
+    return {
+      items,
+      total: typeof data?.total === "number" ? data.total : items.length,
+      hasMore: Boolean(data?.hasMore),
+    };
+  } catch {
+    return { items: [], total: 0, hasMore: false };
   }
 }

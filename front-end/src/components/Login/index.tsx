@@ -15,6 +15,7 @@ export default function LoginComponent() {
     try {
       await login({ identifier, password });
       router.push("/");
+      router.refresh();
     } catch (err: unknown) {
       if (err instanceof Error) {
         setError(err.message);

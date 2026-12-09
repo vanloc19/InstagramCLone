@@ -31,6 +31,9 @@ export default async function LoginPage() {
             <Link href="/explore">Khám phá ảnh và video công khai</Link>
           </li>
           <li>
+            <Link href="/posts">Danh sách bài viết công khai</Link>
+          </li>
+          <li>
             <Link href="/reels">Xem video ngắn Reels công khai</Link>
           </li>
           <li>

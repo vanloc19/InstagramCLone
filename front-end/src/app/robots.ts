@@ -13,6 +13,8 @@ export default function robots(): MetadataRoute.Robots {
           "/accounts/login",
           "/accounts/register",
           "/explore",
+          "/posts",
+          "/posts/",
           "/reels",
           "/post/",
           "/story/",

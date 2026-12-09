@@ -25,8 +25,153 @@ import { socketService } from "@/server/socket";
 import ViewStoryUi from "@/app/ui/ViewStoryUi/index";
 import { USERNAME_ADMIN } from "@/admin/user";
 import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
+import {
+  claimStoryVideo,
+  releaseStoryVideo,
+} from "@/utils/iosVideoPool";
 import AmbientGlow from "@/components/AmbientGlow";
 import type { StoryMusicInfo } from "@/types/story.type";
+
+interface StoryPooledVideoHostProps {
+  storyId: string;
+  src: string;
+  poster?: string;
+  muted: boolean;
+  fitClass: string;
+  setVideoRef: (el: HTMLVideoElement | null) => void;
+  onLoadedMetadata: (video: HTMLVideoElement) => void;
+  onEnded: () => void;
+}
+
+function StoryPooledVideoHost({
+  storyId,
+  src,
+  poster,
+  muted,
+  fitClass,
+  setVideoRef,
+  onLoadedMetadata,
+  onEnded,
+}: StoryPooledVideoHostProps) {
+  const hostRef = React.useRef<HTMLDivElement | null>(null);
+  const onLoadedMetadataRef = React.useRef(onLoadedMetadata);
+  onLoadedMetadataRef.current = onLoadedMetadata;
+  const onEndedRef = React.useRef(onEnded);
+  onEndedRef.current = onEnded;
+  const setVideoRefRef = React.useRef(setVideoRef);
+  setVideoRefRef.current = setVideoRef;
+  const fitClassRef = React.useRef(fitClass);
+  fitClassRef.current = fitClass;
+  const mutedRef = React.useRef(muted);
+  mutedRef.current = muted;
+  const videoNodeRef = React.useRef<HTMLVideoElement | null>(null);
+
+  React.useLayoutEffect(() => {
+    const host = hostRef.current;
+    if (!host || !src) return;
+
+    const ownerId = `story:${storyId}`;
+    let disposed = false;
+
+    const handleReleased = () => {
+      if (disposed) return;
+      disposed = true;
+      videoNodeRef.current = null;
+      setVideoRefRef.current(null);
+    };
+
+    const video = claimStoryVideo(ownerId, host, handleReleased, src);
+    if (!video) return;
+    videoNodeRef.current = video;
+
+    video.className = `relative z-[1] w-full h-full ${fitClassRef.current} select-none pointer-events-none`;
+    video.controls = false;
+    video.setAttribute(
+      "controlsList",
+      "nodownload noplaybackrate noremoteplayback"
+    );
+    video.disablePictureInPicture = true;
+    video.setAttribute("disableRemotePlayback", "true");
+    video.draggable = false;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "true");
+    video.setAttribute("webkit-playsinline", "true");
+    video.preload = "auto";
+    video.loop = false;
+    video.muted = mutedRef.current;
+    if (poster) {
+      video.poster = poster;
+    } else {
+      video.removeAttribute("poster");
+    }
+    if (src.startsWith("http")) {
+      video.crossOrigin = "anonymous";
+    } else {
+      video.removeAttribute("crossorigin");
+    }
+
+    const handleMeta = () => {
+      if (disposed) return;
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        onLoadedMetadataRef.current(video);
+      }
+    };
+    const handleEnded = () => {
+      if (disposed) return;
+      onEndedRef.current();
+    };
+
+    video.addEventListener("loadedmetadata", handleMeta);
+    video.addEventListener("ended", handleEnded);
+
+    const srcChanged = video.dataset.poolSrc !== src;
+    if (srcChanged) {
+      video.pause();
+      video.dataset.poolSrc = src;
+      video.src = src;
+      video.load();
+    } else {
+      // Pre-warmed standby slot hit! Reset to 0 only if previously played past start
+      if (video.currentTime > 0.25) {
+        try {
+          video.currentTime = 0;
+        } catch {
+          // Ignore seek before ready
+        }
+      }
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        onLoadedMetadataRef.current(video);
+      }
+    }
+
+    setVideoRefRef.current(video);
+
+    return () => {
+      disposed = true;
+      video.removeEventListener("loadedmetadata", handleMeta);
+      video.removeEventListener("ended", handleEnded);
+      videoNodeRef.current = null;
+      releaseStoryVideo(ownerId);
+      setVideoRefRef.current(null);
+    };
+  }, [storyId, src, poster]);
+
+  React.useEffect(() => {
+    const video = videoNodeRef.current;
+    if (video) {
+      video.className = `relative z-[1] w-full h-full ${fitClass} select-none pointer-events-none`;
+    }
+  }, [fitClass]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="relative z-[1] w-full h-full select-none pointer-events-none"
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+    />
+  );
+}
 
 interface Author {
   _id: string;
@@ -1014,29 +1159,18 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                 className={`absolute inset-0 w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                               />
                             )}
-                            <video
-                              key={s._id}
-                              ref={(el) => setVideoRef(el)}
+                            <StoryPooledVideoHost
+                              storyId={s._id}
                               src={getCompatibleVideoUrl(s.mediaUrl)}
                               poster={posterSrc}
-                              crossOrigin="anonymous"
-                              controls={false}
-                              controlsList="nodownload noplaybackrate noremoteplayback"
-                              disablePictureInPicture
-                              disableRemotePlayback
-                              draggable={false}
-                              onContextMenu={(e) => e.preventDefault()}
-                              onDragStart={(e) => e.preventDefault()}
                               muted={
                                 s.audioUrl
                                   ? s.muteOriginalAudio !== false
                                   : isMuted
                               }
-                              autoPlay
-                              playsInline
-                              preload="auto"
-                              onLoadedMetadata={(e) => {
-                                const video = e.currentTarget;
+                              fitClass={fitClassForThisSlide}
+                              setVideoRef={setVideoRef}
+                              onLoadedMetadata={(video) => {
                                 const dim = {
                                   w: video.videoWidth,
                                   h: video.videoHeight,
@@ -1058,7 +1192,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                                   [s._id]: determinedFit,
                                 }));
                               }}
-                              className={`relative z-[1] w-full h-full ${fitClassForThisSlide} select-none pointer-events-none`}
                               onEnded={() => {
                                 nextStory();
                               }}
@@ -1121,14 +1254,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                               className={`w-full h-full ${fitClassForThisSlide} pointer-events-none`}
                             />
                           )}
-                          <video
-                            src={getCompatibleVideoUrl(s.mediaUrl)}
-                            preload="auto"
-                            muted
-                            playsInline
-                            draggable={false}
-                            className="hidden"
-                          />
                         </div>
                       ) : isNeighborSlide ? (
                         <div className="w-full h-full flex items-center justify-center relative select-none">
@@ -1167,16 +1292,6 @@ const StoryUi: React.FC<StoryUiProps> = ({
                         draggable={false}
                         className="w-full h-full object-cover pointer-events-none"
                       />
-                      {nextAuthorPreview.story.mediaType === "video" && (
-                        <video
-                          src={getCompatibleVideoUrl(nextAuthorPreview.story.mediaUrl)}
-                          preload="auto"
-                          muted
-                          playsInline
-                          draggable={false}
-                          className="hidden"
-                        />
-                      )}
                     </div>
                   </SwiperSlide>
                 )}

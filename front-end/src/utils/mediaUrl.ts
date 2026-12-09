@@ -26,14 +26,14 @@ export function getCompatibleVideoUrl(url?: string | null): string {
     return trimmed;
   }
 
-  // Nếu URL chưa có transform codec H.264/MP4 thì chèn vào trước version/publicId
+  // Nếu URL chưa có transform codec H.264/MP4 thì chèn vào trước version/publicId.
+  // Dùng cùng một canonical transform giữa PC và Mobile để mobile iOS luôn trúng CDN edge cache
+  // và nhận HTTP 206 byte-range tức thì (tránh Cloudinary transcode on-the-fly trả HTTP 200 làm treo CoreMedia trên iOS).
   if (!/(^|[\/,])vc_h264([\/,]|$)/.test(rest)) {
     const isMuted = /(^|[\/,])ac_none([\/,]|$)/.test(rest);
-    const mobileCap = isCompactMobileViewport() ? "w_720,c_limit," : "";
-    const qualityToken = isCompactMobileViewport() ? "q_auto:eco" : "q_auto";
     const codecTransform = isMuted
-      ? `${mobileCap}f_mp4,vc_h264,${qualityToken}`
-      : `${mobileCap}f_mp4,vc_h264,ac_aac,${qualityToken}`;
+      ? "f_mp4,vc_h264,q_auto"
+      : "f_mp4,vc_h264,ac_aac,q_auto";
     rest = `${codecTransform}/${rest}`;
   }
 

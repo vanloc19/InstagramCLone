@@ -26,7 +26,7 @@ export const metadata: Metadata = createPageMetadata({
 
 export default async function ReelsPage() {
   const siteUrl = getSiteUrl();
-  const previewReels = await fetchPublicReelsPreview(10);
+  const previewReels = await fetchPublicReelsPreview(36);
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -35,6 +35,7 @@ export default async function ReelsPage() {
     name: `Reels — Video ngắn • ${SITE_NAME}`,
     mainEntity: {
       "@type": "ItemList",
+      numberOfItems: previewReels.length,
       itemListElement: previewReels.map((item, idx) => ({
         "@type": "ListItem",
         position: idx + 1,

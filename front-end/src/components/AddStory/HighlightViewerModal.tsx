@@ -227,13 +227,30 @@ export default function HighlightViewerModal({
     }
   }, [albumIdx, slideIdx, item?.media, item?.mediaType]);
 
-  // Sync HTMLVideoElement play/pause
+  // Sync HTMLVideoElement play/pause with iOS webkit-playsinline + NotAllowedError muted fallback
   useEffect(() => {
     if (!videoEl || item?.mediaType !== "video") return;
+    videoEl.playsInline = true;
+    videoEl.setAttribute("playsinline", "true");
+    videoEl.setAttribute("webkit-playsinline", "true");
     if (effectivePaused) {
       videoEl.pause();
     } else {
-      void videoEl.play().catch(() => {});
+      const p = videoEl.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err: unknown) => {
+          const errName =
+            err && typeof err === "object" && "name" in err
+              ? String((err as { name?: string }).name)
+              : "";
+          if (errName === "AbortError") return;
+          if (!videoEl.muted) {
+            videoEl.muted = true;
+            setMuted(true);
+            videoEl.play().catch(() => {});
+          }
+        });
+      }
     }
   }, [effectivePaused, videoEl, item?.mediaType]);
 

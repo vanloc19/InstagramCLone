@@ -28,6 +28,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       images: sharedImages,
     },
     {
+      url: `${siteUrl}/posts`,
+      lastModified,
+      changeFrequency: "daily",
+      priority: 0.9,
+      images: sharedImages,
+    },
+    {
       url: `${siteUrl}/reels`,
       lastModified,
       changeFrequency: "daily",

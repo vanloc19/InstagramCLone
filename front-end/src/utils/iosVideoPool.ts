@@ -1,7 +1,9 @@
-// Persistent singleton <video> pool for iOS Safari / WebKit unmuted autoplay continuity.
-// WebKit attaches media-unmute permission per HTMLMediaElement instance: once this element is
-// played unmuted inside ANY user gesture (e.g. tapping the Reels tab, Story, or screen),
-// reusing it across Reels slides & Home feed posts keeps unmuted autoplay working seamlessly.
+// Persistent 2-slot ping-pong <video> pools for iOS Safari / WebKit unmuted autoplay continuity
+// and 0ms next-slide handoff across Reels, Home feed, and Stories.
+// WebKit attaches media-unmute permission per HTMLMediaElement instance: once both slots are
+// primed inside a user gesture, the active slot plays slide N while the standby slot pre-buffers
+// slide N+1 in CoreMedia (inside an offscreen 1x1 opacity:0 host — never display:none).
+// Swapping to the pre-warmed slot on slide N+1 starts instantly with full audio on iOS.
 
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
@@ -11,20 +13,45 @@ type PoolOwner = {
   onReleased: () => void;
 };
 
-let sharedVideo: HTMLVideoElement | null = null;
-let parkingHost: HTMLDivElement | null = null;
-let currentOwner: PoolOwner | null = null;
-let sharedVideoUnlocked = false;
+interface TwoSlotPoolState {
+  slots: [HTMLVideoElement | null, HTMLVideoElement | null];
+  unlocked: [boolean, boolean];
+  activeIdx: 0 | 1;
+  owner: PoolOwner | null;
+  parkingAttr: string;
+  parkingHost: HTMLDivElement | null;
+}
+
+const feedPool: TwoSlotPoolState = {
+  slots: [null, null],
+  unlocked: [false, false],
+  activeIdx: 0,
+  owner: null,
+  parkingAttr: "sharedVideoParking",
+  parkingHost: null,
+};
+
+const storyPool: TwoSlotPoolState = {
+  slots: [null, null],
+  unlocked: [false, false],
+  activeIdx: 0,
+  owner: null,
+  parkingAttr: "storyVideoParking",
+  parkingHost: null,
+};
+
 let audioCtxUnlocked = false;
 let listenersInstalled = false;
 const gestureListeners = new Set<() => void>();
 
-function ensureParkingHost(): HTMLDivElement | null {
+function ensureParkingHost(pool: TwoSlotPoolState): HTMLDivElement | null {
   if (typeof document === "undefined" || !document.body) return null;
-  if (parkingHost && document.body.contains(parkingHost)) return parkingHost;
+  if (pool.parkingHost && document.body.contains(pool.parkingHost)) {
+    return pool.parkingHost;
+  }
   const host = document.createElement("div");
   host.setAttribute("aria-hidden", "true");
-  host.dataset.sharedVideoParking = "true";
+  host.dataset[pool.parkingAttr] = "true";
   host.style.position = "fixed";
   host.style.left = "-9999px";
   host.style.top = "-9999px";
@@ -34,98 +61,293 @@ function ensureParkingHost(): HTMLDivElement | null {
   host.style.pointerEvents = "none";
   host.style.overflow = "hidden";
   document.body.appendChild(host);
-  parkingHost = host;
+  pool.parkingHost = host;
   return host;
 }
 
-export function getOrCreateSharedVideo(): HTMLVideoElement | null {
+function createPooledVideo(pool: TwoSlotPoolState): HTMLVideoElement {
+  const video = document.createElement("video");
+  video.playsInline = true;
+  video.setAttribute("playsinline", "true");
+  video.setAttribute("webkit-playsinline", "true");
+  video.setAttribute("controlslist", "nodownload");
+  video.disablePictureInPicture = true;
+  video.draggable = false;
+  video.preload = "auto";
+  video.muted = false;
+  const host = ensureParkingHost(pool);
+  if (host) host.appendChild(video);
+  return video;
+}
+
+function ensurePoolSlot(pool: TwoSlotPoolState, idx: 0 | 1): HTMLVideoElement | null {
   if (typeof document === "undefined") return null;
-  if (!sharedVideo) {
-    const video = document.createElement("video");
-    video.playsInline = true;
-    video.setAttribute("playsinline", "true");
-    video.setAttribute("webkit-playsinline", "true");
-    video.setAttribute("controlslist", "nodownload");
-    video.draggable = false;
-    video.preload = "auto";
-    video.muted = false;
-    const host = ensureParkingHost();
-    if (host) host.appendChild(video);
-    sharedVideo = video;
+  if (!pool.slots[idx]) {
+    pool.slots[idx] = createPooledVideo(pool);
   }
-  return sharedVideo;
+  return pool.slots[idx];
+}
+
+function getStandbyIdx(activeIdx: 0 | 1): 0 | 1 {
+  return activeIdx === 0 ? 1 : 0;
+}
+
+function primeSlotWithSilentWav(pool: TwoSlotPoolState, idx: 0 | 1): void {
+  if (pool.unlocked[idx]) return;
+  // Never disturb a slot that currently owns active playback
+  if (pool.owner && pool.activeIdx === idx) return;
+
+  const video = ensurePoolSlot(pool, idx);
+  if (!video) return;
+
+  // Do not overwrite a standby slot that is actively preloading a real video URL
+  const hasRealPreload =
+    Boolean(video.dataset.poolSrc) && video.dataset.poolIdle !== "1";
+  if (hasRealPreload) return;
+
+  try {
+    video.muted = false;
+    video.volume = 0.01;
+    if (video.dataset.poolIdle !== "1" || !video.src) {
+      video.src = SILENT_WAV_DATA_URI;
+      video.dataset.poolIdle = "1";
+    }
+    const p = video.play();
+    if (p) {
+      p.then(() => {
+        pool.unlocked[idx] = true;
+        if (!(pool.owner && pool.activeIdx === idx) && video.dataset.poolIdle === "1") {
+          video.pause();
+          try {
+            video.currentTime = 0;
+          } catch {
+            // Ignore seek before ready
+          }
+        }
+      }).catch(() => {
+        // Non-activating gesture (e.g., scroll-only touch); stays armed for next tap
+      });
+    }
+  } catch {
+    // Ignore gesture prime failure
+  }
+}
+
+function unlockWebAudioContext(): void {
+  if (audioCtxUnlocked || typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        void ctx.resume().catch(() => {});
+      }
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+      audioCtxUnlocked = true;
+      window.setTimeout(() => {
+        void ctx.close().catch(() => {});
+      }, 500);
+    }
+  } catch {
+    // Ignore restricted AudioContext
+  }
+}
+
+function warmPoolUrl(pool: TwoSlotPoolState, url?: string | null): void {
+  if (typeof window === "undefined" || !url) return;
+  const expectedSrc = url.trim();
+  if (!expectedSrc) return;
+
+  // Already active or already warmed in either slot
+  const activeVideo = pool.slots[pool.activeIdx];
+  if (activeVideo && activeVideo.dataset.poolSrc === expectedSrc) return;
+
+  const standbyIdx = getStandbyIdx(pool.activeIdx);
+  const standbyVideo = ensurePoolSlot(pool, standbyIdx);
+  if (!standbyVideo) return;
+  if (standbyVideo.dataset.poolSrc === expectedSrc) return;
+
+  const parking = ensureParkingHost(pool);
+  if (parking && standbyVideo.parentElement !== parking) {
+    parking.appendChild(standbyVideo);
+  }
+
+  try {
+    standbyVideo.pause();
+    standbyVideo.muted = true;
+    standbyVideo.playsInline = true;
+    standbyVideo.setAttribute("playsinline", "true");
+    standbyVideo.setAttribute("webkit-playsinline", "true");
+    standbyVideo.preload = "auto";
+    if (expectedSrc.startsWith("http")) {
+      standbyVideo.crossOrigin = "anonymous";
+    } else {
+      standbyVideo.removeAttribute("crossorigin");
+    }
+    delete standbyVideo.dataset.poolIdle;
+    delete standbyVideo.dataset.userPaused;
+    standbyVideo.dataset.poolSrc = expectedSrc;
+    standbyVideo.src = expectedSrc;
+    standbyVideo.load();
+  } catch {
+    // Ignore preload errors
+  }
+}
+
+function claimPoolVideo(
+  pool: TwoSlotPoolState,
+  ownerId: string,
+  host: HTMLElement,
+  onReleased: () => void,
+  expectedSrc?: string
+): HTMLVideoElement | null {
+  const normalizedSrc = expectedSrc?.trim() || "";
+
+  if (pool.owner && pool.owner.id !== ownerId) {
+    const prev = pool.owner;
+    pool.owner = null;
+    try {
+      prev.onReleased();
+    } catch {
+      // Ignore cleanup errors from previous owner
+    }
+  }
+
+  const standbyIdx = getStandbyIdx(pool.activeIdx);
+  const standbyVideo = pool.slots[standbyIdx];
+  const prevActive = pool.slots[pool.activeIdx];
+
+  // Ping-pong swap: if standby slot already pre-buffered this exact URL, promote it in 0ms!
+  if (
+    normalizedSrc &&
+    standbyVideo &&
+    standbyVideo.dataset.poolSrc === normalizedSrc &&
+    standbyVideo.dataset.poolIdle !== "1"
+  ) {
+    if (prevActive) {
+      try {
+        prevActive.pause();
+      } catch {
+        // Ignore pause error
+      }
+      const parking = ensureParkingHost(pool);
+      if (parking && prevActive.parentElement !== parking) {
+        parking.appendChild(prevActive);
+      }
+    }
+    pool.activeIdx = standbyIdx;
+  }
+
+  const video = ensurePoolSlot(pool, pool.activeIdx);
+  if (!video) return null;
+
+  pool.owner = { id: ownerId, onReleased };
+  delete video.dataset.poolIdle;
+  delete video.dataset.userPaused;
+
+  if (video.parentElement !== host) {
+    host.appendChild(video);
+  }
+  return video;
+}
+
+function releasePoolVideo(pool: TwoSlotPoolState, ownerId: string): void {
+  if (!pool.owner || pool.owner.id !== ownerId) return;
+  pool.owner = null;
+  const activeVideo = pool.slots[pool.activeIdx];
+  if (!activeVideo) return;
+
+  delete activeVideo.dataset.userPaused;
+  try {
+    activeVideo.pause();
+  } catch {
+    // Ignore pause errors
+  }
+
+  const parking = ensureParkingHost(pool);
+  if (parking && activeVideo.parentElement !== parking) {
+    parking.appendChild(activeVideo);
+  }
+}
+
+// --- Public Feed & Reels Shared Pool API ---
+
+export function getOrCreateSharedVideo(): HTMLVideoElement | null {
+  return ensurePoolSlot(feedPool, feedPool.activeIdx);
 }
 
 export function isSharedVideoUnlocked(): boolean {
-  return sharedVideoUnlocked;
+  return feedPool.unlocked[feedPool.activeIdx] || feedPool.unlocked[0] || feedPool.unlocked[1];
 }
 
 export function markSharedVideoUnlocked(): void {
-  sharedVideoUnlocked = true;
+  feedPool.unlocked[feedPool.activeIdx] = true;
 }
+
+export function warmSharedVideoUrl(url?: string | null): void {
+  warmPoolUrl(feedPool, url);
+}
+
+export function claimSharedVideo(
+  ownerId: string,
+  host: HTMLElement,
+  onReleased: () => void,
+  expectedSrc?: string
+): HTMLVideoElement | null {
+  return claimPoolVideo(feedPool, ownerId, host, onReleased, expectedSrc);
+}
+
+export function releaseSharedVideo(ownerId: string): void {
+  releasePoolVideo(feedPool, ownerId);
+}
+
+// --- Dedicated Persistent Story Video Pool API ---
+
+export function primeStoryVideoOnGesture(): void {
+  if (typeof window === "undefined") return;
+  unlockWebAudioContext();
+  primeSlotWithSilentWav(storyPool, 0);
+  primeSlotWithSilentWav(storyPool, 1);
+}
+
+export function markStoryVideoUnlocked(): void {
+  storyPool.unlocked[storyPool.activeIdx] = true;
+}
+
+export function warmStoryVideoUrl(url?: string | null): void {
+  warmPoolUrl(storyPool, url);
+}
+
+export function claimStoryVideo(
+  ownerId: string,
+  host: HTMLElement,
+  onReleased: () => void,
+  expectedSrc?: string
+): HTMLVideoElement | null {
+  return claimPoolVideo(storyPool, ownerId, host, onReleased, expectedSrc);
+}
+
+export function releaseStoryVideo(ownerId: string): void {
+  releasePoolVideo(storyPool, ownerId);
+}
+
+// --- Global Gesture Unlock Bootstrap ---
 
 export function primeSharedVideoOnGesture(): void {
   if (typeof window === "undefined") return;
 
-  if (!audioCtxUnlocked) {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
-      if (AudioCtx) {
-        const ctx = new AudioCtx();
-        if (ctx.state === "suspended") {
-          void ctx.resume().catch(() => {});
-        }
-        const buffer = ctx.createBuffer(1, 1, 22050);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        source.start(0);
-        audioCtxUnlocked = true;
-        window.setTimeout(() => {
-          void ctx.close().catch(() => {});
-        }, 500);
-      }
-    } catch {
-      // Ignore restricted AudioContext
-    }
-  }
-
-  // If no VideoPlayer currently owns the shared video, prime it directly with a 44-byte silent WAV
-  // inside this user gesture so iOS Safari unlocks unmuted playback BEFORE async pages (e.g. /reels) mount.
-  if (!sharedVideoUnlocked && !currentOwner) {
-    const video = getOrCreateSharedVideo();
-    if (video) {
-      try {
-        video.muted = false;
-        video.volume = 0.01;
-        if (video.dataset.poolIdle !== "1" || !video.src) {
-          video.src = SILENT_WAV_DATA_URI;
-          video.dataset.poolIdle = "1";
-        }
-        const p = video.play();
-        if (p) {
-          p.then(() => {
-            sharedVideoUnlocked = true;
-            if (!currentOwner && video.dataset.poolIdle === "1") {
-              video.pause();
-              try {
-                video.currentTime = 0;
-              } catch {
-                // Ignore seek before ready
-              }
-            }
-          }).catch(() => {
-            // Non-activating gesture (e.g., scroll-only touch); stays armed for next tap
-          });
-        }
-      } catch {
-        // Ignore gesture prime failure
-      }
-    }
-  }
+  unlockWebAudioContext();
+  primeSlotWithSilentWav(feedPool, 0);
+  primeSlotWithSilentWav(feedPool, 1);
+  primeSlotWithSilentWav(storyPool, 0);
+  primeSlotWithSilentWav(storyPool, 1);
 
   gestureListeners.forEach((cb) => cb());
 }
@@ -148,50 +370,4 @@ export function subscribeMediaGestureUnlock(cb: () => void): () => void {
   return () => {
     gestureListeners.delete(cb);
   };
-}
-
-export function claimSharedVideo(
-  ownerId: string,
-  host: HTMLElement,
-  onReleased: () => void
-): HTMLVideoElement | null {
-  const video = getOrCreateSharedVideo();
-  if (!video) return null;
-
-  if (currentOwner && currentOwner.id !== ownerId) {
-    const prev = currentOwner;
-    currentOwner = null;
-    try {
-      prev.onReleased();
-    } catch {
-      // Ignore cleanup errors from previous owner
-    }
-  }
-
-  currentOwner = { id: ownerId, onReleased };
-  delete video.dataset.poolIdle;
-  delete video.dataset.userPaused;
-
-  if (video.parentElement !== host) {
-    host.appendChild(video);
-  }
-  return video;
-}
-
-export function releaseSharedVideo(ownerId: string): void {
-  if (!currentOwner || currentOwner.id !== ownerId) return;
-  currentOwner = null;
-  if (!sharedVideo) return;
-
-  delete sharedVideo.dataset.userPaused;
-  try {
-    sharedVideo.pause();
-  } catch {
-    // Ignore pause errors
-  }
-
-  const parking = ensureParkingHost();
-  if (parking && sharedVideo.parentElement !== parking) {
-    parking.appendChild(sharedVideo);
-  }
 }

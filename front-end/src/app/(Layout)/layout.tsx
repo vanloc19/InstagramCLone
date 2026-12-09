@@ -1,41 +1,32 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import "../globals.css";
-import SiderBar from "@/components/SiderBar";
-import Footer from "@/components/Footer";
 import ClientProviders from "@/components/ClientProviders";
-import MainContent from "@/components/ClientProviders/MainContent";
-import NotificationPermissionRequester from "@/components/NotificationPermissionRequester";
-import MessengerPreview from "@/components/MessengerPreview";
-import GlobalMessengerNotificationListener from "@/components/GlobalMessengerNotificationListener";
+import AppShell from "@/components/AppShell";
 import JsonLd from "@/components/Seo/JsonLd";
 import { createBaseMetadata, sharedViewport } from "@/lib/seo";
 
 export const metadata: Metadata = createBaseMetadata();
 export const viewport: Viewport = sharedViewport;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const cookieStore = await cookies();
+  const initialHasSession = Boolean(
+    cookieStore.get("ig_rt")?.value ||
+      cookieStore.get("token")?.value ||
+      cookieStore.get("ig_session_hint")?.value
+  );
+
   return (
     <html lang="vi">
-      <body
-        className="antialiased"
-        style={{ margin: 0, padding: 0 }}
-      >
+      <body className="antialiased" style={{ margin: 0, padding: 0 }}>
         <JsonLd />
         <ClientProviders>
-          <NotificationPermissionRequester />
-          <GlobalMessengerNotificationListener />
-          <MessengerPreview />
-          <div style={{ display: "flex", minHeight: "100vh" }}>
-            <SiderBar />
-            <div style={{ flex: 1, minWidth: 0, width: "100%", display: "flex", flexDirection: "column" }}>
-              <MainContent>{children}</MainContent>
-              <Footer type="home" />
-            </div>
-          </div>
+          <AppShell initialHasSession={initialHasSession}>{children}</AppShell>
         </ClientProviders>
       </body>
     </html>

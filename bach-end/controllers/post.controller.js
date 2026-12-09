@@ -1262,10 +1262,50 @@ async function getCachedRealVideoPosts() {
   const rows = await Post.find({
     $or: [{ type: "video" }, { "media.type": "video" }],
   })
-    .populate("author", "username fullName profilePicture checkMark isPrivate")
+    .populate(
+      "author",
+      "username fullName profilePicture checkMark isPrivate email isFake isVirtual"
+    )
     .sort({ createdAt: -1 })
     .lean();
   return setCache("reels:realVideos", rows, 30_000);
+}
+
+function isBotVideoAuthor(author) {
+  if (!author) return false;
+  const email =
+    typeof author.email === "string" ? author.email.toLowerCase() : "";
+  return Boolean(
+    email.endsWith("@virtual.ig.local") || author.isFake || author.isVirtual
+  );
+}
+
+function stripPrivateAuthorFields(author) {
+  if (!author || typeof author !== "object") return author;
+  const { email, isFake, isVirtual, ...publicAuthor } = author;
+  void email;
+  void isFake;
+  void isVirtual;
+  return publicAuthor;
+}
+
+function spaceAdjacentReelCreators(list) {
+  const arr = list.slice();
+  const getKey = (item) =>
+    String(item?.author?._id || item?.author?.username || "");
+  for (let i = 1; i < arr.length; i++) {
+    const prevKey = getKey(arr[i - 1]);
+    if (!prevKey || getKey(arr[i]) !== prevKey) continue;
+    for (let j = i + 1; j < Math.min(arr.length, i + 14); j++) {
+      if (getKey(arr[j]) !== prevKey) {
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+        break;
+      }
+    }
+  }
+  return arr;
 }
 
 async function getCachedExploreRealPosts() {
@@ -1283,7 +1323,7 @@ export const getReels = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(String(req.query.page || "1"), 10) || 1);
     const limit = Math.min(
-      30,
+      48,
       Math.max(1, parseInt(String(req.query.limit || "14"), 10) || 14)
     );
     const loggedInUserId = req.user?.id?.toString() || null;
@@ -1328,11 +1368,19 @@ export const getReels = async (req, res) => {
       }
     }
 
-    // Strict priority tiers (each shuffled independently per visit):
-    // 1. Real DB videos uploaded directly by accounts
-    // 2. Priority real-audio uploaded videos (isPriorityRealVideo / hasNativeAudio === true)
-    // 3. Silent stock videos wrapped with fallbackAudio strictly last
-    const shuffledReal = seededShuffle(visibleReal, effectiveSeed);
+    // Strict quality-first recommendation tiers (each shuffled per session seed):
+    // 1. Organic human-uploaded real DB videos (highest priority)
+    // 2. Curated native-audio vertical videos (isPriorityRealVideo / hasNativeAudio === true)
+    // 3. Bot-authored DB videos & silent stock videos strictly deprioritized at the tail
+    const organicReal = seededShuffle(
+      visibleReal.filter((p) => !isBotVideoAuthor(p.author)),
+      effectiveSeed
+    );
+    const botReal = seededShuffle(
+      visibleReal.filter((p) => isBotVideoAuthor(p.author)),
+      (effectiveSeed ^ 0x3c6ef372) >>> 0
+    );
+
     const dedupedVirtualReels = VIRTUAL_REELS_FEED.filter(
       (v) => v.fileUrl && !realVideoUrlSet.has(v.fileUrl)
     );
@@ -1349,9 +1397,21 @@ export const getReels = async (req, res) => {
       (effectiveSeed ^ 0x5bd1e995) >>> 0
     );
 
+    // Blend organic real videos prominently (2 organic : 1 curated native-audio) so real human videos dominate early slides
+    // while keeping continuous fresh variety and zero back-to-back repeats of the same creator.
+    const primaryBlend = [];
+    let oi = 0;
+    let pi = 0;
+    while (oi < organicReal.length || pi < priorityVirtualReels.length) {
+      if (oi < organicReal.length) primaryBlend.push(organicReal[oi++]);
+      if (oi < organicReal.length) primaryBlend.push(organicReal[oi++]);
+      if (pi < priorityVirtualReels.length)
+        primaryBlend.push(priorityVirtualReels[pi++]);
+    }
+
     const orderedAll = [
-      ...shuffledReal,
-      ...priorityVirtualReels,
+      ...spaceAdjacentReelCreators(primaryBlend),
+      ...botReal,
       ...secondaryVirtualReels,
     ];
     const total = orderedAll.length;
@@ -1386,6 +1446,7 @@ export const getReels = async (req, res) => {
 
       return {
         ...enriched,
+        author: stripPrivateAuthorFields(enriched.author),
         type: "video",
         fileUrl: videoMedia?.url || enriched.fileUrl,
         hasNativeAudio,

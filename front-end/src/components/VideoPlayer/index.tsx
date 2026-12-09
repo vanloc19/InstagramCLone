@@ -392,12 +392,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setPolicyMutedUi(false);
       };
 
-      const video = claimSharedVideo(ownerId, slot, handleReleased);
+      const expectedSrc = compatibleSrc;
+      const video = claimSharedVideo(ownerId, slot, handleReleased, expectedSrc);
       if (!video) return;
       attachedVideo = video;
       sharedVideoRef.current = video;
 
-      const expectedSrc = compatibleSrc;
       const isCurrent = () =>
         !disposed &&
         sharedVideoRef.current === video &&

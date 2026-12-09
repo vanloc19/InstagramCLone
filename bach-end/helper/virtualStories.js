@@ -6,6 +6,14 @@ import {
   VIRTUAL_HOME_FEED,
   STORY_FEATURED_WOMEN_COUNT,
 } from "./realisticEngagement.js";
+import { seededShuffle } from "../utils/responseCache.js";
+
+// 6-hour rolling story rotation window so virtual stories rotate naturally like real people posting
+const STORY_ROTATION_WINDOW_MS = 6 * 3_600_000;
+
+function getCurrentStoryWindow() {
+  return Math.floor(Date.now() / STORY_ROTATION_WINDOW_MS);
+}
 
 const STORY_PHOTO_CAPTIONS = [
   "Một buổi chiều thật chill 🌤️✨",
@@ -124,33 +132,68 @@ const EXCLUSIVE_STORY_PHOTO_BY_CREATOR = (() => {
   return map;
 })();
 
-function getCreatorSlideSpec(creator) {
+// Collect all exclusive story video indices from creators so each rotation window permutes them 1-to-1 with 0 duplicates
+const STORY_VIDEO_INDICES = STORY_CREATORS.map((u) => u.storyRealVideoIndex).filter(
+  (idx) => typeof idx === "number" && Boolean(REAL_VIRTUAL_VIDEOS[idx])
+);
+
+const STORY_VIDEO_CREATOR_SLOT = new Map();
+{
+  let slot = 0;
+  for (const creator of STORY_CREATORS) {
+    if (
+      typeof creator.storyRealVideoIndex === "number" &&
+      Boolean(REAL_VIRTUAL_VIDEOS[creator.storyRealVideoIndex])
+    ) {
+      STORY_VIDEO_CREATOR_SLOT.set(creator._id, slot++);
+    }
+  }
+}
+
+function getCreatorSlideSpec(creator, rotationWindow = getCurrentStoryWindow()) {
+  const videoSlot = STORY_VIDEO_CREATOR_SLOT.get(creator._id);
   const hasExclusiveVideo =
-    typeof creator.storyRealVideoIndex === "number" &&
-    Boolean(REAL_VIRTUAL_VIDEOS[creator.storyRealVideoIndex]);
+    typeof videoSlot === "number" && STORY_VIDEO_INDICES.length > 0;
   const exclusivePhoto = EXCLUSIVE_STORY_PHOTO_BY_CREATOR.get(creator._id) || null;
   const specs = [];
   if (hasExclusiveVideo) {
-    specs.push({ kind: "video", vidIdx: creator.storyRealVideoIndex });
+    // Rotate which curated real video each creator shows across 6-hour windows (bijective shift => 0 duplicates)
+    const rotatedVidIdx =
+      STORY_VIDEO_INDICES[
+        (videoSlot + rotationWindow * 5) % STORY_VIDEO_INDICES.length
+      ];
+    specs.push({ kind: "video", vidIdx: rotatedVidIdx });
   }
   if (exclusivePhoto) {
-    specs.push({ kind: "photo", photoUrl: exclusivePhoto });
+    // Rotate photo selection across PHOTO_POOL bijectively per 6-hour window so stories stay fresh
+    const basePhotoIdx = PHOTO_POOL.indexOf(exclusivePhoto);
+    const rotatedPhotoUrl =
+      basePhotoIdx >= 0 && PHOTO_POOL.length > 0
+        ? PHOTO_POOL[(basePhotoIdx + rotationWindow * 3) % PHOTO_POOL.length]
+        : exclusivePhoto;
+    specs.push({ kind: "photo", photoUrl: rotatedPhotoUrl });
   }
   return specs;
 }
 
-function buildCreatorStories(creator, creatorIdx, musicList) {
-  const specs = getCreatorSlideSpec(creator);
+function buildCreatorStories(
+  creator,
+  creatorIdx,
+  musicList,
+  rotationWindow = getCurrentStoryWindow()
+) {
+  const specs = getCreatorSlideSpec(creator, rotationWindow);
   const slideCount = specs.length;
   const slides = [];
   const now = Date.now();
 
   for (let sIdx = 0; sIdx < slideCount; sIdx++) {
     const spec = specs[sIdx];
-    const seed = creatorIdx * 7 + sIdx * 3;
-    const createdAt = new Date(
-      now - ((creatorIdx * 37 + (slideCount - sIdx) * 23) % 720) * 60 * 1000
-    ).toISOString();
+    const seed = creatorIdx * 7 + sIdx * 3 + rotationWindow * 11;
+    // Realistic staggered post age (8 minutes .. 11 hours ago) rotating per window
+    const ageMinutes =
+      8 + ((creatorIdx * 37 + rotationWindow * 41 + (slideCount - sIdx) * 19) % 660);
+    const createdAt = new Date(now - ageMinutes * 60 * 1000).toISOString();
 
     const storyId = `vstory_${creator._id}_${sIdx}`;
     const author = {
@@ -228,23 +271,40 @@ function buildCreatorStories(creator, creatorIdx, musicList) {
   return slides;
 }
 
-export async function getVirtualHomeStories(viewerId = null) {
+export async function getVirtualHomeStories(viewerId = null, seed = null) {
   const musicList = await getCachedStoryMusic();
-  const flat = [];
+  const rotationWindow = getCurrentStoryWindow();
+  const effectiveSeed =
+    (typeof seed === "number" && Number.isFinite(seed) && seed > 0
+      ? seed
+      : rotationWindow * 2654435761) >>> 0;
 
-  for (let i = 0; i < STORY_CREATORS.length; i++) {
-    const creator = STORY_CREATORS[i];
-    const slides = buildCreatorStories(creator, i, musicList);
-    for (const s of slides) {
-      flat.push({
-        _id: s._id,
-        author: s.author,
-        hasViewed: hasViewerSeen(s._id, viewerId),
-      });
+  // Build creator entries with original index so IDs stay consistent, then rotate order naturally
+  const indexedCreators = STORY_CREATORS.map((creator, idx) => ({
+    creator,
+    idx,
+  }));
+  const rotatedCreators = seededShuffle(indexedCreators, effectiveSeed);
+
+  const unviewedFlat = [];
+  const viewedFlat = [];
+
+  for (const { creator, idx } of rotatedCreators) {
+    const slides = buildCreatorStories(creator, idx, musicList, rotationWindow);
+    const mapped = slides.map((s) => ({
+      _id: s._id,
+      author: s.author,
+      hasViewed: hasViewerSeen(s._id, viewerId),
+    }));
+    const allViewed = mapped.length > 0 && mapped.every((s) => s.hasViewed);
+    if (allViewed) {
+      viewedFlat.push(...mapped);
+    } else {
+      unviewedFlat.push(...mapped);
     }
   }
 
-  return flat;
+  return [...unviewedFlat, ...viewedFlat];
 }
 
 export { STORY_CREATORS as VIRTUAL_STORY_CREATORS };
@@ -281,12 +341,16 @@ export async function getVirtualStoriesByUser(userIdOrUsername, viewerId = null)
   if (idx === -1) return null;
 
   const musicList = await getCachedStoryMusic();
-  const slides = buildCreatorStories(STORY_CREATORS[idx], idx, musicList).map(
-    (s) => ({
-      ...s,
-      hasViewed: hasViewerSeen(s._id, viewerId),
-    })
-  );
+  const rotationWindow = getCurrentStoryWindow();
+  const slides = buildCreatorStories(
+    STORY_CREATORS[idx],
+    idx,
+    musicList,
+    rotationWindow
+  ).map((s) => ({
+    ...s,
+    hasViewed: hasViewerSeen(s._id, viewerId),
+  }));
 
   return {
     author: STORY_CREATORS[idx],

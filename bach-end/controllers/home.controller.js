@@ -31,10 +31,54 @@ async function getCachedHomeRealPosts() {
   const cached = getCache("home:realPosts");
   if (cached !== undefined) return cached;
   const posts = await Post.find()
-    .populate("author", "username profilePicture fullName checkMark")
+    .populate(
+      "author",
+      "username profilePicture fullName checkMark email isFake isVirtual"
+    )
     .sort({ createdAt: -1 })
     .lean();
   return setCache("home:realPosts", posts, 30_000);
+}
+
+function isBotAuthor(author) {
+  if (!author) return false;
+  const email =
+    typeof author.email === "string" ? author.email.toLowerCase() : "";
+  return Boolean(
+    email.endsWith("@virtual.ig.local") || author.isFake || author.isVirtual
+  );
+}
+
+function sanitizeHomeAuthor(author) {
+  if (!author || typeof author !== "object") return author;
+  return {
+    _id: author._id,
+    username: author.username,
+    profilePicture: author.profilePicture,
+    fullName: author.fullName,
+    checkMark: author.checkMark,
+  };
+}
+
+function spreadAdjacentCreators(items) {
+  const result = items.slice();
+  const getAuthorKey = (item) => {
+    const a = item?.post?.author;
+    return String(a?._id || a?.username || "");
+  };
+  for (let i = 1; i < result.length; i++) {
+    const prevKey = getAuthorKey(result[i - 1]);
+    if (!prevKey || getAuthorKey(result[i]) !== prevKey) continue;
+    for (let j = i + 1; j < Math.min(result.length, i + 12); j++) {
+      if (getAuthorKey(result[j]) !== prevKey) {
+        const tmp = result[i];
+        result[i] = result[j];
+        result[j] = tmp;
+        break;
+      }
+    }
+  }
+  return result;
 }
 
 function isVideoPost(post) {
@@ -92,80 +136,53 @@ export const getPostHome = async (req, res) => {
       usersViewedAllStoriesMap.set(aid, allViewed);
     }
 
-    // 3. Keep ONLY the 3 exact pinned posts (_huyenn.004, camtu.tran video, ngoclan.01 video)
-    // and shuffle their top order randomly per session seed (while keeping brand-new <10m uploads #1).
+    // 3. Keep ONLY a brand-new (<10m) organic upload #1 so users immediately see what they just posted;
+    // no hardcoded 3-post pinned trio — rotate fresh high-quality native-audio videos & real posts naturally.
     const validRealPosts = posts.filter((post) => post.author);
-    const pinnedRealIds = new Set();
-    const pinnedVirtualIds = new Set();
+    const freshPinnedIds = new Set();
     const pinnedItems = [];
 
-    // If the newest real post was just published (within last 10 minutes), keep it #1 so user immediately sees their new upload
     const freshThresholdMs = 10 * 60 * 1000;
-    let freshTopCreator = null;
     if (validRealPosts.length > 0) {
-      const newest = validRealPosts[0];
-      const newestAgeMs = Date.now() - new Date(newest.createdAt || 0).getTime();
-      if (Number.isFinite(newestAgeMs) && newestAgeMs >= 0 && newestAgeMs < freshThresholdMs) {
-        pinnedItems.push({ kind: "real", post: newest });
-        pinnedRealIds.add(newest._id.toString());
-        freshTopCreator = String(newest.author?.username || "").toLowerCase();
+      const newestOrganic = validRealPosts.find((p) => !isBotAuthor(p.author));
+      if (newestOrganic) {
+        const newestAgeMs =
+          Date.now() - new Date(newestOrganic.createdAt || 0).getTime();
+        if (
+          Number.isFinite(newestAgeMs) &&
+          newestAgeMs >= 0 &&
+          newestAgeMs < freshThresholdMs
+        ) {
+          pinnedItems.push({ kind: "real", post: newestOrganic });
+          freshPinnedIds.add(newestOrganic._id.toString());
+        }
       }
     }
-
-    const pinnedTrio = [];
-
-    // Pinned #1: _huyenn.004's newest pinned real post
-    if (freshTopCreator !== "_huyenn.004") {
-      const pinnedHuyen = validRealPosts.find(
-        (p) =>
-          !pinnedRealIds.has(p._id.toString()) &&
-          /huyen/i.test(String(p.author?.username || ""))
-      );
-      if (pinnedHuyen) {
-        pinnedTrio.push({ kind: "real", post: pinnedHuyen });
-        pinnedRealIds.add(pinnedHuyen._id.toString());
-      }
-    }
-
-    // Pinned #2: camtu.tran's exact pinned video (vpost_u_vuser_55_0)
-    const PINNED_CAMTU_ID = "vpost_u_vuser_55_0";
-    const pinnedCamtu = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_CAMTU_ID);
-    if (pinnedCamtu) {
-      pinnedTrio.push({ kind: "virtual", post: pinnedCamtu });
-      pinnedVirtualIds.add(pinnedCamtu._id);
-    }
-
-    // Pinned #3: ngoclan.01's exact pinned video (vpost_u_vuser_57_0)
-    const PINNED_NGOCLAN_ID = "vpost_u_vuser_57_0";
-    const pinnedNgoclan = VIRTUAL_HOME_FEED.find((p) => p._id === PINNED_NGOCLAN_ID);
-    if (pinnedNgoclan) {
-      pinnedTrio.push({ kind: "virtual", post: pinnedNgoclan });
-      pinnedVirtualIds.add(pinnedNgoclan._id);
-    }
-
-    // Randomly rotate ONLY those 3 exact pinned posts per session seed
-    pinnedItems.push(
-      ...seededShuffle(pinnedTrio, (effectiveSeed ^ 0x1b873593) >>> 0)
-    );
-
-    const virtualWithoutPinned = pinnedVirtualIds.size
-      ? VIRTUAL_HOME_FEED.filter((p) => !pinnedVirtualIds.has(p._id))
-      : VIRTUAL_HOME_FEED;
 
     const remainingReal = validRealPosts.filter(
-      (p) => !pinnedRealIds.has(p._id.toString())
+      (p) => !freshPinnedIds.has(p._id.toString())
     );
+    const organicRealPosts = remainingReal.filter((p) => !isBotAuthor(p.author));
+    const botDbPosts = remainingReal.filter((p) => isBotAuthor(p.author));
+
     const realVideos = seededShuffle(
-      remainingReal.filter((p) => isVideoPost(p)),
+      organicRealPosts.filter((p) => isVideoPost(p)),
       effectiveSeed
     );
     const realImages = seededShuffle(
-      remainingReal.filter((p) => !isVideoPost(p)),
+      organicRealPosts.filter((p) => !isVideoPost(p)),
       (effectiveSeed ^ 0x5bd1e995) >>> 0
     );
+    const botDbVideos = seededShuffle(
+      botDbPosts.filter((p) => isVideoPost(p)),
+      (effectiveSeed ^ 0x3c6ef372) >>> 0
+    );
+    const botDbImages = seededShuffle(
+      botDbPosts.filter((p) => !isVideoPost(p)),
+      (effectiveSeed ^ 0x1b873593) >>> 0
+    );
 
-    // Keep user-uploaded real-audio videos & photo posts ahead of silent stock videos
-    // Also exclude any virtual video whose URL already exists in real DB posts
+    // Exclude any virtual video whose URL already exists in real DB posts
     const realVideoUrlSet = new Set();
     for (const rp of validRealPosts) {
       if (rp.type === "video" && rp.fileUrl) realVideoUrlSet.add(rp.fileUrl);
@@ -175,10 +192,11 @@ export const getPostHome = async (req, res) => {
         }
       }
     }
-    const virtualWithoutDupVideos = virtualWithoutPinned.filter(
+    const virtualWithoutDupVideos = VIRTUAL_HOME_FEED.filter(
       (p) => p.type !== "video" || !realVideoUrlSet.has(p.fileUrl)
     );
 
+    // Curated native-audio videos (high-quality vertical clips) vs silent stock/bot videos
     const priorityVirtualVideos = seededShuffle(
       virtualWithoutDupVideos.filter(
         (p) =>
@@ -201,45 +219,86 @@ export const getPostHome = async (req, res) => {
       (effectiveSeed ^ 0x27d4eb2d) >>> 0
     );
 
-    // Interleave prioritized real videos, real posts, priority real-audio videos, and photo posts naturally;
-    // append silent stock videos strictly after the primary feed.
+    // Recommendation rhythm:
+    // Strongly lead with randomized organic real videos + curated native-audio videos,
+    // blended naturally with organic photos & curated photos; push bot/stock silent videos strictly last.
     const rotatedTail = [];
     let rv = 0;
-    let ri = 0;
     let pv = 0;
+    let ri = 0;
     let vp = 0;
-    while (
-      rv < realVideos.length ||
-      ri < realImages.length ||
-      pv < priorityVirtualVideos.length ||
-      vp < virtualPhotos.length
-    ) {
+    let cycle = 0;
+
+    const pushNextQualityVideo = () => {
+      // Favor organic human videos 2:1 ahead of curated native-audio videos while both exist
+      const preferOrganic =
+        rv < realVideos.length &&
+        (pv >= priorityVirtualVideos.length || cycle % 3 !== 2);
+      if (preferOrganic) {
+        rotatedTail.push({ kind: "real", post: realVideos[rv++] });
+        return true;
+      }
+      if (pv < priorityVirtualVideos.length) {
+        rotatedTail.push({ kind: "virtual", post: priorityVirtualVideos[pv++] });
+        return true;
+      }
       if (rv < realVideos.length) {
         rotatedTail.push({ kind: "real", post: realVideos[rv++] });
-      } else if (pv < priorityVirtualVideos.length) {
-        rotatedTail.push({ kind: "virtual", post: priorityVirtualVideos[pv++] });
+        return true;
+      }
+      return false;
+    };
+
+    while (
+      rv < realVideos.length ||
+      pv < priorityVirtualVideos.length ||
+      ri < realImages.length ||
+      vp < virtualPhotos.length
+    ) {
+      // Slot 1 & 2: prioritize quality native-audio videos first
+      pushNextQualityVideo();
+      cycle++;
+      if (rv < realVideos.length || pv < priorityVirtualVideos.length) {
+        pushNextQualityVideo();
+        cycle++;
       }
 
-      if (vp < virtualPhotos.length) {
-        rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
-      }
-
+      // Slot 3: organic photo post (or curated photo fallback)
       if (ri < realImages.length) {
         rotatedTail.push({ kind: "real", post: realImages[ri++] });
-      } else if (pv < priorityVirtualVideos.length) {
-        rotatedTail.push({ kind: "virtual", post: priorityVirtualVideos[pv++] });
+      } else if (vp < virtualPhotos.length) {
+        rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
       }
 
+      // Slot 4: another quality video if available, else curated photo
+      if (rv < realVideos.length || pv < priorityVirtualVideos.length) {
+        pushNextQualityVideo();
+        cycle++;
+      } else if (vp < virtualPhotos.length) {
+        rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
+      }
+
+      // Slot 5: photo breather
       if (vp < virtualPhotos.length) {
         rotatedTail.push({ kind: "virtual", post: virtualPhotos[vp++] });
+      } else if (ri < realImages.length) {
+        rotatedTail.push({ kind: "real", post: realImages[ri++] });
       }
     }
 
+    // Bot-authored DB posts and silent stock videos come strictly after primary quality feed
+    for (const botImg of botDbImages) {
+      rotatedTail.push({ kind: "real", post: botImg });
+    }
+    for (const botVid of botDbVideos) {
+      rotatedTail.push({ kind: "real", post: botVid });
+    }
     for (const stockVid of stockSilentVideos) {
       rotatedTail.push({ kind: "virtual", post: stockVid });
     }
 
-    const combinedFeed = [...pinnedItems, ...rotatedTail];
+    const spacedTail = spreadAdjacentCreators(rotatedTail);
+    const combinedFeed = [...pinnedItems, ...spacedTail];
     const totalPosts = combinedFeed.length;
     const startIndex = (page - 1) * limit;
     const endIndex = startIndex + limit;
@@ -328,6 +387,7 @@ export const getPostHome = async (req, res) => {
 
         return {
           ...post,
+          author: sanitizeHomeAuthor(post.author),
           likes: totalLikes,
           totalLikes,
           commentCount,
@@ -476,6 +536,10 @@ export const getStoryHome = async (req, res) => {
   try {
     const myId = req.user.id;
     const { userId } = req.query;
+    const storySeed =
+      parseFeedSeed(req.query.seed) ||
+      (Math.floor(Date.now() / (2 * 3_600_000)) >>> 0) ||
+      1;
 
     // Tất cả story giữ vĩnh viễn (không tự động hết hạn / archive sau 24h)
     let storyCondition = {
@@ -489,6 +553,18 @@ export const getStoryHome = async (req, res) => {
             (v) => (v.user || v._id)?.toString() === myId.toString()
           )
       );
+
+    const orderRealStoriesNaturally = (allStories) => {
+      const myStories = allStories.filter(
+        (story) => story.author?._id?.toString() === myId.toString()
+      );
+      const others = allStories.filter(
+        (story) => story.author?._id?.toString() !== myId.toString()
+      );
+      const unviewedOthers = others.filter((s) => !isStoryViewedByMe(s));
+      const viewedOthers = others.filter((s) => isStoryViewedByMe(s));
+      return [...myStories, ...unviewedOthers, ...viewedOthers];
+    };
 
     const vanlocUser = await getCachedVanlocUser();
     if (vanlocUser) {
@@ -508,25 +584,40 @@ export const getStoryHome = async (req, res) => {
             .populate("author", "username profilePicture checkMark")
             .sort({ createdAt: -1 })
             .lean(),
-          getVirtualHomeStories(myId),
+          getVirtualHomeStories(myId, storySeed),
         ]);
-        const allStories = [...vanlocStories, ...stories];
-        const myStories = allStories.filter(
-          (story) => story.author?._id?.toString() === myId.toString()
+        const sortedStories = orderRealStoriesNaturally([
+          ...vanlocStories,
+          ...stories,
+        ]);
+        const unviewedReal = sortedStories.filter(
+          (s) =>
+            s.author?._id?.toString() === myId.toString() ||
+            !isStoryViewedByMe(s)
         );
-        const otherStories = allStories.filter(
-          (story) => story.author?._id?.toString() !== myId.toString()
+        const viewedReal = sortedStories.filter(
+          (s) =>
+            s.author?._id?.toString() !== myId.toString() &&
+            isStoryViewedByMe(s)
         );
-        const sortedStories = [...myStories, ...otherStories];
+        const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
+        const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
+
         return res.status(200).json({
           success: true,
           stories: [
-            ...sortedStories.map((story) => ({
+            ...unviewedReal.map((story) => ({
               _id: story._id,
               author: story.author,
               hasViewed: isStoryViewedByMe(story),
             })),
-            ...virtualStories,
+            ...unviewedVirtual,
+            ...viewedReal.map((story) => ({
+              _id: story._id,
+              author: story.author,
+              hasViewed: true,
+            })),
+            ...viewedVirtual,
           ],
           isSpecificUser: !!userId,
         });
@@ -557,26 +648,36 @@ export const getStoryHome = async (req, res) => {
         .populate("author", "username profilePicture checkMark")
         .sort({ createdAt: -1 })
         .lean(),
-      !userId ? getVirtualHomeStories(myId) : Promise.resolve([]),
+      !userId ? getVirtualHomeStories(myId, storySeed) : Promise.resolve([]),
     ]);
 
-    const myStories = stories.filter(
-      (story) => story.author?._id?.toString() === myId.toString()
+    const sortedStories = orderRealStoriesNaturally(stories);
+    const unviewedReal = sortedStories.filter(
+      (s) =>
+        s.author?._id?.toString() === myId.toString() || !isStoryViewedByMe(s)
     );
-    const otherStories = stories.filter(
-      (story) => story.author?._id?.toString() !== myId.toString()
+    const viewedReal = sortedStories.filter(
+      (s) =>
+        s.author?._id?.toString() !== myId.toString() && isStoryViewedByMe(s)
     );
-    const sortedStories = [...myStories, ...otherStories];
+    const unviewedVirtual = virtualStories.filter((s) => !s.hasViewed);
+    const viewedVirtual = virtualStories.filter((s) => s.hasViewed);
 
     res.status(200).json({
       success: true,
       stories: [
-        ...sortedStories.map((story) => ({
+        ...unviewedReal.map((story) => ({
           _id: story._id,
           author: story.author,
           hasViewed: isStoryViewedByMe(story),
         })),
-        ...virtualStories,
+        ...unviewedVirtual,
+        ...viewedReal.map((story) => ({
+          _id: story._id,
+          author: story.author,
+          hasViewed: true,
+        })),
+        ...viewedVirtual,
       ],
       isSpecificUser: !!userId,
     });

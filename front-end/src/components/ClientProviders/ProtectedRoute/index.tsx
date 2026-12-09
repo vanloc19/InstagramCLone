@@ -22,7 +22,8 @@ const PRIVATE_ROUTE_PREFIXES = [
 ];
 
 function isPublicViewRoute(pathname: string | null): boolean {
-  if (!pathname || pathname === "/") return false;
+  if (!pathname) return false;
+  if (pathname === "/") return true;
 
   const isPrivatePrefix = PRIVATE_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -34,6 +35,8 @@ function isPublicViewRoute(pathname: string | null): boolean {
     pathname.startsWith("/explore/") ||
     pathname === "/reels" ||
     pathname.startsWith("/reels/") ||
+    pathname === "/posts" ||
+    pathname.startsWith("/posts/") ||
     pathname.startsWith("/post/") ||
     pathname.startsWith("/story/")
   ) {
