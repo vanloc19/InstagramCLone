@@ -386,12 +386,25 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     [isLoading, homeStoryGroups, loadAuthorStories, applyAuthorStories, primeSharedAudioOnGesture]
   );
 
-  const handleCloseModal = useCallback(() => {
+  const silenceSharedAudio = useCallback(() => {
     const audio = sharedAudioRef.current;
-    if (audio) {
+    if (!audio) return;
+    try {
       audio.pause();
+      audio.muted = true;
       audio.removeAttribute("data-story-src");
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore seek before ready
+      }
+    } catch {
+      // Ignore cleanup errors
     }
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
+    silenceSharedAudio();
     activeAuthorIdRef.current = null;
     setShowModal(false);
     setModalAuthor(null);
@@ -401,7 +414,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     setPrevAuthorPreview(null);
     setNextAuthorPreview(null);
     setIsLoading(false);
-  }, []);
+  }, [silenceSharedAudio]);
 
   const currentAuthorIndex = modalAuthor
     ? authorQueue.findIndex((a) => a._id === modalAuthor._id)
@@ -411,6 +424,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     currentAuthorIndex !== -1 && currentAuthorIndex < authorQueue.length - 1;
 
   const handleNextAuthor = useCallback(async () => {
+    silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) {
       handleCloseModal();
       return;
@@ -425,9 +439,10 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
     handleCloseModal();
-  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal]);
+  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio]);
 
   const handlePrevAuthor = useCallback(async () => {
+    silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) return;
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);
     for (let prevIdx = idx - 1; prevIdx >= 0; prevIdx--) {

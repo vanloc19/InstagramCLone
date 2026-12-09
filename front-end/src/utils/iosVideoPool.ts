@@ -44,6 +44,15 @@ let audioCtxUnlocked = false;
 let listenersInstalled = false;
 const gestureListeners = new Set<() => void>();
 
+function isIOSWebKit(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/i.test(ua) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
+}
+
 function ensureParkingHost(pool: TwoSlotPoolState): HTMLDivElement | null {
   if (typeof document === "undefined" || !document.body) return null;
   if (pool.parkingHost && document.body.contains(pool.parkingHost)) {
@@ -53,11 +62,12 @@ function ensureParkingHost(pool: TwoSlotPoolState): HTMLDivElement | null {
   host.setAttribute("aria-hidden", "true");
   host.dataset[pool.parkingAttr] = "true";
   host.style.position = "fixed";
-  host.style.left = "-9999px";
-  host.style.top = "-9999px";
-  host.style.width = "1px";
-  host.style.height = "1px";
+  host.style.left = "-200vw";
+  host.style.top = "0";
+  host.style.width = "100vw";
+  host.style.height = "100vh";
   host.style.opacity = "0";
+  host.style.visibility = "hidden";
   host.style.pointerEvents = "none";
   host.style.overflow = "hidden";
   document.body.appendChild(host);
@@ -67,6 +77,11 @@ function ensureParkingHost(pool: TwoSlotPoolState): HTMLDivElement | null {
 
 function createPooledVideo(pool: TwoSlotPoolState): HTMLVideoElement {
   const video = document.createElement("video");
+  video.style.position = "absolute";
+  video.style.inset = "0";
+  video.style.width = "100%";
+  video.style.height = "100%";
+  video.style.objectFit = "cover";
   video.playsInline = true;
   video.setAttribute("playsinline", "true");
   video.setAttribute("webkit-playsinline", "true");
@@ -170,6 +185,12 @@ function warmPoolUrl(pool: TwoSlotPoolState, url?: string | null): void {
   if (activeVideo && activeVideo.dataset.poolSrc === expectedSrc) return;
 
   const standbyIdx = getStandbyIdx(pool.activeIdx);
+  // On iOS Safari/WebKit, never load a real URL into standby before user gesture unlocks it,
+  // otherwise silent-WAV unmute priming would skip standby and cause muted playback after swipe.
+  if (isIOSWebKit() && !pool.unlocked[standbyIdx]) {
+    return;
+  }
+
   const standbyVideo = ensurePoolSlot(pool, standbyIdx);
   if (!standbyVideo) return;
   if (standbyVideo.dataset.poolSrc === expectedSrc) return;
@@ -224,9 +245,13 @@ function claimPoolVideo(
   const standbyVideo = pool.slots[standbyIdx];
   const prevActive = pool.slots[pool.activeIdx];
 
-  // Ping-pong swap: if standby slot already pre-buffered this exact URL, promote it in 0ms!
+  // Ping-pong swap: if standby slot already pre-buffered this exact URL, promote it in 0ms
+  // ONLY when we will not downgrade an unlocked active slot to an unprimed standby slot.
+  const canKeepAudioUnlock =
+    !pool.unlocked[pool.activeIdx] || pool.unlocked[standbyIdx];
   if (
     normalizedSrc &&
+    canKeepAudioUnlock &&
     standbyVideo &&
     standbyVideo.dataset.poolSrc === normalizedSrc &&
     standbyVideo.dataset.poolIdle !== "1"

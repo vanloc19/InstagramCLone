@@ -133,6 +133,7 @@ const StoryModal: React.FC<
   const pendingAuthorSwitchRef = useRef<"next" | "prev" | null>(null);
   const pendingSwitchTimerRef = useRef<number | null>(null);
   const isSyncingSwiperRef = useRef<boolean>(false);
+  const audioPlayTokenRef = useRef<number>(0);
 
   const hasPrevSentinel = Boolean(hasPrevAuthor && prevAuthorPreview?.story);
   const hasNextSentinel = Boolean(hasNextAuthor && nextAuthorPreview?.story);
@@ -153,13 +154,21 @@ const StoryModal: React.FC<
   const userId =
     typeof window !== "undefined" ? getSessionUserId() : null;
 
-  // Pause cleanly without calling removeAttribute("src") + load(), which revokes Chrome/Safari autoplay blessing
+  // Pause & mute cleanly without calling removeAttribute("src") + load(), which revokes Chrome/Safari autoplay blessing,
+  // and bump audioPlayTokenRef so any in-flight play() Promise resolves as a guaranteed no-op.
   const stopAndClearAudio = useCallback((audio: HTMLAudioElement | null) => {
+    audioPlayTokenRef.current += 1;
     if (!audio) return;
     try {
       audio.pause();
+      audio.muted = true;
       audio.removeAttribute("data-story-src");
       audio.removeAttribute("data-preload-src");
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore seek before ready
+      }
     } catch {
       // Ignore cleanup errors on detached media elements
     }
@@ -175,6 +184,7 @@ const StoryModal: React.FC<
         stopAndClearAudio(audio);
         return;
       }
+      const token = ++audioPlayTokenRef.current;
       try {
         if (audio.getAttribute("data-story-src") !== expectedUrl) {
           audio.pause();
@@ -186,7 +196,18 @@ const StoryModal: React.FC<
         }
         audio.muted = isMuted;
         if (audio.paused) {
-          audio.play().catch(() => {});
+          const p = audio.play();
+          if (p && typeof p.then === "function") {
+            p.then(() => {
+              if (
+                token !== audioPlayTokenRef.current ||
+                audio.getAttribute("data-story-src") !== expectedUrl
+              ) {
+                audio.pause();
+                audio.muted = true;
+              }
+            }).catch(() => {});
+          }
         }
       } catch {
         // Ignore transient gesture lock errors
@@ -253,6 +274,9 @@ const StoryModal: React.FC<
       clearPendingSwitchTimer();
       pendingAuthorSwitchRef.current = null;
       const clamped = Math.max(0, Math.min(initialIndex, Math.max(0, stories.length - 1)));
+      if (!stories[clamped]?.audioUrl) {
+        stopAndClearAudio(getAudioEl());
+      }
       setCurrent(clamped);
       setIsBuffering(false);
       resetProgress();
@@ -291,6 +315,7 @@ const StoryModal: React.FC<
       return;
     }
     if (hasNextSentinel && swiperRef.current && onNextAuthor) {
+      stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "next";
       swiperRef.current.slideNext();
       clearPendingSwitchTimer();
@@ -338,6 +363,7 @@ const StoryModal: React.FC<
       return;
     }
     if (hasPrevSentinel && swiperRef.current && onPrevAuthor) {
+      stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "prev";
       swiperRef.current.slidePrev();
       clearPendingSwitchTimer();
@@ -450,10 +476,20 @@ const StoryModal: React.FC<
     }
 
     let cancelled = false;
+    const runToken = ++audioPlayTokenRef.current;
     const isSameSrc = audio.getAttribute("data-story-src") === targetUrl;
 
+    const isStaleAudioRun = () =>
+      cancelled ||
+      runToken !== audioPlayTokenRef.current ||
+      audio.getAttribute("data-story-src") !== targetUrl;
+
     const tryPlayAudio = () => {
-      if (cancelled) return;
+      if (isStaleAudioRun()) {
+        audio.pause();
+        audio.muted = true;
+        return;
+      }
       audio.muted = isMuted;
       try {
         if (
@@ -475,7 +511,12 @@ const StoryModal: React.FC<
       if (playPromise) {
         playPromise
           .then(() => {
-            if (!cancelled) setIsBuffering(false);
+            if (isStaleAudioRun()) {
+              audio.pause();
+              audio.muted = true;
+              return;
+            }
+            setIsBuffering(false);
           })
           .catch(() => {
             if (!cancelled && audio.readyState >= 3) {
@@ -486,7 +527,11 @@ const StoryModal: React.FC<
     };
 
     const handleReady = () => {
-      if (cancelled) return;
+      if (isStaleAudioRun()) {
+        audio.pause();
+        audio.muted = true;
+        return;
+      }
       if (elapsedRef.current < 300 && clipStart > 0 && Math.abs(audio.currentTime - clipStart) > 0.6) {
         try {
           audio.currentTime = clipStart;
@@ -495,7 +540,15 @@ const StoryModal: React.FC<
       setIsBuffering(false);
       if (effectivePlaying && audio.paused) {
         audio.muted = isMuted;
-        audio.play().catch(() => {});
+        const p = audio.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (isStaleAudioRun()) {
+              audio.pause();
+              audio.muted = true;
+            }
+          }).catch(() => {});
+        }
       }
     };
 
@@ -506,7 +559,12 @@ const StoryModal: React.FC<
     };
 
     const handlePlaying = () => {
-      if (!cancelled) setIsBuffering(false);
+      if (isStaleAudioRun()) {
+        audio.pause();
+        audio.muted = true;
+        return;
+      }
+      setIsBuffering(false);
     };
 
     const handleError = () => {
@@ -541,7 +599,14 @@ const StoryModal: React.FC<
 
     return () => {
       cancelled = true;
+      audioPlayTokenRef.current += 1;
       window.clearTimeout(safetyTimer);
+      try {
+        audio.pause();
+        audio.muted = true;
+      } catch {
+        // Ignore cleanup errors
+      }
       audio.removeEventListener("loadeddata", handleReady);
       audio.removeEventListener("canplay", handleReady);
       audio.removeEventListener("seeked", handlePlaying);
@@ -852,6 +917,7 @@ const StoryModal: React.FC<
       const swIdx = swiper.activeIndex;
 
       if (hasPrevSentinel && swIdx === 0) {
+        stopAndClearAudio(getAudioEl());
         pendingAuthorSwitchRef.current = "prev";
         clearPendingSwitchTimer();
         pendingSwitchTimerRef.current = window.setTimeout(() => {
@@ -863,6 +929,7 @@ const StoryModal: React.FC<
       }
 
       if (hasNextSentinel && swIdx === leadOffset + stories.length) {
+        stopAndClearAudio(getAudioEl());
         pendingAuthorSwitchRef.current = "next";
         clearPendingSwitchTimer();
         pendingSwitchTimerRef.current = window.setTimeout(() => {

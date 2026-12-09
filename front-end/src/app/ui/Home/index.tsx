@@ -346,22 +346,23 @@ const PostItem = memo(
               <div
                 className={`relative rounded-[6px] overflow-hidden ${
                   post.type === "video"
-                    ? `${styles.homeVideoFrame} ${
-                        naturalVideoAspect
-                          ? "bg-transparent"
-                          : "w-full aspect-square bg-transparent"
-                      }`
+                    ? `${styles.homeVideoFrame} w-full bg-black`
                     : "w-full aspect-square bg-black sm:rounded-[6px] rounded-none"
                 }`}
                 style={
                   post.type === "video" && naturalVideoAspect
                     ? (() => {
                         if (isMobileView) {
-                          return {
-                            width: "100%",
-                            aspectRatio: String(naturalVideoAspect),
-                            "--mobile-video-aspect": String(naturalVideoAspect),
-                          } as React.CSSProperties;
+                          return naturalVideoAspect < 1
+                            ? ({
+                                width: "100%",
+                                "--mobile-video-aspect": "0.5625",
+                              } as React.CSSProperties)
+                            : ({
+                                width: "100%",
+                                aspectRatio: String(naturalVideoAspect),
+                                "--mobile-video-aspect": String(naturalVideoAspect),
+                              } as React.CSSProperties);
                         }
                         const displayAspect =
                           naturalVideoAspect < 1

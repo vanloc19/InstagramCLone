@@ -406,9 +406,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.className = [styles.video, classNameRef.current || ""]
         .filter(Boolean)
         .join(" ");
+      video.style.position = "absolute";
+      video.style.inset = "0";
       video.style.objectFit = objectFit;
       video.style.width = "100%";
       video.style.height = "100%";
+      video.style.visibility = "visible";
       video.style.borderRadius =
         styleRef.current?.borderRadius !== undefined
           ? String(styleRef.current.borderRadius)
@@ -435,11 +438,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         }
       };
 
+      const hasDecodedDims = (v: HTMLVideoElement) =>
+        v.videoWidth > 0 && v.videoHeight > 0;
+
       const handleTimeUpdate = () => {
         if (!isCurrent()) return;
         syncValidDuration(video);
         const t = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-        if (t > 0) {
+        if (t > 0 && hasDecodedDims(video)) {
           setSharedFrameReady(true);
           setHasFirstFrame(true);
         }
@@ -457,6 +463,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (initialTimeRef.current > 0 && video.currentTime < 0.1) {
           video.currentTime = initialTimeRef.current;
         }
+        if (video.readyState >= 2 && hasDecodedDims(video)) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
         setIsBuffering(false);
         onLoadedMetadataRef.current?.({
           nativeEvent: ev,
@@ -465,12 +475,22 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         } as unknown as React.SyntheticEvent<HTMLVideoElement, Event>);
       };
 
+      const handleVideoResize = () => {
+        if (!isCurrent()) return;
+        if (video.readyState >= 2 && hasDecodedDims(video)) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
+      };
+
       const handleLoadedData = () => {
         if (!isCurrent()) return;
         syncValidDuration(video);
         setHasError(false);
-        setSharedFrameReady(true);
-        setHasFirstFrame(true);
+        if (hasDecodedDims(video)) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
         if (autoPlay && video.paused && !userPausedRef.current) {
           attemptPlay(video);
         }
@@ -480,8 +500,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (!isCurrent()) return;
         syncValidDuration(video);
         setHasError(false);
-        setSharedFrameReady(true);
-        setHasFirstFrame(true);
+        if (hasDecodedDims(video)) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
         setIsBuffering(false);
         if (autoPlay && video.paused && !userPausedRef.current) {
           attemptPlay(video);
@@ -500,8 +522,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           return;
         }
         registerExclusiveVideoPlay(video);
-        setSharedFrameReady(true);
-        setHasFirstFrame(true);
+        if (hasDecodedDims(video)) {
+          setSharedFrameReady(true);
+          setHasFirstFrame(true);
+        }
         setIsBuffering(false);
         setIsPlayingState(true);
         if (!video.muted) {
@@ -557,6 +581,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.addEventListener("timeupdate", handleTimeUpdate);
       video.addEventListener("durationchange", handleDurationChange);
       video.addEventListener("loadedmetadata", handleLoadedMetadata);
+      video.addEventListener("resize", handleVideoResize);
       video.addEventListener("loadeddata", handleLoadedData);
       video.addEventListener("canplay", handleCanPlay);
       video.addEventListener("waiting", handleWaiting);
@@ -569,6 +594,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.removeEventListener("timeupdate", handleTimeUpdate);
         video.removeEventListener("durationchange", handleDurationChange);
         video.removeEventListener("loadedmetadata", handleLoadedMetadata);
+        video.removeEventListener("resize", handleVideoResize);
         video.removeEventListener("loadeddata", handleLoadedData);
         video.removeEventListener("canplay", handleCanPlay);
         video.removeEventListener("waiting", handleWaiting);
@@ -588,13 +614,16 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.dataset.poolSrc = expectedSrc;
         video.src = expectedSrc;
         video.load();
-      } else if (video.readyState >= 2) {
+      } else if (video.readyState >= 2 && hasDecodedDims(video)) {
         setSharedFrameReady(true);
         setHasFirstFrame(true);
         if (!isNaN(video.duration) && video.duration > 0) {
           setDuration(video.duration);
         }
         setCurrentTime(video.currentTime || 0);
+      } else {
+        setSharedFrameReady(false);
+        setHasFirstFrame(false);
       }
 
       setSharedActive(true);
@@ -682,6 +711,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           playPromise
             .then(() => {
               markSharedVideoUnlocked();
+              primeSharedVideoOnGesture();
             })
             .catch((err: unknown) => {
               const errName = err instanceof DOMException ? err.name : "";
@@ -811,6 +841,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             .then(() => {
               if (!video.muted) {
                 markSharedVideoUnlocked();
+                primeSharedVideoOnGesture();
               }
               flashCenterBadge();
             })
@@ -850,10 +881,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 .play()
                 .then(() => {
                   markSharedVideoUnlocked();
+                  primeSharedVideoOnGesture();
                 })
                 .catch(() => {});
             } else if (!video.paused) {
               markSharedVideoUnlocked();
+              primeSharedVideoOnGesture();
             }
           }
         }
