@@ -61,7 +61,10 @@ export default function StoryPageDetail() {
           createdAt: story.createdAt || new Date().toISOString(),
           audioDuration: story.audioDuration || undefined,
           videoDuration: story.videoDuration || undefined,
-          muteOriginalAudio: Boolean(story.muteOriginalAudio),
+          muteOriginalAudio:
+            story.muteOriginalAudio === undefined
+              ? Boolean(story.audio)
+              : Boolean(story.muteOriginalAudio),
           musicInfo: story.musicInfo || null,
           showMusicCard: story.showMusicCard !== false,
           captionPos: story.captionPos || null,

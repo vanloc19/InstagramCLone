@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useCallback, useState, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useCallback, useState, useRef } from "react";
 import { X } from "lucide-react";
 import SwiperCore from "swiper";
 import "swiper/css";
@@ -19,6 +19,7 @@ import { getSessionUserId } from "@/utils/authSession";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import {
   markStoryVideoUnlocked,
+  pauseAllStoryVideos,
   primeStoryVideoOnGesture,
   subscribeMediaGestureUnlock,
   warmStoryVideoUrl,
@@ -134,6 +135,10 @@ const StoryModal: React.FC<
   const pendingSwitchTimerRef = useRef<number | null>(null);
   const isSyncingSwiperRef = useRef<boolean>(false);
   const audioPlayTokenRef = useRef<number>(0);
+  const activeAudioTargetRef = useRef<string | null>(null);
+  const shouldPlayAudioRef = useRef<boolean>(false);
+  const isMutedRef = useRef<boolean>(isMuted);
+  isMutedRef.current = isMuted;
 
   const hasPrevSentinel = Boolean(hasPrevAuthor && prevAuthorPreview?.story);
   const hasNextSentinel = Boolean(hasNextAuthor && nextAuthorPreview?.story);
@@ -155,9 +160,11 @@ const StoryModal: React.FC<
     typeof window !== "undefined" ? getSessionUserId() : null;
 
   // Pause & mute cleanly without calling removeAttribute("src") + load(), which revokes Chrome/Safari autoplay blessing,
-  // and bump audioPlayTokenRef so any in-flight play() Promise resolves as a guaranteed no-op.
+  // and clear activeAudioTargetRef so any in-flight play() Promise for an older slide immediately pauses on resolve.
   const stopAndClearAudio = useCallback((audio: HTMLAudioElement | null) => {
     audioPlayTokenRef.current += 1;
+    activeAudioTargetRef.current = null;
+    shouldPlayAudioRef.current = false;
     if (!audio) return;
     try {
       audio.pause();
@@ -184,9 +191,15 @@ const StoryModal: React.FC<
         stopAndClearAudio(audio);
         return;
       }
-      const token = ++audioPlayTokenRef.current;
+      const prevSrc = audio.getAttribute("data-story-src");
+      const token =
+        prevSrc === expectedUrl
+          ? audioPlayTokenRef.current
+          : ++audioPlayTokenRef.current;
+      activeAudioTargetRef.current = expectedUrl;
+      shouldPlayAudioRef.current = !isViewersOpenRef.current;
       try {
-        if (audio.getAttribute("data-story-src") !== expectedUrl) {
+        if (prevSrc !== expectedUrl) {
           audio.pause();
           audio.setAttribute("data-story-src", expectedUrl);
           if (audio.src !== expectedUrl) {
@@ -194,17 +207,22 @@ const StoryModal: React.FC<
             audio.load();
           }
         }
-        audio.muted = isMuted;
-        if (audio.paused) {
+        audio.muted = isMutedRef.current;
+        if (audio.paused && shouldPlayAudioRef.current) {
           const p = audio.play();
           if (p && typeof p.then === "function") {
             p.then(() => {
               if (
-                token !== audioPlayTokenRef.current ||
+                activeAudioTargetRef.current !== expectedUrl ||
+                !shouldPlayAudioRef.current ||
                 audio.getAttribute("data-story-src") !== expectedUrl
               ) {
                 audio.pause();
                 audio.muted = true;
+                return;
+              }
+              if (token === audioPlayTokenRef.current) {
+                audio.muted = isMutedRef.current;
               }
             }).catch(() => {});
           }
@@ -213,10 +231,11 @@ const StoryModal: React.FC<
         // Ignore transient gesture lock errors
       }
     },
-    [getAudioEl, isMuted, stopAndClearAudio]
+    [getAudioEl, stopAndClearAudio]
   );
 
   const handleClose = useCallback(() => {
+    pauseAllStoryVideos();
     stopAndClearAudio(getAudioEl());
     stopAndClearAudio(preloadAudioRef.current);
     if (deltail) {
@@ -227,14 +246,22 @@ const StoryModal: React.FC<
     }
   }, [deltail, getAudioEl, onClose, stopAndClearAudio]);
 
-  // Ensure audio pauses immediately if StoryModal unmounts
+  // Ensure audio & pooled video pause immediately if StoryModal unmounts
   useEffect(() => {
     const preload = preloadAudioRef.current;
     return () => {
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       stopAndClearAudio(preload);
     };
   }, [getAudioEl, stopAndClearAudio]);
+
+  // Synchronously stop all pooled story videos whenever the modal is closed or the active slide is NOT a video
+  useLayoutEffect(() => {
+    if (!open || !story?.mediaType?.startsWith("video")) {
+      pauseAllStoryVideos();
+    }
+  }, [open, story?._id, story?.mediaType]);
 
   const resetProgress = useCallback(() => {
     if (rafRef.current !== null) {
@@ -258,6 +285,7 @@ const StoryModal: React.FC<
     (dir: "next" | "prev") => {
       clearPendingSwitchTimer();
       pendingAuthorSwitchRef.current = null;
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       if (dir === "next" && onNextAuthor) {
         onNextAuthor();
@@ -305,8 +333,11 @@ const StoryModal: React.FC<
     if (pendingAuthorSwitchRef.current) return;
     setIsPlaying(true);
     if (current < stories.length - 1) {
-      const nextUrl = stories[current + 1]?.audioUrl;
-      unlockStoryAudio(nextUrl);
+      const nextSlide = stories[current + 1];
+      if (!nextSlide?.mediaType?.startsWith("video")) {
+        pauseAllStoryVideos();
+      }
+      unlockStoryAudio(nextSlide?.audioUrl);
       if (swiperRef.current) {
         swiperRef.current.slideNext();
       } else {
@@ -315,6 +346,7 @@ const StoryModal: React.FC<
       return;
     }
     if (hasNextSentinel && swiperRef.current && onNextAuthor) {
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "next";
       swiperRef.current.slideNext();
@@ -326,6 +358,7 @@ const StoryModal: React.FC<
       }, 390);
       return;
     }
+    pauseAllStoryVideos();
     stopAndClearAudio(getAudioEl());
     if (hasNextAuthor && onNextAuthor) {
       onNextAuthor();
@@ -353,8 +386,11 @@ const StoryModal: React.FC<
     if (pendingAuthorSwitchRef.current) return;
     setIsPlaying(true);
     if (current > 0) {
-      const prevUrl = stories[current - 1]?.audioUrl;
-      unlockStoryAudio(prevUrl);
+      const prevSlide = stories[current - 1];
+      if (!prevSlide?.mediaType?.startsWith("video")) {
+        pauseAllStoryVideos();
+      }
+      unlockStoryAudio(prevSlide?.audioUrl);
       if (swiperRef.current) {
         swiperRef.current.slidePrev();
       } else {
@@ -363,6 +399,7 @@ const StoryModal: React.FC<
       return;
     }
     if (hasPrevSentinel && swiperRef.current && onPrevAuthor) {
+      pauseAllStoryVideos();
       stopAndClearAudio(getAudioEl());
       pendingAuthorSwitchRef.current = "prev";
       swiperRef.current.slidePrev();
@@ -374,6 +411,7 @@ const StoryModal: React.FC<
       }, 390);
       return;
     }
+    pauseAllStoryVideos();
     stopAndClearAudio(getAudioEl());
     if (hasPrevAuthor && onPrevAuthor) {
       onPrevAuthor();
@@ -476,18 +514,34 @@ const StoryModal: React.FC<
     }
 
     let cancelled = false;
-    const runToken = ++audioPlayTokenRef.current;
     const isSameSrc = audio.getAttribute("data-story-src") === targetUrl;
+    const runToken = isSameSrc
+      ? audioPlayTokenRef.current
+      : ++audioPlayTokenRef.current;
+    activeAudioTargetRef.current = targetUrl;
+    shouldPlayAudioRef.current = effectivePlaying;
 
     const isStaleAudioRun = () =>
       cancelled ||
-      runToken !== audioPlayTokenRef.current ||
+      activeAudioTargetRef.current !== targetUrl ||
+      !shouldPlayAudioRef.current ||
       audio.getAttribute("data-story-src") !== targetUrl;
 
-    const tryPlayAudio = () => {
-      if (isStaleAudioRun()) {
+    const enforcePauseIfStale = () => {
+      if (
+        activeAudioTargetRef.current !== targetUrl ||
+        !shouldPlayAudioRef.current ||
+        audio.getAttribute("data-story-src") !== targetUrl
+      ) {
         audio.pause();
         audio.muted = true;
+        return true;
+      }
+      return cancelled || runToken !== audioPlayTokenRef.current;
+    };
+
+    const tryPlayAudio = () => {
+      if (enforcePauseIfStale()) {
         return;
       }
       audio.muted = isMuted;
@@ -511,9 +565,7 @@ const StoryModal: React.FC<
       if (playPromise) {
         playPromise
           .then(() => {
-            if (isStaleAudioRun()) {
-              audio.pause();
-              audio.muted = true;
+            if (enforcePauseIfStale()) {
               return;
             }
             setIsBuffering(false);
@@ -527,9 +579,7 @@ const StoryModal: React.FC<
     };
 
     const handleReady = () => {
-      if (isStaleAudioRun()) {
-        audio.pause();
-        audio.muted = true;
+      if (enforcePauseIfStale()) {
         return;
       }
       if (elapsedRef.current < 300 && clipStart > 0 && Math.abs(audio.currentTime - clipStart) > 0.6) {
@@ -543,25 +593,20 @@ const StoryModal: React.FC<
         const p = audio.play();
         if (p && typeof p.then === "function") {
           p.then(() => {
-            if (isStaleAudioRun()) {
-              audio.pause();
-              audio.muted = true;
-            }
+            enforcePauseIfStale();
           }).catch(() => {});
         }
       }
     };
 
     const handleWaiting = () => {
-      if (!cancelled && effectivePlaying && audio.readyState < 3) {
+      if (!isStaleAudioRun() && effectivePlaying && audio.readyState < 3) {
         setIsBuffering(true);
       }
     };
 
     const handlePlaying = () => {
-      if (isStaleAudioRun()) {
-        audio.pause();
-        audio.muted = true;
+      if (enforcePauseIfStale()) {
         return;
       }
       setIsBuffering(false);
@@ -599,7 +644,7 @@ const StoryModal: React.FC<
 
     return () => {
       cancelled = true;
-      audioPlayTokenRef.current += 1;
+      shouldPlayAudioRef.current = false;
       window.clearTimeout(safetyTimer);
       try {
         audio.pause();
@@ -651,9 +696,37 @@ const StoryModal: React.FC<
 
   // Control active <video> playback & mute state with iOS Safari NotAllowedError fallback + gesture unmute recovery
   useEffect(() => {
-    if (!videoRef || !open) return;
+    const isVideoSlide = Boolean(story?.mediaType?.startsWith("video"));
+    const expectedOwner = story?._id ? `story:${story._id}` : "";
+
+    if (!open || !isVideoSlide) {
+      if (videoRef) {
+        try {
+          videoRef.pause();
+          videoRef.muted = true;
+        } catch {
+          // Ignore pause errors
+        }
+      }
+      pauseAllStoryVideos();
+      return;
+    }
+
+    if (!videoRef) return;
+    if (videoRef.dataset.poolOwner !== expectedOwner) {
+      try {
+        videoRef.pause();
+        videoRef.muted = true;
+      } catch {
+        // Ignore stale ref pause errors
+      }
+      return;
+    }
 
     let cancelled = false;
+    const isStaleVideoRun = () =>
+      cancelled || videoRef.dataset.poolOwner !== expectedOwner;
+
     const shouldMuteVideo = story?.audioUrl
       ? story.muteOriginalAudio !== false
       : isMuted;
@@ -667,7 +740,17 @@ const StoryModal: React.FC<
     videoRef.volume = 1;
 
     const tryPlayVideo = () => {
-      if (cancelled || !effectivePlaying) return;
+      if (isStaleVideoRun() || !effectivePlaying) {
+        if (isStaleVideoRun()) {
+          try {
+            videoRef.pause();
+            videoRef.muted = true;
+          } catch {
+            // Ignore pause errors
+          }
+        }
+        return;
+      }
       const desiredMuted = shouldMuteVideo || videoPolicyMutedRef.current;
       videoRef.muted = desiredMuted;
       if (!videoRef.paused) {
@@ -683,7 +766,15 @@ const StoryModal: React.FC<
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise
           .then(() => {
-            if (cancelled) return;
+            if (isStaleVideoRun()) {
+              try {
+                videoRef.pause();
+                videoRef.muted = true;
+              } catch {
+                // Ignore stale pause errors
+              }
+              return;
+            }
             setIsBuffering(false);
             if (!videoRef.muted) {
               markStoryVideoUnlocked();
@@ -692,7 +783,7 @@ const StoryModal: React.FC<
             }
           })
           .catch((err: unknown) => {
-            if (cancelled || !effectivePlaying) return;
+            if (isStaleVideoRun() || !effectivePlaying) return;
             const errName =
               err && typeof err === "object" && "name" in err
                 ? String((err as { name?: string }).name)
@@ -712,12 +803,20 @@ const StoryModal: React.FC<
     };
 
     const handleWaiting = () => {
-      if (!cancelled && effectivePlaying && videoRef.readyState < 3) {
+      if (!isStaleVideoRun() && effectivePlaying && videoRef.readyState < 3) {
         setIsBuffering(true);
       }
     };
     const handlePlaying = () => {
-      if (cancelled) return;
+      if (isStaleVideoRun()) {
+        try {
+          videoRef.pause();
+          videoRef.muted = true;
+        } catch {
+          // Ignore stale pause errors
+        }
+        return;
+      }
       setIsBuffering(false);
       if (!videoRef.muted) {
         markStoryVideoUnlocked();
@@ -726,7 +825,15 @@ const StoryModal: React.FC<
       }
     };
     const handleReady = () => {
-      if (cancelled) return;
+      if (isStaleVideoRun()) {
+        try {
+          videoRef.pause();
+          videoRef.muted = true;
+        } catch {
+          // Ignore stale pause errors
+        }
+        return;
+      }
       setIsBuffering(false);
       tryPlayVideo();
     };
@@ -738,20 +845,28 @@ const StoryModal: React.FC<
 
     // If iOS forced policy-mute on an unprimed session, unmute immediately on the very next touch anywhere
     const unsubscribeGesture = subscribeMediaGestureUnlock(() => {
-      if (cancelled || !effectivePlaying || shouldMuteVideo) return;
+      if (isStaleVideoRun() || !effectivePlaying || shouldMuteVideo) return;
       if (!videoPolicyMutedRef.current && !videoRef.paused) return;
       videoRef.muted = false;
       const retry = videoRef.play();
       if (retry && typeof retry.then === "function") {
         retry
           .then(() => {
-            if (cancelled) return;
+            if (isStaleVideoRun()) {
+              try {
+                videoRef.pause();
+                videoRef.muted = true;
+              } catch {
+                // Ignore stale pause errors
+              }
+              return;
+            }
             markStoryVideoUnlocked();
             videoPolicyMutedRef.current = false;
             setVideoPolicyMuted(false);
           })
           .catch(() => {
-            if (!cancelled && videoPolicyMutedRef.current) {
+            if (!isStaleVideoRun() && videoPolicyMutedRef.current) {
               videoRef.muted = true;
             }
           });
@@ -780,6 +895,7 @@ const StoryModal: React.FC<
     effectivePlaying,
     isMuted,
     story?._id,
+    story?.mediaType,
     story?.mediaUrl,
     story?.audioUrl,
     story?.muteOriginalAudio,
@@ -917,6 +1033,7 @@ const StoryModal: React.FC<
       const swIdx = swiper.activeIndex;
 
       if (hasPrevSentinel && swIdx === 0) {
+        pauseAllStoryVideos();
         stopAndClearAudio(getAudioEl());
         pendingAuthorSwitchRef.current = "prev";
         clearPendingSwitchTimer();
@@ -929,6 +1046,7 @@ const StoryModal: React.FC<
       }
 
       if (hasNextSentinel && swIdx === leadOffset + stories.length) {
+        pauseAllStoryVideos();
         stopAndClearAudio(getAudioEl());
         pendingAuthorSwitchRef.current = "next";
         clearPendingSwitchTimer();
@@ -941,9 +1059,12 @@ const StoryModal: React.FC<
       }
 
       const realIdx = Math.max(0, Math.min(stories.length - 1, swIdx - leadOffset));
-      const targetSlideUrl = stories[realIdx]?.audioUrl;
+      const targetSlide = stories[realIdx];
+      if (!targetSlide?.mediaType?.startsWith("video")) {
+        pauseAllStoryVideos();
+      }
       if (!isViewersOpenRef.current) {
-        unlockStoryAudio(targetSlideUrl);
+        unlockStoryAudio(targetSlide?.audioUrl);
         setIsPlaying(true);
       }
       setCurrent(realIdx);
@@ -1112,7 +1233,11 @@ const StoryModal: React.FC<
           videoPolicyMutedRef.current = false;
           setVideoPolicyMuted(false);
           unlockStoryAudio(story?.audioUrl);
-          if (videoRef) {
+          if (
+            videoRef &&
+            story?.mediaType?.startsWith("video") &&
+            videoRef.dataset.poolOwner === `story:${story._id}`
+          ) {
             const nextVideoMute = story?.audioUrl
               ? story.muteOriginalAudio !== false
               : nextMuted;
@@ -1132,6 +1257,7 @@ const StoryModal: React.FC<
           if (
             videoRef &&
             story?.mediaType?.startsWith("video") &&
+            videoRef.dataset.poolOwner === `story:${story._id}` &&
             (videoPolicyMutedRef.current || (effectivePlaying && videoRef.paused))
           ) {
             const shouldMuteVideo = story?.audioUrl

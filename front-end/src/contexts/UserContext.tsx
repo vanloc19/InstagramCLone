@@ -14,6 +14,7 @@ import {
   getSessionUsername,
   patchSessionUser,
   setAuthSession,
+  setCachedUserAvatar,
   subscribeAuthSession,
 } from "@/utils/authSession";
 
@@ -54,6 +55,9 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
 
   const updateCurrentUser = useCallback((patch: Partial<User>) => {
     patchSessionUser(patch);
+    if (patch.profilePicture !== undefined) {
+      setCachedUserAvatar(patch.profilePicture || null);
+    }
     setUser((prev) => {
       const next = prev ? ({ ...prev, ...patch } as User) : (patch as User);
       if (next && (next.username || next._id) && typeof window !== "undefined") {

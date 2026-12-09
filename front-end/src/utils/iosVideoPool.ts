@@ -259,9 +259,11 @@ function claimPoolVideo(
     if (prevActive) {
       try {
         prevActive.pause();
+        prevActive.muted = true;
       } catch {
         // Ignore pause error
       }
+      delete prevActive.dataset.poolOwner;
       const parking = ensureParkingHost(pool);
       if (parking && prevActive.parentElement !== parking) {
         parking.appendChild(prevActive);
@@ -274,8 +276,22 @@ function claimPoolVideo(
   if (!video) return null;
 
   pool.owner = { id: ownerId, onReleased };
+  video.dataset.poolOwner = ownerId;
   delete video.dataset.poolIdle;
   delete video.dataset.userPaused;
+
+  const otherSlot = pool.slots[getStandbyIdx(pool.activeIdx)];
+  if (otherSlot) {
+    delete otherSlot.dataset.poolOwner;
+    if (!otherSlot.paused || !otherSlot.muted) {
+      try {
+        otherSlot.pause();
+        otherSlot.muted = true;
+      } catch {
+        // Ignore standby pause errors
+      }
+    }
+  }
 
   if (video.parentElement !== host) {
     host.appendChild(video);
@@ -287,18 +303,60 @@ function releasePoolVideo(pool: TwoSlotPoolState, ownerId: string): void {
   if (!pool.owner || pool.owner.id !== ownerId) return;
   pool.owner = null;
   const activeVideo = pool.slots[pool.activeIdx];
-  if (!activeVideo) return;
+  if (activeVideo) {
+    delete activeVideo.dataset.poolOwner;
+    delete activeVideo.dataset.userPaused;
+    try {
+      activeVideo.pause();
+      activeVideo.muted = true;
+    } catch {
+      // Ignore pause errors
+    }
 
-  delete activeVideo.dataset.userPaused;
-  try {
-    activeVideo.pause();
-  } catch {
-    // Ignore pause errors
+    const parking = ensureParkingHost(pool);
+    if (parking && activeVideo.parentElement !== parking) {
+      parking.appendChild(activeVideo);
+    }
   }
 
+  const standbyVideo = pool.slots[getStandbyIdx(pool.activeIdx)];
+  if (standbyVideo && (!standbyVideo.paused || !standbyVideo.muted)) {
+    delete standbyVideo.dataset.poolOwner;
+    try {
+      standbyVideo.pause();
+      standbyVideo.muted = true;
+    } catch {
+      // Ignore pause errors
+    }
+  }
+}
+
+function pauseAllPoolVideos(pool: TwoSlotPoolState): void {
+  const prevOwner = pool.owner;
+  pool.owner = null;
   const parking = ensureParkingHost(pool);
-  if (parking && activeVideo.parentElement !== parking) {
-    parking.appendChild(activeVideo);
+
+  for (const slot of pool.slots) {
+    if (!slot) continue;
+    delete slot.dataset.poolOwner;
+    delete slot.dataset.userPaused;
+    try {
+      slot.pause();
+      slot.muted = true;
+    } catch {
+      // Ignore pause errors
+    }
+    if (parking && slot.parentElement !== parking) {
+      parking.appendChild(slot);
+    }
+  }
+
+  if (prevOwner) {
+    try {
+      prevOwner.onReleased();
+    } catch {
+      // Ignore cleanup errors from previous owner
+    }
   }
 }
 
@@ -361,6 +419,10 @@ export function claimStoryVideo(
 
 export function releaseStoryVideo(ownerId: string): void {
   releasePoolVideo(storyPool, ownerId);
+}
+
+export function pauseAllStoryVideos(): void {
+  pauseAllPoolVideos(storyPool);
 }
 
 // --- Global Gesture Unlock Bootstrap ---

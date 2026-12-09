@@ -18,6 +18,7 @@ import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import {
+  pauseAllStoryVideos,
   primeStoryVideoOnGesture,
   warmStoryVideoUrl,
 } from "@/utils/iosVideoPool";
@@ -89,7 +90,10 @@ function transformRawStories(stories: Story[]): StoryModalItem[] {
         audioStart: Number(s.audioStart) || 0,
         audioDuration: s.audioDuration || undefined,
         videoDuration: s.videoDuration || undefined,
-        muteOriginalAudio: Boolean(s.muteOriginalAudio),
+        muteOriginalAudio:
+          s.muteOriginalAudio === undefined
+            ? Boolean(s.audio)
+            : Boolean(s.muteOriginalAudio),
         musicInfo: s.musicInfo || null,
         showMusicCard: s.showMusicCard !== false,
         captionPos: s.captionPos || null,
@@ -404,6 +408,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const handleCloseModal = useCallback(() => {
+    pauseAllStoryVideos();
     silenceSharedAudio();
     activeAuthorIdRef.current = null;
     setShowModal(false);
@@ -424,6 +429,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     currentAuthorIndex !== -1 && currentAuthorIndex < authorQueue.length - 1;
 
   const handleNextAuthor = useCallback(async () => {
+    pauseAllStoryVideos();
     silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) {
       handleCloseModal();
@@ -442,6 +448,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, handleCloseModal, silenceSharedAudio]);
 
   const handlePrevAuthor = useCallback(async () => {
+    pauseAllStoryVideos();
     silenceSharedAudio();
     if (!modalAuthor || authorQueue.length === 0) return;
     const idx = authorQueue.findIndex((a) => a._id === modalAuthor._id);

@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { HomeIcon, HomeActiveIcon, ReelsIcon, ReelsActiveIcon, DirectIcon, DirectActiveIcon, HeartIcon, HeartActiveIcon, MenuIcon } from '@/components/ReferenceIcons';
 import { useUser } from "./useUser";
 import {
+  getCachedUserAvatar,
   getSessionUsername,
   hasSessionHintCookie,
   isSessionAuthenticated,
@@ -233,9 +234,14 @@ const MENU_ICON = <MenuIcon />;
 export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
   const pathname = usePathname();
   const [activeItem, setActiveItem] = useState<number | null>(null);
-  const [localAuth, setLocalAuth] = useState<{ username: string | null; loggedIn: boolean }>({
+  const [localAuth, setLocalAuth] = useState<{
+    username: string | null;
+    loggedIn: boolean;
+    avatar: string | null;
+  }>({
     username: null,
     loggedIn: false,
+    avatar: null,
   });
   const { user } = useUser();
 
@@ -249,6 +255,7 @@ export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
       setLocalAuth({
         username: getSessionUsername(),
         loggedIn: isSessionAuthenticated() || hasSessionHintCookie(),
+        avatar: getCachedUserAvatar(),
       });
     };
     sync();
@@ -261,6 +268,8 @@ export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
   return useMemo(() => {
     const profileHref = isLoggedIn && username ? `/${username}` : "/accounts/login";
     const guardedHref = (target: string) => (isLoggedIn ? target : "/accounts/login");
+    const resolvedAvatar =
+      user?.profilePicture || (isLoggedIn ? localAuth.avatar : null);
 
     const baseItems = [
       {
@@ -318,8 +327,8 @@ export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
       },
       {
         label: "Trang cá nhân",
-        icon: user?.profilePicture || DEFAULT_USER_AVATAR_ICON,
-        ActiveIcon: user?.profilePicture || DEFAULT_USER_AVATAR_ICON,
+        icon: resolvedAvatar || DEFAULT_USER_AVATAR_ICON,
+        ActiveIcon: resolvedAvatar || DEFAULT_USER_AVATAR_ICON,
         href: profileHref,
         type: "link",
         className: "avatar",
@@ -374,5 +383,5 @@ export const useNavItems = (actionStates: ActionStates = {}): NavItem[] => {
         onClick,
       };
     });
-  }, [pathname, activeItem, user?.profilePicture, username, isLoggedIn, actionStates]);
+  }, [pathname, activeItem, user?.profilePicture, localAuth.avatar, username, isLoggedIn, actionStates]);
 };

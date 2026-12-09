@@ -81,6 +81,15 @@ function StoryPooledVideoHost({
     const handleReleased = () => {
       if (disposed) return;
       disposed = true;
+      const active = videoNodeRef.current;
+      if (active) {
+        try {
+          active.pause();
+          active.muted = true;
+        } catch {
+          // Ignore pause errors
+        }
+      }
       videoNodeRef.current = null;
       setVideoRefRef.current((prev) => (prev === video ? null : prev));
     };
@@ -155,6 +164,12 @@ function StoryPooledVideoHost({
       disposed = true;
       video.removeEventListener("loadedmetadata", handleMeta);
       video.removeEventListener("ended", handleEnded);
+      try {
+        video.pause();
+        video.muted = true;
+      } catch {
+        // Ignore pause errors
+      }
       videoNodeRef.current = null;
       releaseStoryVideo(ownerId);
       setVideoRefRef.current((prev) => (prev === video ? null : prev));

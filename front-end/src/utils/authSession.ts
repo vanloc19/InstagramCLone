@@ -7,6 +7,8 @@ import type { User } from "@/types/user.type";
 // - Refresh Token (24h, sliding rotation) lives ONLY in an HttpOnly SameSite=Lax first-party cookie (`ig_rt`)
 //   proxied via Next.js `/api/v1/*`, rotated on every refresh with reuse detection.
 
+const USER_AVATAR_CACHE_KEY = "ig_user_avatar_url";
+
 const SENSITIVE_LEGACY_KEYS = [
   "authToken",
   "token",
@@ -16,6 +18,50 @@ const SENSITIVE_LEGACY_KEYS = [
   "username",
   "profilePicture",
 ];
+
+function isValidAvatarUrl(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === "/api/placeholder/60/60") return false;
+  return (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("data:image/")
+  );
+}
+
+export function getCachedUserAvatar(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(USER_AVATAR_CACHE_KEY);
+    return isValidAvatarUrl(raw) ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUserAvatar(url?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (isValidAvatarUrl(url)) {
+      localStorage.setItem(USER_AVATAR_CACHE_KEY, url.trim());
+    } else if (url === null || url === "") {
+      localStorage.removeItem(USER_AVATAR_CACHE_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+export function clearCachedUserAvatar(): void {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(USER_AVATAR_CACHE_KEY);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 type SessionListener = () => void;
 
@@ -167,8 +213,12 @@ export function setAuthSession(params: {
         id: params.user.id || params.user._id,
       };
       sessionUser = normalized;
+      if (isValidAvatarUrl(normalized.profilePicture)) {
+        setCachedUserAvatar(normalized.profilePicture);
+      }
     } else {
       sessionUser = null;
+      clearCachedUserAvatar();
     }
   }
   notifyListeners();
@@ -177,6 +227,9 @@ export function setAuthSession(params: {
 export function patchSessionUser(patch: Partial<User>): void {
   if (!sessionUser) return;
   sessionUser = { ...sessionUser, ...patch };
+  if (patch.profilePicture !== undefined) {
+    setCachedUserAvatar(patch.profilePicture || null);
+  }
   notifyListeners();
 }
 
@@ -186,6 +239,7 @@ export function clearAuthSession(): void {
   sessionUser = null;
   clearProactiveTimer();
   purgeSensitiveLocalStorage();
+  clearCachedUserAvatar();
   notifyListeners();
 }
 
