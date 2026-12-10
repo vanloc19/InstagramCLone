@@ -57,6 +57,15 @@ interface AuthorPreview {
   story: Story;
 }
 
+export interface StoryAuthorCarouselItem {
+  author: Author;
+  coverUrl?: string;
+  mediaType?: "image" | "video";
+  createdAt?: string;
+  expiresAt?: string;
+  allViewed?: boolean;
+}
+
 interface StoryModalProps {
   open: boolean;
   onClose: () => void;
@@ -70,8 +79,10 @@ interface StoryModalProps {
   hasNextAuthor?: boolean;
   prevAuthorPreview?: AuthorPreview | null;
   nextAuthorPreview?: AuthorPreview | null;
+  carouselAuthors?: StoryAuthorCarouselItem[];
   onPrevAuthor?: () => void;
   onNextAuthor?: () => void;
+  onSelectAuthor?: (authorId: string) => void;
   externalAudioRef?: React.MutableRefObject<HTMLAudioElement | null>;
 }
 
@@ -95,8 +106,10 @@ const StoryModal: React.FC<
   hasNextAuthor = false,
   prevAuthorPreview = null,
   nextAuthorPreview = null,
+  carouselAuthors = [],
   onPrevAuthor,
   onNextAuthor,
+  onSelectAuthor,
   externalAudioRef,
 }) => {
   const [isPlaying, setIsPlaying] = useState(true);
@@ -140,8 +153,21 @@ const StoryModal: React.FC<
   const isMutedRef = useRef<boolean>(isMuted);
   isMutedRef.current = isMuted;
 
-  const hasPrevSentinel = Boolean(hasPrevAuthor && prevAuthorPreview?.story);
-  const hasNextSentinel = Boolean(hasNextAuthor && nextAuthorPreview?.story);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobileViewport(window.innerWidth <= 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  const useDesktopCarousel =
+    !isMobileViewport && Boolean(carouselAuthors && carouselAuthors.length > 1);
+  const hasPrevSentinel =
+    !useDesktopCarousel && Boolean(hasPrevAuthor && prevAuthorPreview?.story);
+  const hasNextSentinel =
+    !useDesktopCarousel && Boolean(hasNextAuthor && nextAuthorPreview?.story);
   const leadOffset = hasPrevSentinel ? 1 : 0;
 
   const story = stories[current];
@@ -294,6 +320,17 @@ const StoryModal: React.FC<
       }
     },
     [clearPendingSwitchTimer, getAudioEl, onNextAuthor, onPrevAuthor, stopAndClearAudio]
+  );
+
+  const handleSelectAuthor = useCallback(
+    (targetAuthorId: string) => {
+      if (!targetAuthorId || targetAuthorId === author._id) return;
+      pauseAllStoryVideos();
+      stopAndClearAudio(getAudioEl());
+      primeStoryVideoOnGesture();
+      onSelectAuthor?.(targetAuthorId);
+    },
+    [author._id, getAudioEl, onSelectAuthor, stopAndClearAudio]
   );
 
   // Reset slide index when author changes or modal opens (instant 0ms jump because sentinel already painted the exact same cover)
@@ -1035,6 +1072,7 @@ const StoryModal: React.FC<
       if (hasPrevSentinel && swIdx === 0) {
         pauseAllStoryVideos();
         stopAndClearAudio(getAudioEl());
+        primeStoryVideoOnGesture();
         pendingAuthorSwitchRef.current = "prev";
         clearPendingSwitchTimer();
         pendingSwitchTimerRef.current = window.setTimeout(() => {
@@ -1048,6 +1086,7 @@ const StoryModal: React.FC<
       if (hasNextSentinel && swIdx === leadOffset + stories.length) {
         pauseAllStoryVideos();
         stopAndClearAudio(getAudioEl());
+        primeStoryVideoOnGesture();
         pendingAuthorSwitchRef.current = "next";
         clearPendingSwitchTimer();
         pendingSwitchTimerRef.current = window.setTimeout(() => {
@@ -1060,6 +1099,7 @@ const StoryModal: React.FC<
 
       const realIdx = Math.max(0, Math.min(stories.length - 1, swIdx - leadOffset));
       const targetSlide = stories[realIdx];
+      primeStoryVideoOnGesture();
       if (!targetSlide?.mediaType?.startsWith("video")) {
         pauseAllStoryVideos();
       }
@@ -1074,6 +1114,8 @@ const StoryModal: React.FC<
       hasNextSentinel,
       leadOffset,
       stories,
+      getAudioEl,
+      stopAndClearAudio,
       unlockStoryAudio,
       clearPendingSwitchTimer,
       commitAuthorSwitch,
@@ -1274,8 +1316,13 @@ const StoryModal: React.FC<
         }}
         initialIndex={initialIndex}
         leadOffset={leadOffset}
+        hasPrevSentinel={hasPrevSentinel}
+        hasNextSentinel={hasNextSentinel}
         prevAuthorPreview={prevAuthorPreview}
         nextAuthorPreview={nextAuthorPreview}
+        carouselAuthors={carouselAuthors}
+        useDesktopCarousel={useDesktopCarousel}
+        onSelectAuthor={handleSelectAuthor}
         swiperRef={swiperRef}
         handleSlideChange={handleSlideChange}
         handleSlideChangeTransitionEnd={handleSlideChangeTransitionEnd}

@@ -39,7 +39,8 @@ interface HomeUiProps {
 // Unified Instagram-style Skeleton Post
 const SkeletonPost = memo(() => (
   <div
-    className={`${styles.postItemResponsiveBg} border border-[#262626] rounded-md`}
+    data-home-skeleton="true"
+    className={`${styles.postItemResponsiveBg} border-0 sm:border sm:border-[#262626] sm:rounded-md`}
   >
     {/* Header skeleton */}
     <div className="flex items-center gap-3 p-3 justify-between">
@@ -156,10 +157,20 @@ const PostItem = memo(
     const [videoAspect, setVideoAspect] = useState<number | null>(
       () => videoAspectCache.get(aspectCacheKey) ?? null
     );
+    const [avatarLoaded, setAvatarLoaded] = useState(false);
+    const [singleImageLoaded, setSingleImageLoaded] = useState(false);
 
     useEffect(() => {
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
     }, [aspectCacheKey]);
+
+    useEffect(() => {
+      setAvatarLoaded(false);
+    }, [post.author.profilePicture]);
+
+    useEffect(() => {
+      setSingleImageLoaded(false);
+    }, [post.fileUrl]);
 
     // Probe Cloudinary poster dimensions immediately so mobile Safari/Chrome know video aspect before user taps play
     useEffect(() => {
@@ -241,13 +252,34 @@ const PostItem = memo(
                 onClick={() => onAvatarClick(post.author)}
               />
             ) : (
-              <Image
-                src={post.author.profilePicture}
-                alt={post.author.username}
-                width={36}
-                height={36}
-                className="rounded-full object-cover w-9 h-9 sm:w-10 sm:h-10"
-              />
+              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[#1b2026]">
+                {!avatarLoaded && (
+                  <span
+                    data-avatar-skeleton="true"
+                    aria-hidden="true"
+                    className="ig-skeleton absolute inset-0 z-[2] rounded-full pointer-events-none"
+                  />
+                )}
+                <Image
+                  ref={(img) => {
+                    if (
+                      img &&
+                      img.complete &&
+                      img.naturalWidth > 0 &&
+                      !avatarLoaded
+                    ) {
+                      setAvatarLoaded(true);
+                    }
+                  }}
+                  src={post.author.profilePicture}
+                  alt={post.author.username}
+                  width={36}
+                  height={36}
+                  onLoad={() => setAvatarLoaded(true)}
+                  onError={() => setAvatarLoaded(true)}
+                  className="rounded-full object-cover w-9 h-9 sm:w-10 sm:h-10"
+                />
+              </div>
             )}
           </div>
 
@@ -346,13 +378,14 @@ const PostItem = memo(
               <div
                 className={`relative rounded-[6px] overflow-hidden ${
                   post.type === "video"
-                    ? `${styles.homeVideoFrame} w-full bg-black`
-                    : "w-full aspect-square bg-black sm:rounded-[6px] rounded-none"
+                    ? `${styles.homeVideoFrame} w-full bg-[#161a1f]`
+                    : "w-full aspect-square bg-[#161a1f] sm:rounded-[6px] rounded-none"
                 }`}
                 style={
-                  post.type === "video" && naturalVideoAspect
+                  post.type === "video"
                     ? (() => {
                         if (isMobileView) {
+                          if (!naturalVideoAspect) return undefined;
                           return naturalVideoAspect < 1
                             ? ({
                                 width: "100%",
@@ -365,30 +398,55 @@ const PostItem = memo(
                               } as React.CSSProperties);
                         }
                         const displayAspect =
-                          naturalVideoAspect < 1
-                            ? Math.max(0.65, naturalVideoAspect)
-                            : naturalVideoAspect;
+                          naturalVideoAspect !== null
+                            ? naturalVideoAspect < 1
+                              ? Math.max(0.65, naturalVideoAspect)
+                              : naturalVideoAspect
+                            : 0.8;
                         return {
                           width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
                           aspectRatio: String(displayAspect),
-                          "--mobile-video-aspect": String(naturalVideoAspect),
+                          ...(naturalVideoAspect !== null
+                            ? { "--mobile-video-aspect": String(naturalVideoAspect) }
+                            : {}),
                         } as React.CSSProperties;
                       })()
                     : undefined
                 }
               >
                 {post.type === "image" ? (
-                  <Image
-                    src={post.fileUrl}
-                    alt={post.caption || post.author.username}
-                    fill
-                    unoptimized={
-                      post.fileUrl.startsWith("data:") ||
-                      post.fileUrl.startsWith("blob:")
-                    }
-                    className="object-cover"
-                    style={{ borderRadius: "6px" }}
-                  />
+                  <>
+                    {!singleImageLoaded && (
+                      <div
+                        data-post-image-skeleton="true"
+                        aria-hidden="true"
+                        className="ig-skeleton absolute inset-0 z-[2] pointer-events-none"
+                      />
+                    )}
+                    <Image
+                      ref={(img) => {
+                        if (
+                          img &&
+                          img.complete &&
+                          img.naturalWidth > 0 &&
+                          !singleImageLoaded
+                        ) {
+                          setSingleImageLoaded(true);
+                        }
+                      }}
+                      src={post.fileUrl}
+                      alt={post.caption || post.author.username}
+                      fill
+                      unoptimized={
+                        post.fileUrl.startsWith("data:") ||
+                        post.fileUrl.startsWith("blob:")
+                      }
+                      onLoad={() => setSingleImageLoaded(true)}
+                      onError={() => setSingleImageLoaded(true)}
+                      className="object-cover"
+                      style={{ borderRadius: "6px" }}
+                    />
+                  </>
                 ) : post.type === "video" ? (
                   <VideoPlayer
                     ref={(el) => {

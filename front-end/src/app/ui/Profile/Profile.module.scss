@@ -6,13 +6,13 @@
   color: #f5f5f5;
 
   @media (min-width: 1920px) {
-    max-width: 1440px;
-    padding: 44px 40px 80px;
+    max-width: 1540px;
+    padding: 48px 44px 88px;
   }
 
   @media (min-width: 2400px) {
-    max-width: 1680px;
-    padding: 52px 48px 96px;
+    max-width: 1860px;
+    padding: 60px 56px 104px;
   }
 }
 
@@ -29,13 +29,13 @@
   min-height: 168px;
 
   @media (min-width: 1920px) {
-    max-width: 880px;
-    gap: 64px;
+    max-width: 980px;
+    gap: 68px;
   }
 
   @media (min-width: 2400px) {
-    max-width: 1000px;
-    gap: 72px;
+    max-width: 1200px;
+    gap: 80px;
   }
 }
 
@@ -57,15 +57,15 @@
   border-radius: 50%;
 
   @media (min-width: 1920px) {
-    flex: 0 0 180px;
-    width: 180px;
-    height: 180px;
+    flex: 0 0 188px;
+    width: 188px;
+    height: 188px;
   }
 
   @media (min-width: 2400px) {
-    flex: 0 0 200px;
-    width: 200px;
-    height: 200px;
+    flex: 0 0 216px;
+    width: 216px;
+    height: 216px;
   }
 }
 
@@ -132,11 +132,11 @@
   margin: 0 auto 28px;
 
   @media (min-width: 1920px) {
-    max-width: 880px;
+    max-width: 980px;
   }
 
   @media (min-width: 2400px) {
-    max-width: 1000px;
+    max-width: 1200px;
   }
 }
 

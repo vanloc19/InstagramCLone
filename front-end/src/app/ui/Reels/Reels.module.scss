@@ -43,20 +43,21 @@
    Slightly left-weighted grid (0.86fr | auto | 1.14fr) matches official Instagram Reels
    and leaves generous space on the right for the wider Comments popover */
 .reelStage {
+  --reel-card-h: min(calc(100dvh - 36px), 960px);
   display: grid;
   grid-template-columns: minmax(240px, 0.86fr) auto minmax(0, 1.14fr);
   align-items: end;
   width: 100%;
-  height: min(calc(100dvh - 36px), 840px);
+  height: var(--reel-card-h);
   max-width: 100%;
   position: relative;
 
   @media (min-width: 1920px) {
-    height: min(calc(100dvh - 36px), 960px);
+    --reel-card-h: min(calc(100dvh - 36px), 1080px);
   }
 
   @media (min-width: 2400px) {
-    height: min(calc(100dvh - 44px), 1160px);
+    --reel-card-h: min(calc(100dvh - 44px), 1360px);
   }
 }
 
@@ -205,8 +206,8 @@
 /* Center 9:16 rounded video card (explicit width + height so CSS Grid never inflates width) */
 .videoCard {
   position: relative;
-  height: min(calc(100dvh - 36px), 800px);
-  width: min(calc((100dvh - 36px) * 9 / 16), 418px, calc(100vw - 380px));
+  height: var(--reel-card-h);
+  width: min(calc(var(--reel-card-h) * 9 / 16), 540px, calc(100vw - 380px));
   flex-shrink: 0;
 }
 
@@ -794,8 +795,7 @@
 /* Large desktop & 2K/4K Reels scaling (<= 1919px untouched) */
 @media (min-width: 1920px) {
   .videoCard {
-    height: min(calc(100dvh - 36px), 920px);
-    width: min(calc((100dvh - 36px) * 9 / 16), 500px, calc(100vw - 440px));
+    width: min(calc(var(--reel-card-h) * 9 / 16), 608px, calc(100vw - 440px));
   }
 
   .avatarBtn {
@@ -870,8 +870,7 @@
 
 @media (min-width: 2400px) {
   .videoCard {
-    height: min(calc(100dvh - 44px), 1120px);
-    width: min(calc((100dvh - 44px) * 9 / 16), 610px, calc(100vw - 520px));
+    width: min(calc(var(--reel-card-h) * 9 / 16), 765px, calc(100vw - 520px));
   }
 
   .avatarBtn {

@@ -126,9 +126,19 @@ function SiderBarComponent() {
       }
       const navEl = navRef.current;
       if (!navEl) return;
+      const vw = window.innerWidth;
       const vh = window.innerHeight;
       const navHeight = navEl.clientHeight;
-      const slot = vh <= 450 ? 31 : vh <= 560 ? 38 : 48;
+      const slot =
+        vh <= 450
+          ? 31
+          : vh <= 560
+          ? 38
+          : vw >= 2400 && vh > 900
+          ? 78
+          : vw >= 1680 && vh > 800
+          ? 64
+          : 52;
       const reservedForMore = slot + 4;
       const availableForMain = Math.max(0, navHeight - reservedForMore);
       const fitCount = Math.max(
@@ -350,7 +360,8 @@ function SiderBarComponent() {
         </div>
 
         <nav ref={navRef} className={styles.nav}>
-          {displayedMainItems.map((item) => {
+          <div className={styles.navMainGroup}>
+            {displayedMainItems.map((item) => {
             const isActive =
               item.active ||
               (item.label === "Tìm kiếm" &&
@@ -381,22 +392,24 @@ function SiderBarComponent() {
               >
                 {item.className === "avatar" ? (
                   <>
-                    {typeof item.icon === "string" ? (
-                      <Image
-                        key={item.icon}
-                        src={item.icon}
-                        alt="Avatar"
-                        width={28}
-                        height={28}
-                        unoptimized={
-                          item.icon.startsWith("data:") ||
-                          item.icon.startsWith("blob:")
-                        }
-                        className="rounded-full object-cover"
-                      />
-                    ) : (
-                      item.icon
-                    )}
+                    <span className={styles.iconBox}>
+                      {typeof item.icon === "string" ? (
+                        <Image
+                          key={item.icon}
+                          src={item.icon}
+                          alt="Avatar"
+                          width={28}
+                          height={28}
+                          unoptimized={
+                            item.icon.startsWith("data:") ||
+                            item.icon.startsWith("blob:")
+                          }
+                          className="rounded-full object-cover"
+                        />
+                      ) : (
+                        item.icon
+                      )}
+                    </span>
                     <span className={styles.navLabel}>{item.label}</span>
                   </>
                 ) : (
@@ -448,6 +461,7 @@ function SiderBarComponent() {
               </div>
             );
           })}
+          </div>
 
           {moreItem && (
             <div

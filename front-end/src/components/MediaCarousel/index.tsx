@@ -109,6 +109,7 @@ export default function MediaCarousel({
   const [index, setIndex] = useState(0);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [loadedImages, setLoadedImages] = useState<Record<number, boolean>>({});
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pointerStateRef = useRef<{
@@ -143,6 +144,7 @@ export default function MediaCarousel({
   useEffect(() => {
     setIndex(0);
     setDragOffsetPx(0);
+    setLoadedImages({});
     dimsByIndexRef.current = {};
     videoElsByIndexRef.current = {};
   }, [firstItemUrl]);
@@ -416,23 +418,52 @@ export default function MediaCarousel({
                   }}
                 />
               ) : (
-                <Image
-                  src={item.url}
-                  alt={hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt}
-                  fill
-                  sizes="(max-width: 768px) 100vw, 820px"
-                  unoptimized={
-                    item.url.startsWith("data:") || item.url.startsWith("blob:")
-                  }
-                  draggable={false}
-                  className={styles.slideImage}
-                  style={{ objectFit }}
-                  onLoad={(e) => {
-                    const img = e.currentTarget;
-                    recordDimensions(idx, img.naturalWidth, img.naturalHeight);
-                    if (idx === 0) onImageLoad?.(e);
-                  }}
-                />
+                <>
+                  {!loadedImages[idx] && (
+                    <div
+                      data-carousel-image-skeleton="true"
+                      aria-hidden="true"
+                      className="ig-skeleton absolute inset-0 z-[2] pointer-events-none"
+                    />
+                  )}
+                  <Image
+                    ref={(img) => {
+                      if (
+                        img &&
+                        img.complete &&
+                        img.naturalWidth > 0 &&
+                        !loadedImages[idx]
+                      ) {
+                        setLoadedImages((prev) =>
+                          prev[idx] ? prev : { ...prev, [idx]: true }
+                        );
+                      }
+                    }}
+                    src={item.url}
+                    alt={hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 820px"
+                    unoptimized={
+                      item.url.startsWith("data:") || item.url.startsWith("blob:")
+                    }
+                    draggable={false}
+                    className={styles.slideImage}
+                    style={{ objectFit }}
+                    onLoad={(e) => {
+                      const img = e.currentTarget;
+                      setLoadedImages((prev) =>
+                        prev[idx] ? prev : { ...prev, [idx]: true }
+                      );
+                      recordDimensions(idx, img.naturalWidth, img.naturalHeight);
+                      if (idx === 0) onImageLoad?.(e);
+                    }}
+                    onError={() => {
+                      setLoadedImages((prev) =>
+                        prev[idx] ? prev : { ...prev, [idx]: true }
+                      );
+                    }}
+                  />
+                </>
               )}
             </div>
           ))}

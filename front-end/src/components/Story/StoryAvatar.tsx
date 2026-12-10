@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { useStory } from "@/contexts/StoryContext";
 import StoryRing from "@/components/StoryRing";
@@ -34,6 +34,12 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
   onClick,
   variant = "default",
 }) => {
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  useEffect(() => {
+    setImgLoaded(false);
+  }, [author?.profilePicture]);
+
   const { openStory, isLoading: isStoryContextLoading, isAuthorViewed } =
     useStory();
   const isCurrentlyViewed = author?._id
@@ -94,12 +100,26 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
           size={cfg.ringSize}
           className={cfg.ringClass}
         >
-          <div className="w-full h-full rounded-full overflow-hidden bg-[#0c1014] flex items-center justify-center">
+          <div className="relative w-full h-full rounded-full overflow-hidden bg-[#1b2026] flex items-center justify-center">
+            {!imgLoaded && (
+              <span
+                data-avatar-skeleton="true"
+                aria-hidden="true"
+                className="ig-skeleton absolute inset-0 z-[2] rounded-full pointer-events-none"
+              />
+            )}
             <Image
+              ref={(img) => {
+                if (img && img.complete && img.naturalWidth > 0 && !imgLoaded) {
+                  setImgLoaded(true);
+                }
+              }}
               src={author.profilePicture || "/api/placeholder/60/60"}
               alt={author.username}
               width={cfg.px}
               height={cfg.px}
+              onLoad={() => setImgLoaded(true)}
+              onError={() => setImgLoaded(true)}
               className="w-full h-full object-cover rounded-full"
               priority
             />

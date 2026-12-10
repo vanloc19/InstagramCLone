@@ -11,9 +11,16 @@
   --card-h: min(880px, calc(100dvh - 36px));
   --card-w: min(495px, calc(var(--card-h) * 9 / 16), 94vw);
   --side-scale: 0.41;
-  --x-1: calc(var(--card-w) * 0.72 + 52px);
-  --x-2: calc(var(--card-w) * 1.14 + 98px);
-  --x-3: calc(var(--card-w) * 1.56 + 144px);
+  --side-inv-scale: 2.439;
+  --gap-center: 58px;
+  --gap-side: 28px;
+  --arrow-offset: 44px;
+  --x-1: calc(
+    var(--card-w) * 0.5 + var(--card-w) * var(--side-scale) * 0.5 +
+      var(--gap-center)
+  );
+  --x-2: calc(var(--x-1) + var(--card-w) * var(--side-scale) + var(--gap-side));
+  --x-3: calc(var(--x-2) + var(--card-w) * var(--side-scale) + var(--gap-side));
 
   position: fixed;
   inset: 0;
@@ -58,6 +65,12 @@
   align-items: center;
   opacity: 0.96;
   transition: opacity 150ms ease;
+
+  svg {
+    width: 103px;
+    height: 29px;
+    display: block;
+  }
 
   &:hover {
     opacity: 0.8;
@@ -197,11 +210,11 @@
 }
 
 .navPrev {
-  left: -40px;
+  left: calc(-1 * var(--arrow-offset));
 }
 
 .navNext {
-  right: -40px;
+  right: calc(-1 * var(--arrow-offset));
 }
 
 /* Persistent physical Highlight card that smoothly morphs & glides across positions */
@@ -397,7 +410,7 @@
   padding: 0 12px;
   box-sizing: border-box;
   text-align: center;
-  transform: scale(2.439);
+  transform: scale(var(--side-inv-scale));
 }
 
 .sideAvatar {
@@ -803,6 +816,216 @@
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
+}
+
+@media (min-width: 1920px) {
+  .overlay {
+    --card-h: min(1060px, calc(100dvh - 56px), calc(30vw * 16 / 9));
+    --card-w: calc(var(--card-h) * 9 / 16);
+    --side-scale: 0.43;
+    --side-inv-scale: 2.326;
+    --gap-center: 68px;
+    --gap-side: 36px;
+    --arrow-offset: 52px;
+  }
+
+  .wordmarkBtn {
+    top: 22px;
+    left: 26px;
+
+    svg {
+      width: 124px;
+      height: 35px;
+    }
+  }
+
+  .closeDesktopBtn {
+    top: 20px;
+    right: 26px;
+    width: 46px;
+    height: 46px;
+
+    svg {
+      width: 30px;
+      height: 30px;
+    }
+  }
+
+  .navArrow {
+    width: 34px;
+    height: 34px;
+
+    svg {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  .cardAvatar {
+    width: 38px;
+    height: 38px;
+  }
+
+  .cardTitle {
+    font-size: 15.5px;
+    line-height: 20px;
+  }
+
+  .cardAge {
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .cardSubline {
+    font-size: 12.5px;
+    line-height: 16px;
+  }
+
+  .controlBtn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .sideContent {
+    width: 200px;
+    gap: 10px;
+  }
+
+  .sideAvatar {
+    width: 64px;
+    height: 64px;
+  }
+
+  .sideTitle {
+    font-size: 15.5px;
+    line-height: 20px;
+  }
+
+  .sideAge {
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .replyInput {
+    height: 48px;
+    font-size: 15px;
+  }
+}
+
+@media (min-width: 2400px) {
+  .overlay {
+    --card-h: min(1380px, calc(100dvh - 80px), calc(30vw * 16 / 9));
+    --card-w: calc(var(--card-h) * 9 / 16);
+    --side-scale: 0.45;
+    --side-inv-scale: 2.222;
+    --gap-center: 78px;
+    --gap-side: 44px;
+    --arrow-offset: 58px;
+  }
+
+  .wordmarkBtn {
+    top: 28px;
+    left: 32px;
+
+    svg {
+      width: 148px;
+      height: 42px;
+    }
+  }
+
+  .closeDesktopBtn {
+    top: 24px;
+    right: 32px;
+    width: 54px;
+    height: 54px;
+
+    svg {
+      width: 34px;
+      height: 34px;
+    }
+  }
+
+  .photoAmbientLayer {
+    inset: -64px -160px -88px -160px;
+  }
+
+  .photoAmbientImg {
+    filter: blur(72px) saturate(1.75) brightness(0.95);
+  }
+
+  .navArrow {
+    width: 42px;
+    height: 42px;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  .progressSegment {
+    height: 3px;
+  }
+
+  .cardAvatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cardTitle {
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  .cardAge {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .cardSubline {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
+
+  .controlBtn {
+    width: 42px;
+    height: 42px;
+
+    svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  .sideContent {
+    width: 224px;
+    gap: 12px;
+  }
+
+  .sideAvatar {
+    width: 72px;
+    height: 72px;
+  }
+
+  .sideTitle {
+    font-size: 17px;
+    line-height: 22px;
+  }
+
+  .sideAge {
+    font-size: 15px;
+    line-height: 20px;
+  }
+
+  .replyInput {
+    height: 54px;
+    font-size: 16px;
+  }
+
+  .bottomActionBtn {
+    width: 42px;
+    height: 42px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -12,11 +12,13 @@ import React, {
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { getStoryById } from "@/store/story";
 import { getStoriesByUser } from "@/server/story";
-import StoryModal from "@/components/Modal/Story/StoryModal";
+import StoryModal, {
+  type StoryAuthorCarouselItem,
+} from "@/components/Modal/Story/StoryModal";
 import type { Story, StoryMusicInfo } from "@/types/story.type";
 import { clearLegacyStoryLocalStorage } from "@/utils/storyLocalStorage";
 import { prefetchStoryItems } from "@/utils/mediaPrefetch";
-import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
+import { getCompatibleVideoUrl, getVideoPosterUrl } from "@/utils/mediaUrl";
 import {
   pauseAllStoryVideos,
   primeStoryVideoOnGesture,
@@ -129,6 +131,8 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     author: StoryAuthorType;
     story: StoryModalItem;
   } | null>(null);
+  const [prefetchVersion, setPrefetchVersion] = useState(0);
+  const pendingSelectAuthorRef = useRef<string | null>(null);
 
   // Cache prefetched stories by authorId with TTL so opening & user-to-user transitions are instantaneous (0ms)
   const prefetchedByAuthorRef = useRef<Record<string, StoryModalItem[]>>({});
@@ -190,6 +194,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         if (transformed.length > 0) {
           prefetchedByAuthorRef.current[author._id] = transformed;
           prefetchedAtRef.current[author._id] = Date.now();
+          setPrefetchVersion((v) => v + 1);
           prefetchStoryItems(transformed, 0, 8);
         }
         return transformed;
@@ -219,6 +224,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         if (list.length > 0) {
           prefetchedByAuthorRef.current[author._id] = list;
           prefetchedAtRef.current[author._id] = Date.now();
+          setPrefetchVersion((v) => v + 1);
           prefetchStoryItems(list, 0, mediaCount);
         }
         return list;
@@ -411,6 +417,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     pauseAllStoryVideos();
     silenceSharedAudio();
     activeAuthorIdRef.current = null;
+    pendingSelectAuthorRef.current = null;
     setShowModal(false);
     setModalAuthor(null);
     setModalStories([]);
@@ -420,6 +427,64 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
     setNextAuthorPreview(null);
     setIsLoading(false);
   }, [silenceSharedAudio]);
+
+  const carouselAuthors = React.useMemo<StoryAuthorCarouselItem[]>(() => {
+    void prefetchVersion;
+    if (!authorQueue.length) return [];
+    const groupByAuthor = new Map(
+      homeStoryGroups.map((g) => [g.author._id, g])
+    );
+    return authorQueue.map((a) => {
+      const firstPrefetched = prefetchedByAuthorRef.current[a._id]?.[0];
+      const group = groupByAuthor.get(a._id);
+      const firstRaw = group?.stories?.[0];
+      const mediaType: "image" | "video" = firstPrefetched?.mediaType
+        ? firstPrefetched.mediaType
+        : firstRaw?.mediaType?.includes("video")
+        ? "video"
+        : "image";
+      const rawMedia = firstPrefetched?.mediaUrl || firstRaw?.media || "";
+      const coverUrl =
+        mediaType === "video"
+          ? getVideoPosterUrl(rawMedia) || a.profilePicture || ""
+          : rawMedia || a.profilePicture || "";
+      return {
+        author: a,
+        coverUrl,
+        mediaType,
+        createdAt: firstPrefetched?.createdAt || firstRaw?.createdAt,
+        expiresAt: firstPrefetched?.expiresAt || firstRaw?.expiresAt,
+        allViewed: isAuthorViewed(a._id, group?.allViewed),
+      };
+    });
+  }, [authorQueue, homeStoryGroups, isAuthorViewed, prefetchVersion]);
+
+  const handleSelectAuthor = useCallback(
+    async (targetAuthorId: string) => {
+      if (!targetAuthorId || targetAuthorId === modalAuthor?._id) return;
+      primeSharedAudioOnGesture();
+      primeStoryVideoOnGesture();
+      pauseAllStoryVideos();
+      silenceSharedAudio();
+      const candidate = authorQueue.find((a) => a._id === targetAuthorId);
+      if (!candidate) return;
+      pendingSelectAuthorRef.current = targetAuthorId;
+      const transformed = await loadAuthorStories(candidate);
+      if (pendingSelectAuthorRef.current !== targetAuthorId) return;
+      pendingSelectAuthorRef.current = null;
+      if (transformed.length > 0) {
+        applyAuthorStories(candidate, transformed, 0, authorQueue);
+      }
+    },
+    [
+      modalAuthor?._id,
+      authorQueue,
+      primeSharedAudioOnGesture,
+      silenceSharedAudio,
+      loadAuthorStories,
+      applyAuthorStories,
+    ]
+  );
 
   const currentAuthorIndex = modalAuthor
     ? authorQueue.findIndex((a) => a._id === modalAuthor._id)
@@ -498,8 +563,10 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
           hasNextAuthor={hasNextAuthor}
           prevAuthorPreview={prevAuthorPreview}
           nextAuthorPreview={nextAuthorPreview}
+          carouselAuthors={carouselAuthors}
           onPrevAuthor={handlePrevAuthor}
           onNextAuthor={handleNextAuthor}
+          onSelectAuthor={handleSelectAuthor}
           externalAudioRef={sharedAudioRef}
         />
       )}

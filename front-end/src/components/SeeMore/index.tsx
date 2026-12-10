@@ -48,8 +48,8 @@ export default function MoreMenu({
       className="fixed rounded-xl shadow-2xl overflow-y-auto"
       style={{
         zIndex: 1000,
-        left: "12px",
-        bottom: "64px",
+        left: "clamp(12px, 1vw, 24px)",
+        bottom: "clamp(64px, 7.5dvh, 120px)",
         width: "min(290px, calc(100vw - 24px))",
         maxHeight: "calc(100dvh - 76px)",
         backgroundColor: "var(--ig-menu-background)",

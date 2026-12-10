@@ -30,6 +30,16 @@
   filter: blur(56px);
   opacity: 1;
   transition: opacity 420ms ease;
+
+  @media (min-width: 1920px) {
+    inset: -145px -230px -180px -230px;
+    filter: blur(64px);
+  }
+
+  @media (min-width: 2400px) {
+    inset: -170px -270px -210px -270px;
+    filter: blur(74px);
+  }
 }
 
 /* PostModal & /post/[id]: centered tightly around the video stage (.imageContainer), clipped inside modal (overflow: hidden) */

@@ -109,8 +109,8 @@
 /* Large desktop & 2K/4K Home feed scaling (<= 1919px / 1440px untouched) */
 @media (min-width: 1920px) {
   .homeContainerResponsiveBg {
-    max-width: 660px !important;
-    --home-video-max-h: 820px;
+    max-width: 720px !important;
+    --home-video-max-h: 880px;
   }
 
   .postItemResponsiveBg {
@@ -125,8 +125,8 @@
 
 @media (min-width: 2400px) {
   .homeContainerResponsiveBg {
-    max-width: 760px !important;
-    --home-video-max-h: 940px;
+    max-width: 860px !important;
+    --home-video-max-h: 1080px;
   }
 
   .postItemResponsiveBg {

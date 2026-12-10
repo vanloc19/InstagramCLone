@@ -44,15 +44,25 @@
   position: relative;
   inset: auto;
   z-index: 35;
-  width: clamp(290px, 28vw, 340px);
+  width: clamp(290px, 24vw, 340px);
   flex-shrink: 0;
-  height: min(860px, calc(100dvh - 28px));
+  height: min(880px, calc(100dvh - 36px));
   background: transparent;
   display: flex;
   align-items: stretch;
   justify-content: stretch;
   opacity: 0;
   transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @media (min-width: 1920px) {
+    width: clamp(320px, 23vw, 400px);
+    height: min(1060px, calc(100dvh - 56px), calc(30vw * 16 / 9));
+  }
+
+  @media (min-width: 2400px) {
+    width: clamp(380px, 21vw, 460px);
+    height: min(1380px, calc(100dvh - 80px), calc(30vw * 16 / 9));
+  }
 
   &.backdropVisible {
     opacity: 1;

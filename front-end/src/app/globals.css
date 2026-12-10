@@ -151,13 +151,15 @@ main {
   overflow-x: hidden !important;
 }
 
+@media (min-width: 1680px) {
+  main {
+    margin-left: 296px;
+  }
+}
+
 @media (min-width: 1920px) {
   html {
     font-size: 18px;
-  }
-
-  main {
-    margin-left: 280px;
   }
 }
 
@@ -167,7 +169,7 @@ main {
   }
 
   main {
-    margin-left: 330px;
+    margin-left: 360px;
   }
 }
 
@@ -199,6 +201,17 @@ main {
   }
 }
 
+@media (min-width: 1680px) {
+  main[data-page="setting"],
+  main[data-page="messages"],
+  main[data-page="post"],
+  main[data-page="reels"],
+  main[data-page="explore"],
+  main[data-page="profile"] {
+    margin-left: 88px !important;
+  }
+}
+
 @media (min-width: 2400px) {
   main[data-page="setting"],
   main[data-page="messages"],
@@ -206,7 +219,7 @@ main {
   main[data-page="reels"],
   main[data-page="explore"],
   main[data-page="profile"] {
-    margin-left: 84px !important;
+    margin-left: 104px !important;
   }
 }
 

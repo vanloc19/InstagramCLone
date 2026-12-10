@@ -592,6 +592,14 @@ export default function ReelsView({
         if (!resolvedTargetId && hasMountedReelsOnce) {
           reelsSeedRef.current = resetSessionFeedSeed("reels");
           isFreshReelsVisitRef.current = true;
+          restoringScrollIndexRef.current = null;
+          prevActiveIndexRef.current = 0;
+          prevNavIndexRef.current = 0;
+          setActiveIndex(0);
+          scrollerRef.current?.scrollTo({
+            top: 0,
+            behavior: "instant" as ScrollBehavior,
+          });
         } else {
           isFreshReelsVisitRef.current = false;
         }
@@ -755,7 +763,7 @@ export default function ReelsView({
   // Restore exact slide scroll position synchronously before first paint when returning via Back
   useLayoutEffect(() => {
     const targetIdx = restoringScrollIndexRef.current;
-    if (targetIdx === null || reels.length <= targetIdx) return;
+    if (loading || targetIdx === null || reels.length <= targetIdx) return;
     const scroller = scrollerRef.current;
     const targetSlide = slideRefs.current[targetIdx];
     if (!scroller || !targetSlide) return;
@@ -965,26 +973,50 @@ export default function ReelsView({
     };
   }, [user?._id]);
 
-  // Track active slide via IntersectionObserver inside the snap scroller
+  const reelsIdsKey = reels.map((r) => r._id).join("|");
+
+  // Track active slide via IntersectionObserver + passive scroll fallback inside the snap scroller
   useEffect(() => {
     const root = scrollerRef.current;
-    if (!root || reels.length === 0) return;
+    if (loading || !root || reels.length === 0) return;
+
+    slideRefs.current.length = reels.length;
+
+    const commitActiveSlide = (idx: number) => {
+      if (Number.isNaN(idx) || idx < 0 || idx >= reels.length) return;
+      if (restoringScrollIndexRef.current !== null) {
+        if (idx === restoringScrollIndexRef.current) {
+          restoringScrollIndexRef.current = null;
+        } else {
+          return;
+        }
+      }
+      setActiveIndex((prev) => (prev === idx ? prev : idx));
+    };
+
+    const syncFromScroll = () => {
+      const viewCenter = root.scrollTop + root.clientHeight / 2;
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < reels.length; i += 1) {
+        const el = slideRefs.current[i];
+        if (!el) continue;
+        const center = el.offsetTop + el.offsetHeight / 2;
+        const dist = Math.abs(center - viewCenter);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      commitActiveSlide(bestIdx);
+    };
 
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             const idx = Number((entry.target as HTMLElement).dataset.reelIndex);
-            if (!Number.isNaN(idx)) {
-              if (restoringScrollIndexRef.current !== null) {
-                if (idx === restoringScrollIndexRef.current) {
-                  restoringScrollIndexRef.current = null;
-                } else {
-                  continue;
-                }
-              }
-              setActiveIndex(idx);
-            }
+            commitActiveSlide(idx);
           }
         }
       },
@@ -995,8 +1027,31 @@ export default function ReelsView({
       if (el) observer.observe(el);
     });
 
-    return () => observer.disconnect();
-  }, [reels.length]);
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(syncFromScroll);
+    };
+    const clearPendingRestore = () => {
+      restoringScrollIndexRef.current = null;
+    };
+
+    root.addEventListener("scroll", onScroll, { passive: true });
+    root.addEventListener("scrollend", syncFromScroll, { passive: true });
+    root.addEventListener("wheel", clearPendingRestore, { passive: true });
+    root.addEventListener("touchmove", clearPendingRestore, { passive: true });
+
+    syncFromScroll();
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      observer.disconnect();
+      root.removeEventListener("scroll", onScroll);
+      root.removeEventListener("scrollend", syncFromScroll);
+      root.removeEventListener("wheel", clearPendingRestore);
+      root.removeEventListener("touchmove", clearPendingRestore);
+    };
+  }, [reelsIdsKey, reels.length, loading]);
 
   // TikTok-style sliding-window media prefetch + pre-warm activeIndex + 1 in standby iOS video pool slot
   useEffect(() => {

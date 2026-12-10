@@ -9,3 +9,15 @@
     margin-left: 72px !important;
   }
 }
+
+@media (min-width: 1680px) {
+  .collapsed {
+    margin-left: 88px !important;
+  }
+}
+
+@media (min-width: 2400px) {
+  .collapsed {
+    margin-left: 104px !important;
+  }
+}

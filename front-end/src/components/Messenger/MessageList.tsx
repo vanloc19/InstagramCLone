@@ -11,7 +11,8 @@ import type { Message } from "@/types/user.type";
 import VideoPlayer from "@/components/VideoPlayer";
 import { computeChatMediaBox } from "@/utils/compressMedia";
 import { ReplyMessageDisplayText, ReplyMessageBubble } from "./ReplyMessage";
-import { MentionText } from "@/components/MentionText";
+import { extractFirstUrl, MentionText } from "@/components/MentionText";
+import MessageLinkPreview from "./MessageLinkPreview";
 import styles from "./Messenger.module.scss";
 import {
   PhoneIcon,
@@ -222,6 +223,8 @@ export default function MessageList({
               );
 
               const canSwipeReply = Boolean(!msg.isRecalled && !msg.pendingUpload && msg._id);
+              const firstLinkUrl =
+                !msg.isRecalled && msg.message ? extractFirstUrl(msg.message) : null;
               const activeOffset =
                 swipeState?.id === msg._id ? swipeState.offset : 0;
               const swipeProgress = Math.min(1, Math.abs(activeOffset) / 42);
@@ -638,48 +641,58 @@ export default function MessageList({
                                 Tin nhắn đã được thu hồi
                               </div>
                             ) : msg.message && (
-                              <div
-                                title={tooltipTime}
-                                className={`message-bubble ${
-                                  isCurrentUser ? "bg-[#4a5df9]" : "bg-[#25292e]"
-                                } px-3 py-2 inline-block max-w-full w-fit`}
-                                style={{
-                                  zIndex: 2,
-                                  marginTop: msg.mediaUrl ? "-4px" : "0",
-                                  borderRadius: (() => {
-                                    const messageLength =
-                                      msg.message?.length || 0;
-                                    let borderRadius;
+                              <>
+                                <div
+                                  title={tooltipTime}
+                                  className={`message-bubble ${
+                                    isCurrentUser ? "bg-[#4a5df9]" : "bg-[#25292e]"
+                                  } px-3 py-2 inline-block max-w-full w-fit`}
+                                  style={{
+                                    zIndex: 2,
+                                    marginTop: msg.mediaUrl ? "-4px" : "0",
+                                    borderRadius: (() => {
+                                      const messageLength =
+                                        msg.message?.length || 0;
+                                      let borderRadius;
 
-                                    if (messageLength <= 10) {
-                                      borderRadius = 20;
-                                    } else if (messageLength <= 30) {
-                                      borderRadius = 18;
-                                    } else if (messageLength <= 80) {
-                                      borderRadius = 16;
-                                    } else {
-                                      borderRadius = 14;
-                                    }
+                                      if (messageLength <= 10) {
+                                        borderRadius = 20;
+                                      } else if (messageLength <= 30) {
+                                        borderRadius = 18;
+                                      } else if (messageLength <= 80) {
+                                        borderRadius = 16;
+                                      } else {
+                                        borderRadius = 14;
+                                      }
 
-                                    if (msg.mediaUrl) {
-                                      const snug = Math.max(5, borderRadius - 12);
-                                      return isCurrentUser
-                                        ? `${borderRadius}px ${snug}px ${borderRadius}px ${borderRadius}px`
-                                        : `${snug}px ${borderRadius}px ${borderRadius}px ${borderRadius}px`;
-                                    }
-                                    return `${borderRadius}px`;
-                                  })(),
-                                }}
-                              >
-                                <p
-                                  className={`${styles.text} text-white ${preview ? 'text-[15px]' : 'text-base'} leading-[22px]`}
+                                      if (msg.mediaUrl) {
+                                        const snug = Math.max(5, borderRadius - 12);
+                                        return isCurrentUser
+                                          ? `${borderRadius}px ${snug}px ${borderRadius}px ${borderRadius}px`
+                                          : `${snug}px ${borderRadius}px ${borderRadius}px ${borderRadius}px`;
+                                      }
+                                      return `${borderRadius}px`;
+                                    })(),
+                                  }}
                                 >
-                                  <MentionText
-                                    text={msg.message}
-                                    tone={isCurrentUser ? "onAccent" : "default"}
+                                  <p
+                                    className={`${styles.text} text-white ${preview ? 'text-[15px]' : 'text-base'} leading-[22px]`}
+                                  >
+                                    <MentionText
+                                      text={msg.message}
+                                      tone={isCurrentUser ? "onAccent" : "default"}
+                                      underlineUrls
+                                    />
+                                  </p>
+                                </div>
+                                {firstLinkUrl && (
+                                  <MessageLinkPreview
+                                    url={firstLinkUrl}
+                                    isOwn={isCurrentUser}
+                                    compact={preview}
                                   />
-                                </p>
-                              </div>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>

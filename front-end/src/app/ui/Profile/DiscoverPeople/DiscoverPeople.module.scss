@@ -3,11 +3,11 @@
   margin: 0 auto 24px;
 
   @media (min-width: 1920px) {
-    max-width: 880px;
+    max-width: 980px;
   }
 
   @media (min-width: 2400px) {
-    max-width: 1000px;
+    max-width: 1200px;
   }
 
   @media (max-width: 768px) {
@@ -79,13 +79,13 @@
   text-align: center;
 
   @media (min-width: 1920px) {
-    width: 168px;
+    width: 182px;
     padding: 16px 12px 14px;
   }
 
   @media (min-width: 2400px) {
-    width: 188px;
-    padding: 18px 14px 16px;
+    width: 214px;
+    padding: 20px 16px 18px;
   }
 }
 
@@ -132,8 +132,8 @@
   }
 
   @media (min-width: 2400px) {
-    width: 96px;
-    height: 96px;
+    width: 104px;
+    height: 104px;
   }
 }
 
@@ -157,6 +157,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  @media (min-width: 2400px) {
+    font-size: 15px;
+    line-height: 20px;
+  }
 }
 
 .subLabel {
@@ -168,6 +173,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  @media (min-width: 2400px) {
+    font-size: 13.5px;
+    line-height: 18px;
+  }
 }
 
 .followBtn {
@@ -181,6 +191,11 @@
   font-weight: 600;
   cursor: pointer;
   transition: background-color 140ms ease, opacity 140ms ease;
+
+  @media (min-width: 2400px) {
+    height: 38px;
+    font-size: 14.5px;
+  }
 
   &:hover:not(:disabled) {
     background: #4150f7;

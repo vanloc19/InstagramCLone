@@ -19,7 +19,7 @@
   left: 72px;
   height: 100vh;
   background-color: var(--ig-primary-background);
-  border-right: 1px solid var(--ig-stroke);
+  border-right: 1px solid var(--ig-separator);
   transform: translateX(-100%);
   transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 99;
@@ -51,8 +51,12 @@
     }
   }
 
+  @media (min-width: 1680px) {
+    left: 88px;
+  }
+
   @media (min-width: 2400px) {
-    left: 84px;
+    left: 104px;
   }
 }
 

@@ -1,0 +1,176 @@
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  width: min(280px, 100%);
+  max-width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  background-color: #25292e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--ig-primary-text, #f5f5f5);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+
+  &:hover {
+    background-color: #2d3238;
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+}
+
+.previewCardCompact {
+  width: min(236px, 100%);
+  border-radius: 14px;
+}
+
+.previewCardOwn {
+  background-color: #222732;
+}
+
+.skeletonCard {
+  height: 64px;
+  border-radius: 16px;
+  pointer-events: none;
+  cursor: default;
+}
+
+.bannerWrap {
+  position: relative;
+  width: 100%;
+  height: 136px;
+  background-color: #16191d;
+  overflow: hidden;
+}
+
+.previewCardCompact .bannerWrap {
+  height: 110px;
+}
+
+.bannerImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.metaBody {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.previewCardCompact .metaBody {
+  padding: 8px 10px;
+}
+
+.domainRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.faviconSmall {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.domainText {
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 500;
+  color: #9ea6b0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.titleText {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: #f5f5f5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.previewCardCompact .titleText {
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.descText {
+  font-size: 12px;
+  line-height: 16px;
+  color: #b4bcc6;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.previewCardCompact .descText {
+  font-size: 11.5px;
+  line-height: 15px;
+}
+
+.logoRow {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.previewCardCompact .logoRow {
+  gap: 9px;
+  padding: 8px 10px;
+}
+
+.logoBox {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background-color: #16191d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.previewCardCompact .logoBox {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+}
+
+.logoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.logoFallbackIcon {
+  color: #8e96a0;
+  flex-shrink: 0;
+}
+
+.logoMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}

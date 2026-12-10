@@ -176,14 +176,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const volumeCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
       null
     );
-    const [isBuffering, setIsBuffering] = useState(false);
     const [showControls, setShowControls] = useState(false);
     const [showCenterBadge, setShowCenterBadge] = useState(false);
     const [hasError, setHasError] = useState(false);
     const [hasFirstFrame, setHasFirstFrame] = useState(false);
+    const [posterLoaded, setPosterLoaded] = useState(false);
     const [posterFailed, setPosterFailed] = useState(false);
     const [fallbackStage, setFallbackStage] = useState<0 | 1 | 2>(0);
     const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const posterImgRef = useRef<HTMLImageElement>(null);
 
     const onPlayRef = useRef(onPlay);
     const onPauseRef = useRef(onPause);
@@ -223,6 +224,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       setHasError(false);
       setHasFirstFrame(false);
       setSharedFrameReady(false);
+      setPosterLoaded(false);
       setPosterFailed(false);
       setFallbackStage(0);
       if (retryTimerRef.current) {
@@ -236,6 +238,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         }
       };
     }, [src]);
+
+    useEffect(() => {
+      setPosterLoaded(false);
+      const img = posterImgRef.current;
+      if (posterSrc && img && img.complete && img.naturalWidth > 0) {
+        setPosterLoaded(true);
+      }
+    }, [posterSrc]);
 
     useImperativeHandle(
       ref,
@@ -388,7 +398,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setSharedActive(false);
         setSharedFrameReady(false);
         setIsPlayingState(false);
-        setIsBuffering(false);
         setPolicyMutedUi(false);
       };
 
@@ -467,7 +476,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setSharedFrameReady(true);
           setHasFirstFrame(true);
         }
-        setIsBuffering(false);
         onLoadedMetadataRef.current?.({
           nativeEvent: ev,
           currentTarget: video,
@@ -504,15 +512,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setSharedFrameReady(true);
           setHasFirstFrame(true);
         }
-        setIsBuffering(false);
         if (autoPlay && video.paused && !userPausedRef.current) {
           attemptPlay(video);
         }
-      };
-
-      const handleWaiting = () => {
-        if (!isCurrent()) return;
-        setIsBuffering(true);
       };
 
       const handlePlaying = () => {
@@ -526,7 +528,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setSharedFrameReady(true);
           setHasFirstFrame(true);
         }
-        setIsBuffering(false);
         setIsPlayingState(true);
         if (!video.muted) {
           policyMutedRef.current = false;
@@ -551,13 +552,11 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       const handlePause = () => {
         if (!isCurrent()) return;
         setIsPlayingState(false);
-        setIsBuffering(false);
         onPauseRef.current?.();
       };
 
       const handleError = () => {
         if (!isCurrent()) return;
-        setIsBuffering(false);
         const stage = fallbackStageRef.current;
         if (stage === 0) {
           setFallbackStage(1);
@@ -584,7 +583,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       video.addEventListener("resize", handleVideoResize);
       video.addEventListener("loadeddata", handleLoadedData);
       video.addEventListener("canplay", handleCanPlay);
-      video.addEventListener("waiting", handleWaiting);
       video.addEventListener("playing", handlePlaying);
       video.addEventListener("play", handlePlay);
       video.addEventListener("pause", handlePause);
@@ -597,14 +595,17 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.removeEventListener("resize", handleVideoResize);
         video.removeEventListener("loadeddata", handleLoadedData);
         video.removeEventListener("canplay", handleCanPlay);
-        video.removeEventListener("waiting", handleWaiting);
         video.removeEventListener("playing", handlePlaying);
         video.removeEventListener("play", handlePlay);
         video.removeEventListener("pause", handlePause);
         video.removeEventListener("error", handleError);
       };
 
-      const srcChanged = video.dataset.poolSrc !== expectedSrc;
+      const srcChanged =
+        video.dataset.poolSrc !== expectedSrc ||
+        Boolean(video.error) ||
+        video.networkState === HTMLMediaElement.NETWORK_EMPTY ||
+        !video.currentSrc;
       if (srcChanged) {
         setSharedFrameReady(false);
         setHasFirstFrame(false);
@@ -615,6 +616,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         video.src = expectedSrc;
         video.load();
       } else if (video.readyState >= 2 && hasDecodedDims(video)) {
+        if (video.ended) {
+          try {
+            video.currentTime = 0;
+          } catch {
+            // Ignore seek errors
+          }
+        }
         setSharedFrameReady(true);
         setHasFirstFrame(true);
         if (!isNaN(video.duration) && video.duration > 0) {
@@ -639,7 +647,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setSharedActive(false);
           setSharedFrameReady(false);
           setIsPlayingState(false);
-          setIsBuffering(false);
           setPolicyMutedUi(false);
         }
       };
@@ -974,6 +981,16 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const effectivePreload =
       preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata");
     const shouldAttachLocalSrc = !shouldUseSharedPool && effectivePreload !== "none";
+    const isVideoFrameVisible = shouldUseSharedPool
+      ? sharedActive && sharedFrameReady
+      : hasFirstFrame;
+    const expectsPoster = !compact && Boolean(posterSrc) && !posterFailed;
+    const isInitialAutoPlayLoading =
+      autoPlay && !isVideoFrameVisible && !userPausedRef.current;
+    const shouldShowCenterBadge =
+      (!isPlayingState || showCenterBadge) &&
+      !hasError &&
+      (isVideoFrameVisible || !isInitialAutoPlayLoading);
 
     return (
       <div
@@ -1040,7 +1057,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {
                 localRef.current.currentTime = initialTime;
               }
-              setIsBuffering(false);
             }
             if (!sharedActive) {
               onLoadedMetadata?.(e);
@@ -1063,7 +1079,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             if (shouldUseSharedPool) return;
             setHasError(false);
             setHasFirstFrame(true);
-            setIsBuffering(false);
             if (
               autoPlay &&
               localRef.current?.paused &&
@@ -1072,10 +1087,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             ) {
               attemptPlay(localRef.current);
             }
-          }}
-          onWaiting={() => {
-            if (shouldUseSharedPool) return;
-            setIsBuffering(true);
           }}
           onPlaying={() => {
             if (shouldUseSharedPool) return;
@@ -1092,7 +1103,6 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               }
             }
             setHasFirstFrame(true);
-            setIsBuffering(false);
             setIsPlayingState(true);
           }}
           onPlay={() => {
@@ -1112,12 +1122,10 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           onPause={() => {
             if (shouldUseSharedPool) return;
             setIsPlayingState(false);
-            setIsBuffering(false);
             onPause?.();
           }}
           onError={() => {
             if (shouldUseSharedPool) return;
-            setIsBuffering(false);
             // Retry once on transient network/transcode glitch, then fallback to raw URL before showing error
             if (fallbackStage === 0) {
               setFallbackStage(1);
@@ -1150,24 +1158,21 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         )}
 
         {/* Custom poster <img> overlay so mobile Safari/Chrome ALWAYS honor object-fit: cover before first frame decodes */}
-        {!compact && posterSrc && !hasFirstFrame && !posterFailed && !hasError && (
+        {expectsPoster && !isVideoFrameVisible && !hasError && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            ref={posterImgRef}
             src={posterSrc}
             alt=""
             aria-hidden="true"
             draggable={false}
+            onLoad={() => setPosterLoaded(true)}
             onError={() => setPosterFailed(true)}
-            className="absolute inset-0 w-full h-full pointer-events-none select-none z-[1]"
+            className={`absolute inset-0 w-full h-full pointer-events-none select-none z-[1] transition-opacity duration-200 ${
+              posterLoaded ? "opacity-100" : "opacity-0"
+            }`}
             style={{ objectFit }}
           />
-        )}
-
-        {/* Subtle loading spinner while buffering */}
-        {isBuffering && !hasError && (
-          <div className={styles.bufferingOverlay}>
-            <div className={styles.spinner} />
-          </div>
         )}
 
         {/* Fallback message if video fails to load */}
@@ -1177,8 +1182,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           </div>
         )}
 
-        {/* Center play/pause badge: visible when paused or briefly after toggling */}
-        {(!isPlayingState || showCenterBadge) && !hasError && (
+        {/* Center play/pause badge: visible when paused or briefly after toggling (never over initial black/skeleton autoplay load) */}
+        {shouldShowCenterBadge && (
           <div className={styles.centerIconOverlay}>
             <div
               className={

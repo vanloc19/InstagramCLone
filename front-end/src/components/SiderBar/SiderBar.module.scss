@@ -1,5 +1,6 @@
 .sidebar {
   width: 240px;
+  box-sizing: border-box;
   color: var(--ig-primary-text);
   height: 100dvh;
   padding: 16px 12px 20px 12px;
@@ -13,6 +14,7 @@
   left: 0;
   overflow: visible;
   scrollbar-width: none;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
   &::-webkit-scrollbar {
     display: none;
@@ -20,7 +22,6 @@
 
   @media (max-width: 1264px) {
     width: 72px;
-    padding: 16px 8px 20px 8px;
   }
 
   @media (min-width: 769px) and (max-height: 560px) {
@@ -64,18 +65,14 @@
 }
 
 .logo {
-  margin-top: 12px;
-  margin-bottom: 22px;
-  padding-left: 12px;
+  margin-top: 10px;
+  margin-bottom: 12px;
+  padding-left: 11px;
   height: 32px;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   flex-shrink: 0;
-
-  @media (max-width: 1264px) {
-    padding-left: 0;
-    justify-content: center;
-  }
 
   @media (min-width: 769px) and (max-height: 560px) {
     margin-top: 4px;
@@ -116,8 +113,8 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
 
   @media (max-width: 1264px) {
     display: inline-flex;
@@ -140,7 +137,7 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -149,6 +146,28 @@
   &::-webkit-scrollbar {
     display: none;
   }
+
+  @media (max-width: 768px) {
+    flex-direction: row;
+    flex: 1 1 100%;
+    height: 100%;
+    width: 100%;
+    justify-content: stretch;
+    align-items: stretch;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+}
+
+.navMainGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  margin-bottom: auto;
+  width: 100%;
 
   @media (min-width: 769px) and (max-height: 560px) {
     gap: 2px;
@@ -168,17 +187,18 @@
     margin: 0;
     padding: 0;
     gap: 0;
-    overflow: hidden;
   }
 }
 
 .navItem {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
   gap: 16px;
-  padding: 11px 12px;
+  padding: 11px 11px;
   border-radius: 8px;
-  transition: background-color 0.15s ease, padding 0.18s ease, gap 0.18s ease;
+  transition: background-color 0.15s ease;
   font-size: 15px;
   cursor: pointer;
   width: 100%;
@@ -195,29 +215,16 @@
     }
   }
 
-  @media (max-width: 1264px) {
-    justify-content: center;
-    padding: 11px 5px;
-  }
-
   @media (min-width: 769px) and (max-height: 560px) {
-    padding: 7px 12px;
+    padding: 7px 11px;
     gap: 12px;
     font-size: 14px;
-
-    @media (max-width: 1264px) {
-      padding: 7px 5px;
-    }
   }
 
   @media (min-width: 769px) and (max-height: 450px) {
-    padding: 5px 10px;
+    padding: 5px 11px;
     gap: 10px;
     font-size: 13.5px;
-
-    @media (max-width: 1264px) {
-      padding: 5px 4px;
-    }
   }
 
   @media (max-width: 768px) {
@@ -343,7 +350,7 @@
 }
 
 .bottomItem {
-  margin-top: auto;
+  margin-top: 0;
   flex-shrink: 0;
 
   @media (max-width: 768px) {
@@ -363,23 +370,7 @@
 
 .sidebar.collapsed {
   width: 72px;
-  padding: 16px 8px 20px 8px;
   overflow: visible;
-
-  @media (min-width: 769px) and (max-height: 560px) {
-    padding-top: 8px;
-    padding-bottom: 10px;
-  }
-
-  @media (min-width: 769px) and (max-height: 450px) {
-    padding-top: 4px;
-    padding-bottom: 6px;
-  }
-
-  .logo {
-    padding-left: 0;
-    justify-content: center;
-  }
 
   .logoExpanded {
     display: none;
@@ -387,19 +378,6 @@
 
   .logoCollapsed {
     display: inline-flex;
-  }
-
-  .navItem {
-    justify-content: center;
-    padding: 11px 5px;
-
-    @media (min-width: 769px) and (max-height: 560px) {
-      padding: 7px 5px;
-    }
-
-    @media (min-width: 769px) and (max-height: 450px) {
-      padding: 5px 4px;
-    }
   }
 
   .navLabel {
@@ -442,120 +420,148 @@
   }
 }
 
-/* Large desktop & ultrawide scaling (leaves <= 1919px / 1440px untouched) */
-@media (min-width: 1920px) {
+/* Large desktop & ultrawide scaling (identical padding/alignment expanded vs collapsed -> zero icon jump) */
+@media (min-width: 1680px) {
   .sidebar {
-    width: 280px;
-    padding: 20px 16px 24px 16px;
+    width: 296px;
+    padding: 22px 16px 24px 16px;
   }
 
   .logo {
-    margin-top: 14px;
-    margin-bottom: 26px;
-    height: 36px;
+    margin-top: 6px;
+    margin-bottom: 16px;
+    height: 42px;
+    padding-left: 12px;
   }
 
   .logoExpanded,
   .wordmarkSvg {
-    width: 120px;
-    height: 34px;
+    width: 132px;
+    height: 37px;
   }
 
-  .nav {
+  .logoCollapsed {
+    width: 32px;
+    height: 32px;
+
+    svg {
+      width: 32px;
+      height: 32px;
+    }
+  }
+
+  .navMainGroup {
     gap: 8px;
   }
 
   .navItem {
-    padding: 13px 14px;
-    gap: 18px;
-    font-size: 17px;
+    padding: 12px 12px;
+    gap: 20px;
+    font-size: 18px;
+    line-height: 24px;
+    border-radius: 12px;
   }
 
   .iconBox {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
 
     svg {
-      width: 26px;
-      height: 26px;
+      width: 29px;
+      height: 29px;
     }
   }
 
-  .avatar img {
-    width: 28px;
-    height: 28px;
+  .avatar img,
+  .avatar > div {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .notificationDot {
+    width: 10px;
+    height: 10px;
+  }
+
+  .bottomItem {
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .sidebar.collapsed {
-    width: 72px;
-    padding: 16px 8px 20px 8px;
-
-    .navItem {
-      padding: 12px 5px;
-    }
+    width: 88px;
   }
 }
 
 @media (min-width: 2400px) {
   .sidebar {
-    width: 330px;
-    padding: 24px 20px 28px 20px;
+    width: 360px;
+    padding: clamp(16px, 2dvh, 32px) 18px clamp(16px, 2.2dvh, 32px) 18px;
   }
 
   .logo {
-    margin-top: 18px;
-    margin-bottom: 30px;
-    height: 42px;
+    margin-top: 8px;
+    margin-bottom: 16px;
+    height: clamp(40px, 3.4dvh, 52px);
+    padding-left: 15px;
   }
 
   .logoExpanded,
   .wordmarkSvg {
-    width: 138px;
-    height: 39px;
+    width: 170px;
+    height: 48px;
   }
 
-  .nav {
+  .logoCollapsed {
+    width: 38px;
+    height: 38px;
+
+    svg {
+      width: 38px;
+      height: 38px;
+    }
+  }
+
+  .navMainGroup {
     gap: 10px;
   }
 
   .navItem {
-    padding: 15px 16px;
-    gap: 20px;
-    font-size: 19px;
-    border-radius: 10px;
+    padding: clamp(10px, 1.3dvh, 15px) 15px;
+    gap: 24px;
+    font-size: 21px;
+    line-height: 28px;
+    border-radius: 14px;
   }
 
   .iconBox {
-    width: 32px;
-    height: 32px;
+    width: 38px;
+    height: 38px;
 
     svg {
-      width: 30px;
-      height: 30px;
+      width: 35px;
+      height: 35px;
     }
   }
 
-  .avatar img {
-    width: 32px;
-    height: 32px;
+  .avatar img,
+  .avatar > div {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .notificationDot {
+    width: 12px;
+    height: 12px;
+    border-width: 2px;
+  }
+
+  .bottomItem {
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
 
   .sidebar.collapsed {
-    width: 84px;
-    padding: 20px 10px 24px 10px;
-
-    .logoCollapsed {
-      width: 30px;
-      height: 30px;
-
-      svg {
-        width: 30px;
-        height: 30px;
-      }
-    }
-
-    .navItem {
-      padding: 14px 6px;
-    }
+    width: 104px;
   }
 }

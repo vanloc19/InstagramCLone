@@ -4,8 +4,11 @@ import { useEffect, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome, getStoryById } from "@/store/story";
-import StoryModal from "@/components/Modal/Story/StoryModal";
+import StoryModal, {
+  type StoryAuthorCarouselItem,
+} from "@/components/Modal/Story/StoryModal";
 import Loading from "@/components/Loading/Loading";
+import { getVideoPosterUrl } from "@/utils/mediaUrl";
 
 export default function StoryPageDetail() {
   const params = useParams();
@@ -38,12 +41,14 @@ export default function StoryPageDetail() {
     return { group, storyIndex };
   }, [id, stories]);
 
-  // Fetch all stories of the author when group changes
+  // Fetch all stories of the author only when the active author username changes
+  // (avoid depending on the `group` object reference which `markStorySlideViewed` updates)
+  const targetAuthorUsername = group?.author?.username;
   useEffect(() => {
-    if (group?.author?.username) {
-      dispatch(getStoryById(group.author.username));
+    if (targetAuthorUsername) {
+      dispatch(getStoryById(targetAuthorUsername));
     }
-  }, [group, dispatch]);
+  }, [targetAuthorUsername, dispatch]);
 
   // Prepare stories for StoryModal (convert to StoryModal format)
   const modalStories = useMemo(() => {
@@ -97,6 +102,70 @@ export default function StoryPageDetail() {
     return stories.findIndex((g) => g.author._id === group.author._id);
   }, [group, stories]);
 
+  const carouselAuthors = useMemo<StoryAuthorCarouselItem[]>(() => {
+    return (stories || []).map((g) => {
+      const first = g.stories?.[0];
+      const mediaType: "image" | "video" = first?.mediaType?.includes("video")
+        ? "video"
+        : "image";
+      const rawMedia = first?.media || "";
+      const coverUrl =
+        mediaType === "video"
+          ? getVideoPosterUrl(rawMedia) || g.author.profilePicture || ""
+          : rawMedia || g.author.profilePicture || "";
+      return {
+        author: g.author,
+        coverUrl,
+        mediaType,
+        createdAt: first?.createdAt,
+        expiresAt: first?.expiresAt,
+        allViewed: Boolean(g.allViewed),
+      };
+    });
+  }, [stories]);
+
+  const { prevAuthorPreview, nextAuthorPreview } = useMemo(() => {
+    if (currentGroupIdx === -1) {
+      return { prevAuthorPreview: null, nextAuthorPreview: null };
+    }
+    const prevG = currentGroupIdx > 0 ? stories[currentGroupIdx - 1] : null;
+    const prevRaw = prevG?.stories?.[prevG.stories.length - 1];
+    const nextG =
+      currentGroupIdx < stories.length - 1 ? stories[currentGroupIdx + 1] : null;
+    const nextRaw = nextG?.stories?.[0];
+
+    const toPreview = (
+      g: typeof prevG,
+      raw: typeof prevRaw
+    ) => {
+      if (!g || !raw?.media) return null;
+      return {
+        author: g.author,
+        story: {
+          _id: raw._id,
+          mediaUrl: raw.media,
+          mediaType: (raw.mediaType?.includes("video") ? "video" : "image") as
+            | "image"
+            | "video",
+          createdAt: raw.createdAt || new Date().toISOString(),
+        },
+      };
+    };
+
+    return {
+      prevAuthorPreview: toPreview(prevG, prevRaw),
+      nextAuthorPreview: toPreview(nextG, nextRaw),
+    };
+  }, [currentGroupIdx, stories]);
+
+  const handleSelectAuthor = (targetAuthorId: string) => {
+    const targetGroup = stories.find((g) => g.author._id === targetAuthorId);
+    const first = targetGroup?.stories?.[0];
+    if (first?._id) {
+      router.push(`/story/${first._id}`);
+    }
+  };
+
   const handleNextAuthor = () => {
     if (currentGroupIdx !== -1 && currentGroupIdx < stories.length - 1) {
       const nextFirst = stories[currentGroupIdx + 1]?.stories?.[0];
@@ -137,8 +206,12 @@ export default function StoryPageDetail() {
       hasNextAuthor={
         currentGroupIdx !== -1 && currentGroupIdx < stories.length - 1
       }
+      prevAuthorPreview={prevAuthorPreview}
+      nextAuthorPreview={nextAuthorPreview}
+      carouselAuthors={carouselAuthors}
       onPrevAuthor={handlePrevAuthor}
       onNextAuthor={handleNextAuthor}
+      onSelectAuthor={handleSelectAuthor}
     />
   );
 }

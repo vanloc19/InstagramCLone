@@ -9,12 +9,14 @@ interface MentionTextProps {
   className?: string;
   style?: React.CSSProperties;
   tone?: "default" | "onAccent";
+  underlineUrls?: boolean;
 }
 
 // Match http(s)://..., www...., or @username (supports letters, numbers, _, and dots like @quynhanh.style)
 // Negative lookbehind avoids matching emails like hr@astraler.com as @mentions.
 const TOKEN_REGEX =
   /((?:https?:\/\/|www\.)[^\s<>"'`]+)|((?<![\p{L}\p{N}_.-])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.]*[\p{L}\p{N}_])?)/gu;
+const FIRST_URL_REGEX = /(?:https?:\/\/|www\.)[^\s<>"'`]+/i;
 
 function trimTrailingPunctuation(raw: string): { core: string; trailing: string } {
   let core = raw;
@@ -30,15 +32,28 @@ function trimTrailingPunctuation(raw: string): { core: string; trailing: string 
   return { core, trailing };
 }
 
+export function extractFirstUrl(text: string): string | null {
+  if (!text) return null;
+  const match = FIRST_URL_REGEX.exec(text);
+  if (!match?.[0]) return null;
+  const { core } = trimTrailingPunctuation(match[0]);
+  if (!core) return null;
+  return /^https?:\/\//i.test(core) ? core : `https://${core}`;
+}
+
 export const MentionText: React.FC<MentionTextProps> = ({
   text,
   className,
   style,
   tone = "default",
+  underlineUrls = false,
 }) => {
   if (!text) return null;
 
   const linkClass = tone === "onAccent" ? styles.linkOnAccent : styles.link;
+  const urlLinkClass = underlineUrls
+    ? `${linkClass} ${styles.linkUnderlined}`
+    : linkClass;
   const nodes: React.ReactNode[] = [];
   let lastIndex = 0;
 
@@ -69,7 +84,7 @@ export const MentionText: React.FC<MentionTextProps> = ({
             href={href}
             target="_blank"
             rel="noopener noreferrer"
-            className={linkClass}
+            className={urlLinkClass}
             onClick={(e) => e.stopPropagation()}
           >
             {core}

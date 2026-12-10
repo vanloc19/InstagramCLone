@@ -152,30 +152,37 @@ export default function Home() {
     const seed = homeSeedRef.current;
     const sessionCacheKey = `home:page1:${seed}`;
 
-    // Instant paint if PostContext already holds posts OR persisted SWR cache exists
-    const cachedSession = isReturningVisit
-      ? null
-      : readSWR<{ posts: Post[]; hasMore: boolean }>(sessionCacheKey, 120_000);
-    const cachedLatest =
-      cachedSession ||
-      readSWR<{ posts: Post[]; hasMore: boolean }>("home:latest", 600_000);
+    // Instant paint on first boot if PostContext/SWR already holds posts;
+    // when returning from another page, show Skeleton while fetching the fresh rotated feed (matching Reels)
+    let hadInstantData = false;
+    if (!isReturningVisit) {
+      const cachedSession = readSWR<{ posts: Post[]; hasMore: boolean }>(
+        sessionCacheKey,
+        120_000
+      );
+      const cachedLatest =
+        cachedSession ||
+        readSWR<{ posts: Post[]; hasMore: boolean }>("home:latest", 600_000);
 
-    let hadInstantData = postsRef.current.length > 0;
-    if (!hadInstantData && cachedLatest?.data?.posts?.length) {
-      setPosts(cachedLatest.data.posts);
-      setHasMore(Boolean(cachedLatest.data.hasMore));
-      setPage(1);
-      setLoading(false);
-      hadInstantData = true;
-      prefetchHomePostsWindow(cachedLatest.data.posts, 0, 8);
-    } else if (hadInstantData) {
-      setLoading(false);
-      prefetchHomePostsWindow(postsRef.current, 0, 8);
-    }
+      hadInstantData = postsRef.current.length > 0;
+      if (!hadInstantData && cachedLatest?.data?.posts?.length) {
+        setPosts(cachedLatest.data.posts);
+        setHasMore(Boolean(cachedLatest.data.hasMore));
+        setPage(1);
+        setLoading(false);
+        hadInstantData = true;
+        prefetchHomePostsWindow(cachedLatest.data.posts, 0, 8);
+      } else if (hadInstantData) {
+        setLoading(false);
+        prefetchHomePostsWindow(postsRef.current, 0, 8);
+      }
 
-    if (!isReturningVisit && cachedSession?.isFresh && hadInstantData) {
-      initialFetchingRef.current = false;
-      return;
+      if (cachedSession?.isFresh && hadInstantData) {
+        initialFetchingRef.current = false;
+        return;
+      }
+    } else {
+      setLoading(true);
     }
 
     async function fetchPosts() {
@@ -208,7 +215,7 @@ export default function Home() {
           prefetchHomePostsWindow(fetchedPosts, 0, 8);
         }
       } catch (err) {
-        if (!hadInstantData) {
+        if (!hadInstantData && postsRef.current.length === 0) {
           setError((err as Error).message);
         }
       } finally {
