@@ -58,12 +58,12 @@ export const MessengerConversationSkeleton = ({
     <div
       aria-hidden="true"
       className={`flex-1 flex flex-col min-w-0 h-full ${
-        preview ? "bg-[#212328]" : "bg-[#0c1014]"
+        preview ? "bg-[var(--ig-elevated-background)]" : "bg-[var(--ig-primary-background)]"
       }`}
     >
       {/* Header skeleton */}
       <div
-        className={`flex items-center justify-between border-b border-[#262626] flex-shrink-0 ${
+        className={`flex items-center justify-between border-b border-[var(--ig-separator)] flex-shrink-0 ${
           preview ? "h-[56px] px-3" : "min-h-[76px] px-4 py-4"
         }`}
       >
@@ -102,7 +102,7 @@ export const MessengerEmptyStateSkeleton = () => {
   return (
     <div
       aria-hidden="true"
-      className="flex-1 flex flex-col items-center justify-center text-center gap-4 p-6 bg-[#0c1014]"
+      className="flex-1 flex flex-col items-center justify-center text-center gap-4 p-6 bg-[var(--ig-primary-background)]"
     >
       <div className="w-24 h-24 rounded-full ig-skeleton" />
       <div className="h-6 w-44 rounded-md ig-skeleton" />

@@ -10,16 +10,16 @@ import { fetchPublicExplorePreview } from "@/lib/postSeo";
 import ExploreUi from "@/app/ui/Explore";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Khám phá ảnh và video",
+  title: "Khám phá ảnh đẹp và video xu hướng",
   description:
-    "Khám phá ảnh, video nổi bật, xu hướng mới nhất và kết nối với những nhà sáng tạo trên Insstagramz (Instagram Clone).",
+    "Khám phá hàng nghìn bức ảnh nghệ thuật, video ngắn Reels xu hướng và kết nối cùng cộng đồng sáng tạo mỗi ngày trên Imagelyfe.",
   path: "/explore",
   keywords: [
-    "khám phá",
+    "khám phá Imagelyfe",
+    "ảnh đẹp xu hướng",
+    "video nổi bật",
+    "cộng đồng sáng tạo",
     "explore",
-    "insstagramz",
-    "instagram clone",
-    "ảnh và video nổi bật",
   ],
 });
 

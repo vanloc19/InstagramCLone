@@ -308,17 +308,17 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
   };
 
   return (
-    <div className="flex flex-col h-full text-[#f5f5f5] select-none">
-      {/* Header matching Instagram Notifications drawer */}
+    <div className="flex flex-col h-full text-[var(--ig-primary-text)] select-none">
+      {/* Header matching Imagelyfe Notifications drawer */}
       <div className="flex items-center justify-between px-5 pt-5 pb-3 flex-shrink-0">
-        <h1 className="text-[22px] leading-[28px] font-bold tracking-[-0.01em] text-[#f5f5f5] m-0">
+        <h1 className="text-[22px] leading-[28px] font-bold tracking-[-0.01em] text-[var(--ig-primary-text)] m-0">
           Thông báo
         </h1>
         <button
           type="button"
           onClick={closePanel}
           aria-label="Đóng thông báo"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[#f5f5f5] hover:bg-white/10 transition-colors cursor-pointer"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-overlay)] transition-colors cursor-pointer"
         >
           <X size={20} strokeWidth={2} />
         </button>
@@ -335,8 +335,8 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
               onClick={() => setActiveTab(tab.id)}
               className={`px-3.5 h-8 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors cursor-pointer flex-shrink-0 border ${
                 isActive
-                  ? "bg-[#363940] text-[#f5f5f5] border-transparent"
-                  : "bg-transparent text-[#f5f5f5] border-white/20 hover:bg-white/[0.08]"
+                  ? "bg-[var(--ig-elevated-highlight-background)] text-[var(--ig-primary-text)] border-transparent"
+                  : "bg-transparent text-[var(--ig-primary-text)] border-[var(--ig-border-light)] hover:bg-[var(--ig-border-subtle)]"
               }`}
             >
               {tab.label}
@@ -346,13 +346,13 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
       </div>
 
       {notice && (
-        <div className="mx-5 mb-2.5 px-3 py-2 rounded-lg bg-[#2b2e35] border border-white/10 text-[12.5px] text-[#e8eaed]">
+        <div className="mx-5 mb-2.5 px-3 py-2 rounded-lg bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] text-[12.5px] text-[var(--ig-primary-text)]">
           {notice}
         </div>
       )}
 
       {/* Body */}
-      <div className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.22)_transparent]">
+      <div className="flex-1 min-h-0 overflow-y-auto pb-6 [scrollbar-width:thin] [scrollbar-color:var(--ig-scroll-thumb)_transparent]">
         {loading ? (
           <div className="px-5 pt-2">
             {showSkeleton ? <NotificationListSkeleton count={7} /> : null}
@@ -363,10 +363,10 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
           </div>
         ) : grouped.length === 0 ? (
           <div className="px-6 py-14 text-center">
-            <p className="text-[#f5f5f5] text-[15px] font-semibold mb-1">
+            <p className="text-[var(--ig-primary-text)] text-[15px] font-semibold mb-1">
               Chưa có thông báo nào
             </p>
-            <p className="text-[#a8a8a8] text-[13px]">
+            <p className="text-[var(--ig-secondary-text)] text-[13px]">
               Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện ở đây.
             </p>
           </div>
@@ -375,9 +375,9 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
             {grouped.map(([timeCategory, items], groupIdx) => (
               <section
                 key={timeCategory}
-                className={groupIdx > 0 ? "border-t border-white/[0.08] mt-2 pt-1" : "border-t border-white/[0.08] pt-1"}
+                className={groupIdx > 0 ? "border-t border-[var(--ig-border-subtle)] mt-2 pt-1" : "border-t border-[var(--ig-border-subtle)] pt-1"}
               >
-                <h2 className="px-5 pt-3.5 pb-2 text-[15px] leading-[20px] font-bold text-[#f5f5f5] m-0">
+                <h2 className="px-5 pt-3.5 pb-2 text-[15px] leading-[20px] font-bold text-[var(--ig-primary-text)] m-0">
                   {timeCategory}
                 </h2>
 
@@ -417,7 +417,7 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                         }
                         className={`flex items-center gap-3 px-5 py-2.5 transition-colors ${
                           isClickable
-                            ? "cursor-pointer hover:bg-white/[0.06] active:bg-white/[0.09]"
+                            ? "cursor-pointer hover:bg-[var(--ig-hover-subtle)] active:bg-[var(--ig-hover-overlay)]"
                             : ""
                         } ${!n.isRead ? "bg-[#4a5df9]/[0.08]" : ""} ${
                           isDeletedPost ? "opacity-65" : ""
@@ -428,7 +428,7 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                           type="button"
                           onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
                           aria-label={`Xem trang cá nhân ${username}`}
-                          className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-[#25292e] border border-white/10 flex items-center justify-center cursor-pointer p-0"
+                          className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] flex items-center justify-center cursor-pointer p-0"
                         >
                           {!showAvatarFallback && avatarUrl ? (
                             <Image
@@ -449,17 +449,17 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <span className="text-[15px] font-semibold text-[#f5f5f5] uppercase">
+                            <span className="text-[15px] font-semibold text-[var(--ig-primary-text)] uppercase">
                               {username.charAt(0)}
                             </span>
                           )}
                         </button>
 
-                        {/* Flowing Instagram-style text + inline compact timestamp */}
-                        <div className="flex-1 min-w-0 text-[13.5px] leading-[18px] text-[#f5f5f5] break-words">
+                        {/* Flowing text + inline compact timestamp */}
+                        <div className="flex-1 min-w-0 text-[13.5px] leading-[18px] text-[var(--ig-primary-text)] break-words">
                           <span
                             onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
-                            className="font-semibold text-[#f5f5f5] hover:underline cursor-pointer inline-flex items-center gap-1 align-baseline"
+                            className="font-semibold text-[var(--ig-primary-text)] hover:underline cursor-pointer inline-flex items-center gap-1 align-baseline"
                           >
                             {username}
                             {n.fromUser?.checkMark && (
@@ -480,8 +480,8 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                               </svg>
                             )}
                           </span>{" "}
-                          <span className="text-[#e8eaed]">{getActionCopy(n)}</span>
-                          <span className="text-[#a8a8a8] ml-1.5 whitespace-nowrap">
+                          <span className="text-[var(--ig-primary-text)] opacity-90">{getActionCopy(n)}</span>
+                          <span className="text-[var(--ig-secondary-text)] ml-1.5 whitespace-nowrap">
                             {formatInstagramTime(n.createdAt)}
                           </span>
                         </div>
@@ -502,14 +502,14 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                             onClick={(e) => handleFollowToggle(e, fromUserId)}
                             className={`h-8 px-3.5 rounded-lg text-[13px] font-semibold flex-shrink-0 transition-colors cursor-pointer ${
                               isFollowing
-                                ? "bg-[#2b2e35] hover:bg-[#363a43] text-[#f5f5f5]"
+                                ? "bg-[var(--ig-secondary-button-background)] hover:bg-[var(--ig-secondary-button-hover)] text-[var(--ig-secondary-button-text)]"
                                 : "bg-[#4a5df9] hover:bg-[#4150f7] text-white"
                             }`}
                           >
                             {isFollowing ? "Đang theo dõi" : "Theo dõi"}
                           </button>
                         ) : postId && (showThumbImg || thumb.isVideo) ? (
-                          <div className="relative w-11 h-11 rounded-[8px] overflow-hidden flex-shrink-0 bg-[#1a1d22] border border-white/10 flex items-center justify-center">
+                          <div className="relative w-11 h-11 rounded-[8px] overflow-hidden flex-shrink-0 bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] flex items-center justify-center">
                             {showThumbImg && thumb.src ? (
                               <Image
                                 src={thumb.src}

@@ -5,16 +5,15 @@ import { SITE_NAME, createPageMetadata } from "@/lib/seo";
 import { fetchPublicSitemapUsers } from "@/lib/postSeo";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Đăng nhập Insstagramz (Instagram Clone)",
+  title: "Đăng nhập Imagelyfe",
   description:
-    "Đăng nhập vào ứng dụng web Insstagramz (Instagram Clone) để chia sẻ ảnh, video, Reels, Story và nhắn tin cùng cộng đồng, hoặc khám phá ngay nội dung công khai.",
+    "Đăng nhập Imagelyfe để chia sẻ ảnh, đăng video ngắn Reels, xem Story 24h và nhắn tin trực tuyến cùng bạn bè mọi lúc mọi nơi.",
   path: "/accounts/login",
   keywords: [
-    "insstagramz",
-    "instagram clone",
-    "đăng nhập insstagramz",
-    "xem reels",
-    "khám phá ảnh video",
+    "đăng nhập Imagelyfe",
+    "Imagelyfe Web",
+    "mạng xã hội ảnh",
+    "xem Reels",
   ],
 });
 

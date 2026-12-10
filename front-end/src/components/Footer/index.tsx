@@ -21,7 +21,7 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
   }
 
   const footerLinks = [
-    "Meta",
+    "Imagelyfe",
     "Giới thiệu",
     "Blog",
     "Việc làm",
@@ -30,7 +30,7 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
     "Quyền riêng tư",
     "Điều khoản",
     "Vị trí",
-    "Instagram Lite",
+    "Imagelyfe Lite",
     "Threads",
     "Tải thông tin người liên hệ lên & người không phải người dùng",
   ];
@@ -49,7 +49,7 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
       </nav>
       <div className={styles.metaRow}>
         <span>Tiếng Việt</span>
-        <span>© 2026 Instagram from Meta</span>
+        <span>© 2026 Imagelyfe</span>
       </div>
     </footer>
   );

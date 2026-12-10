@@ -702,13 +702,13 @@ export default function MessengerComponent({
   }, [selectedGroupId, selectedUser, showMainChatModal, onSelectionChange]);
 
 
-  if (selectedGroupId && (isModal || preview)) return <div className={`flex h-full text-[#f5f5f5] ${styles.container} ${styles.modalContainer}`}><GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} preview onBack={() => selectGroup(null)}/>{picker}</div>;
+  if (selectedGroupId && (isModal || preview)) return <div className={`flex h-full text-[var(--ig-primary-text)] ${styles.container} ${styles.modalContainer}`}><GroupConversation key={selectedGroupId} groupId={selectedGroupId} users={availableUsers} drafts={groupDrafts} onUpdated={updateGroup} preview onBack={() => selectGroup(null)}/>{picker}</div>;
 
   if (isLargeScreen && (isModal || preview)) {
     if (selectedUser && showMainChatModal) {
       return (
         <div
-          className={`flex h-full bg-[#212328] text-[#f5f5f5] ${styles.container} ${styles.modalContainer}`}
+          className={`flex h-full bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] ${styles.container} ${styles.modalContainer}`}
           style={{
             width: "100%",
             height: "100%",
@@ -755,7 +755,7 @@ export default function MessengerComponent({
     }
     return (
       <div
-        className={`flex h-full bg-[#0a0a0a] text-gray-200 ${styles.container} ${styles.modalContainer}`}
+        className={`flex h-full bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] ${styles.container} ${styles.modalContainer}`}
         style={{
           width: "100%",
           height: "100%",
@@ -787,7 +787,7 @@ export default function MessengerComponent({
 
   return (
     <div
-      className={`flex h-screen bg-[#0c1014] text-[#f5f5f5] ${styles.container}`}
+      className={`flex h-screen bg-[var(--ig-primary-background)] text-[var(--ig-primary-text)] ${styles.container}`}
       data-messenger-chat-open={
         showMainChat || Boolean(selectedGroupId) || Boolean(pendingUrlUserId)
           ? "true"

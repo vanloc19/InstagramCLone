@@ -8,14 +8,19 @@ export const SiderBarSkeleton = ({
   return (
     <div
       aria-hidden="true"
-      className={`bg-[#0c1014] border-r border-[#262626] flex flex-col w-full ${styles.sidebar}`}
+      className={`bg-[var(--ig-primary-background)] border-r border-[var(--ig-separator)] flex flex-col w-full ${styles.sidebar}`}
       style={
         preview
-          ? { width: "100%", minWidth: 0, maxWidth: "100%", background: "#212328" }
+          ? {
+              width: "100%",
+              minWidth: 0,
+              maxWidth: "100%",
+              background: "var(--ig-elevated-background)",
+            }
           : {}
       }
     >
-      <div className={`flex justify-between items-center px-4 py-3 border-b border-[#262626] ${styles.sidebarHeader}`}>
+      <div className={`flex justify-between items-center px-4 py-3 border-b border-[var(--ig-separator)] ${styles.sidebarHeader}`}>
         <div className="flex items-center">
           <div className="md:hidden w-9 h-9 rounded-full mr-3 ig-skeleton" />
           <div className="h-6 ig-skeleton rounded-md w-28" />

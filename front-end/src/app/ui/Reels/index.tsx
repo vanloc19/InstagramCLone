@@ -179,7 +179,7 @@ function ReelSlideCard({
   const caption = (reel.caption || "").trim();
   const hasLongCaption = caption.length > 72 || caption.includes("\n");
   const avatarSrc = reel.author?.profilePicture || "";
-  const username = reel.author?.username || "instagram";
+  const username = reel.author?.username || "imagelyfe";
   const fallbackTrack = reel.fallbackAudio?.url ? reel.fallbackAudio : null;
 
   // Lightweight synced fallback audio ONLY for silent stock videos without native audio
@@ -1204,7 +1204,7 @@ export default function ReelsView({
     try {
       if (navigator.share && isMobile) {
         await navigator.share({
-          title: `Thước phim của ${reel.author?.username || "Instagram"}`,
+          title: `Thước phim của ${reel.author?.username || "Imagelyfe"}`,
           text: reel.caption || "",
           url: shareUrl,
         });

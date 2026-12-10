@@ -4,6 +4,7 @@ import {
   Bell,
   Lock,
   Shield,
+  Moon,
   Globe,
   HelpCircle,
   Info,
@@ -46,6 +47,13 @@ export const tabs: SettingTab[] = [
     group: "audience",
     icon: <Shield size={22} strokeWidth={1.8} />,
     keywords: "mat khau doi mat khau email so dien thoai bao mat password",
+  },
+  {
+    id: "appearance",
+    label: "Giao diện",
+    group: "app",
+    icon: <Moon size={22} strokeWidth={1.8} />,
+    keywords: "giao dien che do sang toi thiet bi theme dark light mode",
   },
   {
     id: "language",

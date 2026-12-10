@@ -97,7 +97,7 @@ export default function PrivacyContent() {
             <p className={styles.toggleTitle}>Tài khoản riêng tư</p>
             <p className={styles.toggleDesc}>
               Khi tài khoản của bạn ở chế độ công khai, mọi người trên hoặc
-              ngoài Instagram đều có thể xem trang cá nhân và bài viết của bạn.
+              ngoài Imagelyfe đều có thể xem trang cá nhân và bài viết của bạn.
               Khi tài khoản ở chế độ riêng tư, chỉ những người theo dõi mà bạn
               phê duyệt mới có thể xem nội dung bạn chia sẻ.
             </p>
@@ -125,7 +125,7 @@ export default function PrivacyContent() {
             <p className={styles.toggleDesc}>
               Cho phép tài khoản bạn theo dõi và bất kỳ ai bạn nhắn tin nhìn
               thấy thời điểm gần nhất bạn hoạt động hoặc đang trực tuyến trên
-              Instagram.
+              Imagelyfe.
             </p>
           </div>
           <button

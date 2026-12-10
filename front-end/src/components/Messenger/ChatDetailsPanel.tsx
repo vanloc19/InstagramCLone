@@ -272,7 +272,7 @@ export default function ChatDetailsPanel({
             <button
               type="button"
               className={styles.mobileSettingRow}
-              onClick={() => showMessage("Chủ đề mặc định của Instagram đang được áp dụng.")}
+              onClick={() => showMessage("Chủ đề mặc định của Imagelyfe đang được áp dụng.")}
             >
               <span className={styles.themeSwatch} aria-hidden="true" />
               <span className={styles.mobileSettingText}>

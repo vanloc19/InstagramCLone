@@ -363,7 +363,7 @@ export default function SiderBar({
     <div
       ref={sidebarRef}
       data-messenger-sidebar="true"
-      className={`bg-[#0c1014] border-r border-[#262626] flex flex-col w-full ${styles.sidebar}`}
+      className={`bg-[var(--ig-primary-background)] border-r border-[var(--ig-separator)] flex flex-col w-full ${styles.sidebar}`}
       onDragStart={event => event.preventDefault()}
       onScroll={(event) => {
         if (preview || isSearchActive) return;
@@ -378,15 +378,15 @@ export default function SiderBar({
               width: "100%",
               minWidth: 0,
               maxWidth: "100%",
-              background: "#212328",
+              background: "var(--ig-elevated-background)",
             }
           : {}
       }
     >
-      <div className={`flex justify-between items-center px-4 py-3 border-b border-[#262626] ${styles.sidebarHeader}`}>
+      <div className={`flex justify-between items-center px-4 py-3 border-b border-[var(--ig-separator)] ${styles.sidebarHeader}`}>
         <div className={`flex items-center ${styles.sidebarHeaderTitleGroup}`}>
           <h1
-            className={`font-bold text-[1.25rem] text-[#f5f5f5]${
+            className={`font-bold text-[1.25rem] text-[var(--ig-primary-text)]${
               preview ? " !text-lg" : ""
             }`}
             style={preview ? { fontSize: "1.1rem" } : {}}
@@ -394,16 +394,16 @@ export default function SiderBar({
             {username}
           </h1>
           <ChevronDown
-            className={`ml-1.5 h-4 w-4 text-[#f5f5f5] ${styles.chevronDown}`}
+            className={`ml-1.5 h-4 w-4 text-[var(--ig-primary-text)] ${styles.chevronDown}`}
           />
         </div>
         {preview ? null : <button
             type="button"
             onClick={onNewMessage || onCreateGroup}
             aria-label="Tin nhắn mới"
-            className={`w-9 h-9 rounded-full bg-[#25292e] hover:bg-[#363c44] flex items-center justify-center cursor-pointer transition-colors ${styles.backButton} ${styles.composeHeaderBtn}`}
+            className={`w-9 h-9 rounded-full bg-[var(--ig-secondary-background)] hover:bg-[#363c44] [html[data-theme='light']_&]:hover:bg-[var(--ig-hover-overlay)] flex items-center justify-center cursor-pointer transition-colors ${styles.backButton} ${styles.composeHeaderBtn}`}
           >
-            <Edit className="h-4 w-4 text-[#f5f5f5]" />
+            <Edit className="h-4 w-4 text-[var(--ig-primary-text)]" />
           </button>}
       </div>
 
@@ -419,12 +419,12 @@ export default function SiderBar({
           </button>
         )}
         <div
-          className={`relative flex items-center bg-[#25292e] rounded-full px-3 py-2 transition-all ${
+          className={`relative flex items-center bg-[var(--ig-secondary-background)] rounded-full px-3 py-2 transition-all ${
             styles.searchInput
           }`}
         >
           {!isSearchActive && (
-            <Search className="h-4 w-4 text-[#a8a8a8] mr-2 flex-shrink-0" />
+            <Search className="h-4 w-4 text-[var(--ig-secondary-text)] mr-2 flex-shrink-0" />
           )}
           <input
             ref={searchInputRef}
@@ -442,7 +442,7 @@ export default function SiderBar({
                 exitSearchMode();
               }
             }}
-            className="flex-1 bg-transparent text-[#f8f9f9] placeholder-[#a2aab4] text-sm outline-none"
+            className="flex-1 bg-transparent text-[var(--ig-primary-text)] placeholder-[#a2aab4] [html[data-theme='light']_&]:placeholder-[#737373] text-sm outline-none"
           />
           {searchQuery && (
             <button
@@ -452,9 +452,9 @@ export default function SiderBar({
                 searchInputRef.current?.focus();
               }}
               aria-label="Xóa tìm kiếm"
-              className="ml-2 w-5 h-5 rounded-full bg-[#555555] hover:bg-[#737373] flex items-center justify-center transition-colors flex-shrink-0"
+              className="ml-2 w-5 h-5 rounded-full bg-[#555555] hover:bg-[#737373] [html[data-theme='light']_&]:bg-[#c7c7c7] [html[data-theme='light']_&]:hover:bg-[#a8a8a8] flex items-center justify-center transition-colors flex-shrink-0"
             >
-              <X className="h-3 w-3 text-[#0c1014]" />
+              <X className="h-3 w-3 text-[var(--ig-primary-background)]" />
             </button>
           )}
         </div>
@@ -553,7 +553,7 @@ export default function SiderBar({
 
             if (isSearchingRemote && matchedUsers.length === 0 && matchedGroups.length === 0) {
               return (
-                <p className="text-sm text-[#a8a8a8] text-center py-8">
+                <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
                   Đang tìm kiếm...
                 </p>
               );
@@ -562,10 +562,10 @@ export default function SiderBar({
             if (matchedGroups.length === 0 && matchedUsers.length === 0) {
               return (
                 <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-                  <p className="text-[#f5f5f5] font-medium">
+                  <p className="text-[var(--ig-primary-text)] font-medium">
                     Không tìm thấy kết quả nào
                   </p>
-                  <p className="text-[#a8a8a8] text-sm mt-1">
+                  <p className="text-[var(--ig-secondary-text)] text-sm mt-1">
                     Thử tìm kiếm với tên hoặc tên người dùng khác.
                   </p>
                 </div>
@@ -652,7 +652,7 @@ export default function SiderBar({
                                 className="object-cover"
                               />
                             ) : (
-                              <span className="text-lg font-semibold text-[#f5f5f5]">
+                              <span className="text-lg font-semibold text-[var(--ig-primary-text)]">
                                 {displayName.charAt(0).toUpperCase()}
                               </span>
                             )}
@@ -676,7 +676,7 @@ export default function SiderBar({
         <div className={`flex px-4 pb-2 flex-shrink-0 ${styles.inboxTabs}`} hidden={preview}>
           <button
             type="button"
-            className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-[#f5f5f5] transition-colors"
+            className="flex-1 py-2 px-4 mx-1 rounded-full text-sm font-medium text-[var(--ig-primary-text)] transition-colors"
           >
             Tin nhắn
           </button>
@@ -684,7 +684,7 @@ export default function SiderBar({
             type="button"
             onClick={onCreateGroup}
             aria-label="Tạo hội thoại nhóm"
-            className="py-2 px-3 rounded-full text-sm font-medium text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors inline-flex items-center gap-1.5"
+            className="py-2 px-3 rounded-full text-sm font-medium text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors inline-flex items-center gap-1.5"
           >
             <CreateGroupIcon size={18} />
             <span>Tạo nhóm</span>
@@ -705,7 +705,7 @@ export default function SiderBar({
               const { group } = entry;
               return <button type="button" key={`group:${group._id}`} onClick={() => onSelectGroup?.(group._id)} className={`${styles.chatRow} flex items-center text-left w-full ${selectedGroupId === group._id ? styles.chatSelected : ''}`}>
             <span className="mr-3"><GroupAvatar members={group.members.filter(m => m._id !== currentUserIdRef.current)} size={56} label={group.name}/></span>
-            <span className="flex-1 min-w-0"><span className="block truncate font-medium text-[#f5f5f5]">{group.name}</span><span className={`flex items-center justify-between gap-2 ${preview ? styles.miniMeta : ''}`}><span className="truncate text-sm text-[#a8a8a8]">{group.lastMessage ? (group.lastMessage.type === 'system' ? group.lastMessage.text : `${group.lastMessage.sender._id === currentUserIdRef.current ? 'Bạn: ' : ''}${group.lastMessage.isRecalled ? 'Tin nhắn đã được thu hồi' : group.lastMessage.call ? callLabel(group.lastMessage.call) : group.lastMessage.text || 'Tệp đính kèm'}`) : `${group.members.length} thành viên`}</span>{group.lastMessage && <time dateTime={group.lastMessage.createdAt} className="text-xs text-[#a8a8a8] flex-shrink-0">{preview && '· '}{formatTime(group.lastMessage.createdAt)}</time>}</span></span>
+            <span className="flex-1 min-w-0"><span className="block truncate font-medium text-[var(--ig-primary-text)]">{group.name}</span><span className={`flex items-center justify-between gap-2 ${preview ? styles.miniMeta : ''}`}><span className="truncate text-sm text-[var(--ig-secondary-text)]">{group.lastMessage ? (group.lastMessage.type === 'system' ? group.lastMessage.text : `${group.lastMessage.sender._id === currentUserIdRef.current ? 'Bạn: ' : ''}${group.lastMessage.isRecalled ? 'Tin nhắn đã được thu hồi' : group.lastMessage.call ? callLabel(group.lastMessage.call) : group.lastMessage.text || 'Tệp đính kèm'}`) : `${group.members.length} thành viên`}</span>{group.lastMessage && <time dateTime={group.lastMessage.createdAt} className="text-xs text-[var(--ig-secondary-text)] flex-shrink-0">{preview && '· '}{formatTime(group.lastMessage.createdAt)}</time>}</span></span>
             {group.unreadCount > 0 && <span aria-label={`${group.unreadCount} tin chưa đọc`} className="bg-[#4a5df9] text-white rounded-full px-2 text-xs ml-2">{group.unreadCount}</span>}
           </button>;
             }
@@ -765,7 +765,7 @@ export default function SiderBar({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 mb-0.5">
-                        <p className="truncate font-medium text-white">
+                        <p className="truncate font-medium text-[var(--ig-primary-text)]">
                           {chat.user.nickname?.trim() || chat.user.fullName?.trim() || userFromList?.fullName?.trim() || chat.user.username}
                         </p>
                         {chat.user.checkMark && (
@@ -791,14 +791,14 @@ export default function SiderBar({
                         <span
                           className={`text-sm truncate flex-1 mr-2 ${
                             hasUnreadMessage
-                              ? "text-[#f5f5f5] font-medium"
-                              : "text-[#a8a8a8]"
+                              ? "text-[var(--ig-primary-text)] font-medium"
+                              : "text-[var(--ig-secondary-text)]"
                           }`}
                         >
                           {formatMessage(chat)}
                         </span>
                         <div className="flex items-center gap-2 flex-shrink-0">
-                          <span className="text-xs text-[#a8a8a8]">
+                          <span className="text-xs text-[var(--ig-secondary-text)]">
                             {preview && chat.lastMessage && '· '}
                             {chat.lastMessage
                               ? formatTime(chat.lastMessage.createdAt)
@@ -817,7 +817,7 @@ export default function SiderBar({
           {filteredAvailableUsers.length > 0 && (
             <>
               {searchQuery && conversations.length === 0 && (
-                <hr className="border-[#262626] my-2" />
+                <hr className="border-[var(--ig-separator)] my-2" />
               )}
               {filteredAvailableUsers.map((user) => {
                 const isSelf = Boolean(
@@ -863,7 +863,7 @@ export default function SiderBar({
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1 mb-0.5">
-                        <p className="text-white truncate font-medium">
+                        <p className="text-[var(--ig-primary-text)] truncate font-medium">
                           {user.fullName?.trim() || user.username}
                         </p>
                         {user.checkMark && (
@@ -879,7 +879,7 @@ export default function SiderBar({
                         {isSelf && <span className="text-xs font-normal text-[#708dff] shrink-0">(Bạn)</span>}
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-sm text-[#a8a8a8]">
+                        <span className="text-sm text-[var(--ig-secondary-text)]">
                           {isSelf
                             ? "Nhắn tin cho chính bạn"
                             : "Nhấn để bắt đầu trò chuyện"}
@@ -892,30 +892,30 @@ export default function SiderBar({
             </>
           )}
 
-          {inbox.hasMore && <button type="button" className="w-full py-3 text-sm text-[#a8a8a8]" disabled={inbox.loadingMore} onClick={() => { void loadMoreInbox(); }}>{inbox.loadingMore ? 'Đang tải…' : 'Tải thêm hội thoại'}</button>}
+          {inbox.hasMore && <button type="button" className="w-full py-3 text-sm text-[var(--ig-secondary-text)]" disabled={inbox.loadingMore} onClick={() => { void loadMoreInbox(); }}>{inbox.loadingMore ? 'Đang tải…' : 'Tải thêm hội thoại'}</button>}
           {conversations.length === 0 && filteredAvailableUsers.length === 0 && (
             <>
               {searchQuery ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-16 h-16 bg-[#25292e] rounded-full flex items-center justify-center mb-4">
-                    <Search className="h-8 w-8 text-[#a8a8a8]" />
+                  <div className="w-16 h-16 bg-[var(--ig-secondary-background)] rounded-full flex items-center justify-center mb-4">
+                    <Search className="h-8 w-8 text-[var(--ig-secondary-text)]" />
                   </div>
-                  <p className="text-[#f5f5f5] font-medium">
+                  <p className="text-[var(--ig-primary-text)] font-medium">
                     Không tìm thấy kết quả
                   </p>
-                  <p className="text-[#a8a8a8] text-sm mt-1">
+                  <p className="text-[var(--ig-secondary-text)] text-sm mt-1">
                     Thử tìm kiếm với từ khóa khác hoặc kiểm tra danh sách bạn bè.
                   </p>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-16 h-16 bg-[#25292e] rounded-full flex items-center justify-center mb-4">
-                    <Edit className="h-8 w-8 text-[#a8a8a8]" />
+                  <div className="w-16 h-16 bg-[var(--ig-secondary-background)] rounded-full flex items-center justify-center mb-4">
+                    <Edit className="h-8 w-8 text-[var(--ig-secondary-text)]" />
                   </div>
-                  <p className="text-[#f5f5f5] font-medium">
+                  <p className="text-[var(--ig-primary-text)] font-medium">
                     Không có cuộc trò chuyện nào
                   </p>
-                  <p className="text-[#a8a8a8] text-sm mt-1">
+                  <p className="text-[var(--ig-secondary-text)] text-sm mt-1">
                     Bắt đầu cuộc trò chuyện mới với bạn bè hoặc tìm kiếm người
                     dùng.
                   </p>

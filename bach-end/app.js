@@ -81,7 +81,7 @@ app.use((err, _req, res, _next) => {
 app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
-    service: 'instagram-clone-api',
+    service: 'imagelyfe-api',
     uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
   });
@@ -93,7 +93,7 @@ app.head('/health', (req, res) => {
 
 // Route test
 app.get('/', (req, res) => {
-  res.send('API Instagram Clone đang hoạt động');
+  res.send('API Imagelyfe đang hoạt động');
 });
 
 app.head('/', (req, res) => {

@@ -13,11 +13,11 @@ export default function SettingItem({
   return (
     <div
       className={`flex items-center justify-between p-4 rounded-lg transition-colors
-        ${noHover ? "" : "hover:bg-white/10 cursor-pointer"}`}
+        ${noHover ? "" : "hover:bg-[var(--ig-hover-overlay)] cursor-pointer"}`}
     >
-      <div className="text-[#f5f5f5] text-sm w-full">{label}</div>
+      <div className="text-[var(--ig-primary-text)] text-sm w-full">{label}</div>
       {typeof label === "string" && (
-        <ChevronRight size={18} className="text-[#a8a8a8] shrink-0" />
+        <ChevronRight size={18} className="text-[var(--ig-secondary-text)] shrink-0" />
       )}
     </div>
   );

@@ -132,7 +132,7 @@ export default function ProfileClient() {
   }, [rawId, currentUser]);
 
   return (
-    <div className="min-h-[100dvh] w-full bg-[#0c1014]">
+    <div className="min-h-[100dvh] w-full bg-[var(--ig-primary-background)]">
       {loading && !user ? (
         showSkeleton ? (
           <ProfileSkeleton />
@@ -140,7 +140,7 @@ export default function ProfileClient() {
       ) : error && !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
           <h1 className="text-2xl font-bold text-[#ed4956]">Lỗi</h1>
-          <p className="text-[#a8a8a8]">{error}</p>
+          <p className="text-[var(--ig-secondary-text)]">{error}</p>
           <button
             type="button"
             onClick={() => router.push("/explore")}
@@ -151,7 +151,7 @@ export default function ProfileClient() {
         </div>
       ) : !user ? (
         <div className="flex flex-col justify-center items-center min-h-[100dvh]">
-          <h1 className="text-2xl font-bold text-[#f5f5f5]">Không tìm thấy người dùng</h1>
+          <h1 className="text-2xl font-bold text-[var(--ig-primary-text)]">Không tìm thấy người dùng</h1>
           <button
             type="button"
             onClick={() => router.push("/explore")}

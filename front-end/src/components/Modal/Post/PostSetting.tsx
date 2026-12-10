@@ -75,9 +75,9 @@ export default function PostSetting({
             style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
             onClick={onClose}
           >
-            {/* Menu chính với nền xám tối #222222 */}
+            {/* Menu chính */}
             <div
-              className="w-full max-w-md bg-[#212328] rounded-xl overflow-hidden shadow-lg text-white
+              className="w-full max-w-md bg-[var(--ig-elevated-background)] rounded-xl overflow-hidden shadow-lg text-[var(--ig-primary-text)] border border-[var(--ig-border-subtle)]
                  sm:w-auto sm:max-w-full
                  max-[480px]:w-full max-[480px]:mx-4 max-[480px]:max-w-none"
               style={{
@@ -88,7 +88,7 @@ export default function PostSetting({
             >
               {/* Title nếu có */}
               {title && (
-                <div className="py-4 px-5 text-center border-b border-[#363636] font-semibold text-white text-sm">
+                <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-sm">
                   {title}
                 </div>
               )}
@@ -100,10 +100,10 @@ export default function PostSetting({
                   .map((item, index, filteredItems) => (
                     <button
                       key={item.id}
-                      className={`w-full py-4 px-5 text-center border-b border-[#363636] hover:bg-white/10 transition-colors text-sm leading-5 ${
+                      className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-sm leading-5 ${
                         item.danger
                           ? "text-[#ed4956] font-semibold"
-                          : "text-white"
+                          : "text-[var(--ig-primary-text)]"
                       } ${
                         index === filteredItems.length - 1 &&
                         !(menuItems || OTHER_POST_MENU_ITEMS).find(
@@ -124,14 +124,14 @@ export default function PostSetting({
               {(menuItems || OTHER_POST_MENU_ITEMS).find(
                 (item) => item.action === "cancel"
               ) && (
-                <div className="border-t border-[#363636] mt-2">
+                <div className="border-t border-[var(--ig-elevated-separator)] mt-2">
                   <button
                     key={
                       (menuItems || OTHER_POST_MENU_ITEMS).find(
                         (item) => item.action === "cancel"
                       )!.id
                     }
-                    className="w-full py-4 px-5 text-center bg-[#212328] text-white font-semibold text-sm hover:bg-white/10 transition-colors
+                    className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-sm hover:bg-[var(--ig-hover-overlay)] transition-colors
                                max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
                     onClick={() => handleClick("cancel")}
                   >
@@ -156,9 +156,9 @@ export default function PostSetting({
           style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
           onClick={onClose}
         >
-          {/* Menu chính với nền xám tối #222222 */}
+          {/* Menu chính */}
           <div
-            className="w-full max-w-md bg-[#212328] rounded-xl overflow-hidden shadow-lg text-white
+            className="w-full max-w-md bg-[var(--ig-elevated-background)] rounded-xl overflow-hidden shadow-lg text-[var(--ig-primary-text)] border border-[var(--ig-border-subtle)]
                sm:w-auto sm:max-w-full
                max-[480px]:w-full max-[480px]:mx-4 max-[480px]:max-w-none"
             style={{
@@ -169,7 +169,7 @@ export default function PostSetting({
           >
             {/* Title nếu có */}
             {title && (
-              <div className="py-4 px-5 text-center border-b border-[#363636] font-semibold text-white text-sm">
+              <div className="py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] font-semibold text-[var(--ig-primary-text)] text-sm">
                 {title}
               </div>
             )}
@@ -181,10 +181,10 @@ export default function PostSetting({
                 .map((item, index, filteredItems) => (
                   <button
                     key={item.id}
-                    className={`w-full py-4 px-5 text-center border-b border-[#363636] hover:bg-white/10 transition-colors text-sm leading-5 ${
+                    className={`w-full py-4 px-5 text-center border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-overlay)] transition-colors text-sm leading-5 ${
                       item.danger
                         ? "text-[#ed4956] font-semibold"
-                        : "text-white"
+                        : "text-[var(--ig-primary-text)]"
                     } ${
                       index === filteredItems.length - 1 &&
                       !(menuItems || DEFAULT_POST_MENU_ITEMS).find(
@@ -205,14 +205,14 @@ export default function PostSetting({
             {(menuItems || DEFAULT_POST_MENU_ITEMS).find(
               (item) => item.action === "cancel"
             ) && (
-              <div className="border-t border-[#363636] mt-2">
+              <div className="border-t border-[var(--ig-elevated-separator)] mt-2">
                 <button
                   key={
                     (menuItems || DEFAULT_POST_MENU_ITEMS).find(
                       (item) => item.action === "cancel"
                     )!.id
                   }
-                  className="w-full py-4 px-5 text-center bg-[#212328] text-white font-semibold text-sm hover:bg-white/10 transition-colors
+                  className="w-full py-4 px-5 text-center bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] font-semibold text-sm hover:bg-[var(--ig-hover-overlay)] transition-colors
                              max-[480px]:py-3 max-[480px]:text-base max-[480px]:font-normal"
                   onClick={() => handleClick("cancel")}
                 >

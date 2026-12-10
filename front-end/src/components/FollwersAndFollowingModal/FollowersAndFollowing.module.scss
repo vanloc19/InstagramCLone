@@ -29,16 +29,16 @@
 }
 
 .modalTitle {
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-weight: 600;
   font-size: 16px;
 }
 
 .closeButton {
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
 
   &:hover {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: var(--ig-hover-overlay);
   }
 }
 
@@ -80,18 +80,18 @@
   }
 
   &::-webkit-scrollbar-thumb {
-    background-color: #4d4d4d;
+    background-color: var(--ig-scroll-thumb);
     border-radius: 3px;
 
     &:hover {
-      background-color: #666666;
+      background-color: var(--ig-stroke);
     }
   }
 }
 
 .userItem {
   &:hover {
-    background-color: rgba(255, 255, 255, 0.05);
+    background-color: var(--ig-hover-subtle);
   }
 
   &:last-child {
@@ -100,11 +100,11 @@
 }
 
 .avatar {
-  border: 1px solid #363636;
+  border: 1px solid var(--ig-elevated-separator);
 }
 
 .username {
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-weight: 600;
 }
 

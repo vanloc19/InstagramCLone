@@ -142,12 +142,10 @@ function updateSmoothLightBuffer(
   variant: "feed" | "reels" | "modal" | "story"
 ): number {
   const variantGain =
-    variant === "story"
+    variant === "story" || variant === "reels"
       ? 0.96
       : variant === "modal"
       ? 0.92
-      : variant === "reels"
-      ? 0.88
       : 0.86;
   const pixels = raw.length / 4;
   let lumTotal = 0;
@@ -299,12 +297,11 @@ function renderContinuousAmbient(
   } else if (variant === "modal") {
     drawW = w * clamp(fracX * 1.28 * pulseExpand, 0.84, 0.98);
     drawH = h * clamp(fracY * 0.98 * pulseExpand, 0.92, 0.99);
-  } else if (variant === "story") {
-    // Story has expansive open backdrop: wider side throw + lush bottom-left/bottom-right glow
+  } else if (variant === "story" || variant === "reels") {
+    // Story & Reels share expansive 3D backdrop: wide lateral throw + lush corner cinema wash
     drawW = w * clamp(0.92 * pulseExpand, 0.88, 0.98);
     drawH = h * clamp(0.95 * pulseExpand, 0.9, 0.99);
   } else {
-    // Reels: full lush continuous cinema aura around all 4 sides & corners of the 9:16 frame
     drawW = w * clamp(0.88 * pulseExpand, 0.84, 0.97);
     drawH = h * clamp(0.92 * pulseExpand, 0.88, 0.98);
   }

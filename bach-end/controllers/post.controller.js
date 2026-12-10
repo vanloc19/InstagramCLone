@@ -1119,8 +1119,8 @@ const buildPublicPostSeoPayload = (post) => {
     createdAt: post.createdAt || null,
     updatedAt: post.updatedAt || post.createdAt || null,
     author: {
-      username: post.author?.username || "instagram",
-      fullName: post.author?.fullName || post.author?.username || "Instagram",
+      username: post.author?.username || "imagelyfe",
+      fullName: post.author?.fullName || post.author?.username || "Imagelyfe",
       profilePicture: post.author?.profilePicture || "",
       checkMark: Boolean(post.author?.checkMark),
     },

@@ -111,7 +111,7 @@ export const CommentWithReplies = memo(
                 top: isFocusedThread ? (isReels ? 48 : 56) : isReels ? 38 : 46,
                 bottom: isReels ? 18 : 26,
                 width: 0,
-                borderLeft: "2px solid rgba(255,255,255,0.18)",
+                borderLeft: "2px solid var(--ig-comment-tree-line)",
                 zIndex: 0,
               }}
             />
@@ -122,7 +122,7 @@ export const CommentWithReplies = memo(
                 bottom: isReels ? 18 : 26,
                 width: isReels ? 22 : 26,
                 height: 0,
-                borderBottom: "2px solid rgba(255,255,255,0.18)",
+                borderBottom: "2px solid var(--ig-comment-tree-line)",
                 borderRadius: 0,
                 zIndex: 1,
               }}

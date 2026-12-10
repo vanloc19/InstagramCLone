@@ -100,7 +100,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
           size={cfg.ringSize}
           className={cfg.ringClass}
         >
-          <div className="relative w-full h-full rounded-full overflow-hidden bg-[#1b2026] flex items-center justify-center">
+          <div className="relative w-full h-full rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex items-center justify-center">
             {!imgLoaded && (
               <span
                 data-avatar-skeleton="true"
@@ -129,7 +129,7 @@ const StoryAvatar: React.FC<StoryAvatarProps> = ({
 
       {showUsername && variant !== "messenger" && (
         <div className="flex items-center justify-center space-x-1 max-w-[4.625rem] sm:max-w-[4.25rem] w-full mt-1">
-          <span className="text-[#f5f5f5] text-[0.75rem] leading-[0.9375rem] truncate">{author.username}</span>
+          <span className="text-[var(--ig-primary-text)] text-[0.75rem] leading-[0.9375rem] truncate">{author.username}</span>
           {author.checkMark && (
             <svg
               aria-label="Đã xác minh"

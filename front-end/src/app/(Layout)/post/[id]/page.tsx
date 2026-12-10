@@ -32,7 +32,7 @@ export async function generateMetadata({
   if (!post) {
     const fallbackTitle = `Bài viết • ${SITE_NAME}`;
     const fallbackDesc =
-      "Xem ảnh, video và bình luận bài viết trên Instagram (Instagram Clone).";
+      "Xem ảnh, video và bình luận bài viết trên Imagelyfe.";
     return {
       title: "Bài viết",
       description: fallbackDesc,
@@ -46,10 +46,12 @@ export async function generateMetadata({
         description: fallbackDesc,
         images: [
           {
-            url: "/og-image.png",
-            width: 1200,
-            height: 630,
+            url: `${siteUrl}/icon-app-dark.png`,
+            secureUrl: `${siteUrl}/icon-app-dark.png`,
+            width: 1024,
+            height: 1024,
             alt: fallbackTitle,
+            type: "image/png",
           },
         ],
       },
@@ -57,7 +59,7 @@ export async function generateMetadata({
         card: "summary_large_image",
         title: fallbackTitle,
         description: fallbackDesc,
-        images: ["/og-image.png"],
+        images: [`${siteUrl}/og-image.png`],
       },
     };
   }
@@ -75,32 +77,26 @@ export async function generateMetadata({
         `${post.likesCount} lượt thích, ${post.commentsCount} bình luận - ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${post.caption}"`,
         160
       )
-    : `Xem ${post.type === "video" ? "video" : "ảnh"} của ${authorDisplay} (@${username}) trên ${SITE_NAME} (Instagram Clone) — ${post.likesCount} lượt thích, ${post.commentsCount} bình luận.`;
+    : `Xem ${post.type === "video" ? "video" : "ảnh"} của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${post.likesCount} lượt thích, ${post.commentsCount} bình luận.`;
 
   const ogImages =
     post.images.length > 0
-      ? [
-          ...post.images.slice(0, 4).map((url) => ({
-            url,
-            alt: pageTitle,
-          })),
-          {
-            url: "/og-image.png",
-            width: 1200,
-            height: 630,
-            alt: SITE_BRAND_LABEL,
-          },
-        ]
+      ? post.images.slice(0, 4).map((url) => ({
+          url,
+          alt: pageTitle,
+        }))
       : [
           {
-            url: "/og-image.png",
-            width: 1200,
-            height: 630,
+            url: `${siteUrl}/icon-app-dark.png`,
+            secureUrl: `${siteUrl}/icon-app-dark.png`,
+            width: 1024,
+            height: 1024,
             alt: pageTitle,
+            type: "image/png",
           },
         ];
 
-  const primaryImage = post.thumbnailUrl || "/og-image.png";
+  const primaryImage = post.thumbnailUrl || `${siteUrl}/icon-app-dark.png`;
 
   return {
     title: pageTitle,

@@ -188,7 +188,7 @@ export default function UserListModal({
                                   className={`${styles.avatar} rounded-full object-cover w-11 h-11`}
                                 />
                               ) : (
-                                <div className={`${styles.avatar} w-11 h-11 rounded-full bg-[#262626] flex items-center justify-center text-white text-sm font-semibold`}>
+                                <div className={`${styles.avatar} w-11 h-11 rounded-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-[var(--ig-primary-text)] text-sm font-semibold`}>
                                   {user.username.charAt(0).toUpperCase()}
                                 </div>
                               )}

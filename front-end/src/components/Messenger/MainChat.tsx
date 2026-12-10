@@ -393,7 +393,7 @@ export default function MainChat({
   if (resolvingConversation && !preview) {
     return (
       <div
-        className={`flex-1 flex flex-col bg-[#0c1014] ${styles.mainChat} ${
+        className={`flex-1 flex flex-col bg-[var(--ig-primary-background)] ${styles.mainChat} ${
           showMainChat ? styles.showMainChat : ""
         }`}
       >
@@ -404,7 +404,7 @@ export default function MainChat({
 
   return (
     <div
-      className={`flex-1 flex min-w-0 bg-[#0c1014] ${styles.mainChat} ${
+      className={`flex-1 flex min-w-0 bg-[var(--ig-primary-background)] ${styles.mainChat} ${
         showMainChat ? styles.showMainChat : ""
       } ${preview ? "w-full h-full" : ""}`}
       style={
@@ -526,7 +526,7 @@ export default function MainChat({
       />}
 
       {actionError && (
-        <div role="alert" className="px-4 py-2 text-xs text-[#ff9aa3] bg-[#2a1518] border-b border-[#3d1e22] flex items-center justify-between">
+        <div role="alert" className="px-4 py-2 text-xs text-[#ff9aa3] bg-[#2a1518] [html[data-theme='light']_&]:bg-red-50 [html[data-theme='light']_&]:text-red-700 [html[data-theme='light']_&]:border-red-200 border-b border-[#3d1e22] flex items-center justify-between">
           <span>{actionError}</span>
           <button type="button" className="underline ml-2" onClick={() => setActionError("")}>Đóng</button>
         </div>
@@ -535,7 +535,7 @@ export default function MainChat({
       {/* Messages */}
       {selectedUser ? (
         <div
-          className={`flex-1 overflow-y-auto overflow-x-hidden p-4 bg-[#0c1014] ${styles.messages}`}
+          className={`flex-1 overflow-y-auto overflow-x-hidden p-4 bg-[var(--ig-primary-background)] ${styles.messages}`}
           ref={messagesContainerRef}
           onScroll={handleScroll}
           style={{
@@ -545,7 +545,7 @@ export default function MainChat({
         >
           {loadingMore && (
             <div className="flex justify-center py-2 mb-4">
-              <div className="w-4 h-4 border-2 border-[#363636] border-t-[#708dff] rounded-full animate-spin" />
+              <div className="w-4 h-4 border-2 border-[var(--ig-elevated-separator)] border-t-[#708dff] rounded-full animate-spin" />
             </div>
           )}
 
@@ -583,17 +583,17 @@ export default function MainChat({
                     className="object-cover"
                   />
                 ) : (
-                  <div className="w-full h-full bg-[#25292e] flex items-center justify-center text-[#f5f5f5] text-xl font-semibold">
+                  <div className="w-full h-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-[var(--ig-primary-text)] text-xl font-semibold">
                     {selectedUser.username.charAt(0).toUpperCase()}
                   </div>
                 )}
               </div>
-              <p className="text-[#f5f5f5] font-semibold text-base">
+              <p className="text-[var(--ig-primary-text)] font-semibold text-base">
                 {preferences.nickname?.trim() || selectedUser.fullName?.trim() || selectedPartnerFromList?.fullName?.trim() || selectedUser.username}
               </p>
               {!isSelfChat && (
                 <>
-                  <p className="text-[#a8a8a8] text-sm mt-1">{selectedUser.username}</p>
+                  <p className="text-[var(--ig-secondary-text)] text-sm mt-1">{selectedUser.username}</p>
                   <Link className={styles.profileLink} href={`/${encodeURIComponent(selectedUser.username)}`}>Xem trang cá nhân</Link>
                 </>
               )}
@@ -613,8 +613,8 @@ export default function MainChat({
       )}
 
       {selectedUser && (preferences.isBlockedByMe || preferences.hasBlockedMe ? (
-        <div className="px-4 py-4 border-t border-[#262626] bg-[#0c1014] text-center flex flex-col items-center gap-2">
-          <p className="text-sm text-[#a8a8a8]">
+        <div className="px-4 py-4 border-t border-[var(--ig-separator)] bg-[var(--ig-primary-background)] text-center flex flex-col items-center gap-2">
+          <p className="text-sm text-[var(--ig-secondary-text)]">
             {preferences.isBlockedByMe
               ? `Bạn đã chặn ${selectedUser.fullName?.trim() || selectedUser.username}. Bạn không thể gửi hoặc nhận tin nhắn từ tài khoản này.`
               : "Bạn không thể nhắn tin cho tài khoản này."}
@@ -622,7 +622,7 @@ export default function MainChat({
           {preferences.isBlockedByMe && (
             <button
               type="button"
-              className="px-4 py-1.5 rounded-lg bg-[#25292e] hover:bg-[#363c44] text-sm font-semibold text-[#f5f5f5]"
+              className="px-4 py-1.5 rounded-lg bg-[var(--ig-secondary-background)] hover:bg-[var(--ig-hover-overlay)] text-sm font-semibold text-[var(--ig-primary-text)]"
               onClick={async () => {
                 try {
                   const saved = await updateChatPreferences(selectedUser._id, { blocked: false });

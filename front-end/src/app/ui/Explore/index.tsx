@@ -373,7 +373,7 @@ export default function ExploreUi() {
       {/* Mobile Instagram Search Bar integrated above Explore grid */}
       <div className={styles.mobileSearchWrap}>
         <div className={styles.mobileSearchPill}>
-          <Search size={16} className="text-[#a8a8a8] flex-shrink-0" aria-hidden="true" />
+          <Search size={16} className="text-[var(--ig-secondary-text)] flex-shrink-0" aria-hidden="true" />
           <input
             type="search"
             value={searchQuery}
@@ -386,7 +386,7 @@ export default function ExploreUi() {
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              className="text-[#a8a8a8] hover:text-[#f5f5f5] p-0.5"
+              className="text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] p-0.5"
               aria-label="Xóa tìm kiếm"
             >
               <X size={15} />
@@ -417,7 +417,7 @@ export default function ExploreUi() {
                 onClick={() => router.push(`/${encodeURIComponent(u.username)}`)}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className="w-11 h-11 rounded-full overflow-hidden bg-[#25292e] flex-shrink-0">
+                  <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
                     {u.profilePicture ? (
                       <Image
                         src={u.profilePicture}
@@ -427,16 +427,16 @@ export default function ExploreUi() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[#f5f5f5]">
+                      <div className="w-full h-full flex items-center justify-center text-sm font-semibold text-[var(--ig-primary-text)]">
                         {u.username.charAt(0).toUpperCase()}
                       </div>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-[#f5f5f5] truncate leading-[18px]">
+                    <p className="text-[14px] font-semibold text-[var(--ig-primary-text)] truncate leading-[18px]">
                       {u.username}
                     </p>
-                    <p className="text-[13px] text-[#a8a8a8] truncate leading-[17px]">
+                    <p className="text-[13px] text-[var(--ig-secondary-text)] truncate leading-[17px]">
                       {u.fullName || u.username}
                     </p>
                   </div>
@@ -447,14 +447,14 @@ export default function ExploreUi() {
                     e.stopPropagation();
                     router.push(`/messages?id=${encodeURIComponent(u._id)}`);
                   }}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#25292e] text-[#f5f5f5] flex-shrink-0"
+                  className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-[var(--ig-secondary-button-background)] text-[var(--ig-secondary-button-text)] flex-shrink-0"
                 >
                   Nhắn tin
                 </button>
               </div>
             ))
           ) : (
-            <p className="text-sm text-[#a8a8a8] text-center py-8">
+            <p className="text-sm text-[var(--ig-secondary-text)] text-center py-8">
               Không tìm thấy tài khoản phù hợp
             </p>
           )}

@@ -1,7 +1,7 @@
 .tabContainer {
   max-width: 1260px;
   margin: 0 auto;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid var(--ig-separator);
 
   @media (min-width: 1920px) {
     max-width: 1540px;
@@ -24,7 +24,7 @@
   width: 84px;
   height: 52px;
   padding: 0;
-  color: #8e959e;
+  color: var(--ig-secondary-icon);
   border: 0;
   border-bottom: 2px solid transparent;
   background: none;
@@ -32,7 +32,7 @@
   transition: color 140ms ease, border-color 140ms ease;
 
   &:hover {
-    color: #f5f5f5;
+    color: var(--ig-primary-text);
   }
 
   &:focus-visible {
@@ -62,8 +62,8 @@
 }
 
 .activeTab {
-  color: #f5f5f5;
-  border-bottom-color: #f5f5f5;
+  color: var(--ig-primary-text);
+  border-bottom-color: var(--ig-primary-text);
 }
 
 .postGrid {
@@ -84,7 +84,7 @@
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: 0;
-  background: #1b2026;
+  background: var(--ig-secondary-background);
   padding: 0;
   border: 0;
   cursor: pointer;

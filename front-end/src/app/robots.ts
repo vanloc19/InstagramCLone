@@ -19,6 +19,7 @@ export default function robots(): MetadataRoute.Robots {
           "/post/",
           "/story/",
           "/favicon.ico",
+          "/icon-app-dark.png",
           "/og-image.png",
           "/og-square.png",
           "/icon-32.png",

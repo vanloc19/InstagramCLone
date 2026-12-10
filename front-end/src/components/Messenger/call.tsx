@@ -44,8 +44,8 @@ export default function Call({ userId, calleeId }: CallProps) {
   };
 
   return <div className={styles.callControls}>
-    <button onClick={() => void start('audio')} className="p-2 text-gray-400 hover:text-gray-200" title="Gọi thoại" aria-label="Gọi thoại" disabled={inCall}><Phone className="h-5 w-5" /></button>
-    <button onClick={() => void start('video')} className="p-2 text-gray-400 hover:text-gray-200" title="Gọi video" aria-label="Gọi video" disabled={inCall}><Video className="h-5 w-5" /></button>
+    <button onClick={() => void start('audio')} className="p-2 text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)]" title="Gọi thoại" aria-label="Gọi thoại" disabled={inCall}><Phone className="h-5 w-5" /></button>
+    <button onClick={() => void start('video')} className="p-2 text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)]" title="Gọi video" aria-label="Gọi video" disabled={inCall}><Video className="h-5 w-5" /></button>
     {error && <span role="alert">{error}</span>}
   </div>;
 }

@@ -23,6 +23,10 @@
 
 .ringViewed {
   background: #3b3e45;
+
+  :global(html[data-theme="light"]) & {
+    background: #dbdbdb;
+  }
 }
 
 .ringGap {

@@ -10,17 +10,16 @@ import { fetchPublicReelsPreview } from "@/lib/postSeo";
 import ReelsView from "@/app/ui/Reels";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Reels — Video ngắn",
+  title: "Reels - Xem video ngắn xu hướng",
   description:
-    "Xem và chia sẻ video ngắn Reels sáng tạo, giải trí mỗi ngày trên Insstagramz (Instagram Clone).",
+    "Thưởng thức video ngắn Reels sáng tạo, hài hước và bắt trend mới nhất mỗi ngày cùng cộng đồng Imagelyfe.",
   path: "/reels",
   keywords: [
-    "reels",
-    "instagram reels",
-    "video ngắn",
-    "insstagramz",
-    "instagram clone",
-    "xem reels",
+    "Reels",
+    "Imagelyfe Reels",
+    "xem video ngắn",
+    "video xu hướng",
+    "clip giải trí",
   ],
 });
 

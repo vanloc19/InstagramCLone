@@ -80,7 +80,7 @@
   transition: all 0.2s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: var(--ig-elevated-highlight-background);
     transform: scale(1.1);
   }
 

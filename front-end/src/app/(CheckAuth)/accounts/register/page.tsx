@@ -4,15 +4,15 @@ import RegisterComponent from "@/components/Register";
 import { SITE_NAME, createPageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Đăng ký tài khoản Insstagramz (Instagram Clone)",
+  title: "Đăng ký tài khoản Imagelyfe miễn phí",
   description:
-    "Tạo tài khoản trên Insstagramz (Instagram Clone) để chia sẻ ảnh, video ngắn Reels, Story và trò chuyện cùng bạn bè.",
+    "Tham gia Imagelyfe ngay hôm nay để chia sẻ ảnh đẹp, quay video ngắn Reels, cập nhật Story và trò chuyện trực tuyến miễn phí với bạn bè.",
   path: "/accounts/register",
   keywords: [
-    "insstagramz",
-    "instagram clone",
-    "đăng ký insstagramz",
+    "đăng ký Imagelyfe",
+    "tạo tài khoản Imagelyfe",
     "mạng xã hội ảnh video",
+    "Imagelyfe Web",
   ],
 });
 

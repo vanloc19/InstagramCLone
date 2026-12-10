@@ -110,7 +110,7 @@
 .messages { min-height: 0; }
 .sidebarHeader { min-height: 64px; flex-shrink: 0; border-bottom: 0; padding: 16px 24px 8px;
   h1 { font-size: 20px; line-height: 24px; font-weight: 600; }
-  > button { background: transparent; color: #f5f5f5; svg { width: 24px; height: 24px; } }
+  > button { background: transparent; color: var(--ig-primary-text); svg { width: 24px; height: 24px; } }
   @media (max-width: 768px) {
     position: sticky;
     top: 0;
@@ -158,6 +158,7 @@
 .searchSectionTitle { padding: 12px 24px 6px; font-size: 14px; line-height: 18px; font-weight: 600; color: var(--ig-primary-text); }
 .searchResultRow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 24px; border: 0; background: transparent; text-align: left; cursor: pointer; border-radius: 12px; transition: background-color .15s;
   &:hover { background: #202327; }
+  :global(html[data-theme="light"]) &:hover { background: var(--ig-hover-subtle); }
 }
 .searchResultAvatar { position: relative; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; flex-shrink: 0; background: var(--ig-secondary-background); display: grid; place-items: center; }
 .searchResultMeta { flex: 1; min-width: 0; display: flex; flex-direction: column;
@@ -166,14 +167,15 @@
   > small { font-size: 12px; line-height: 16px; color: var(--ig-secondary-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
 }
 .notesArea { display: flex; height: 132px; padding: 12px 24px; flex-shrink: 0; }
-.noteItem { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 96px; padding-top: 20px; color: #f5f5f5; background: none; border: 0; opacity: 1; cursor: not-allowed; }
+.noteItem { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 96px; padding-top: 20px; color: var(--ig-primary-text); background: none; border: 0; opacity: 1; cursor: not-allowed; }
 .noteBubble { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1; padding: 6px 10px; border-radius: 12px; background: #30343a; font-size: 11px; line-height: 14px; white-space: nowrap;
+  :global(html[data-theme="light"]) & { background: var(--ig-secondary-background); }
   &::after { content: ''; position: absolute; bottom: -3px; left: 20px; width: 8px; height: 8px; border-radius: 50%; background: inherit; }
 }
-.noteAvatar { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #25292e; flex-shrink: 0; }
+.noteAvatar { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--ig-secondary-background); flex-shrink: 0; }
 .notePlus { position: absolute; right: -1px; bottom: -1px; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid var(--messenger-surface); border-radius: 50%; background: var(--ig-primary-text); color: var(--ig-primary-background); }
-.noteLabel { font-size: 12px; line-height: 16px; color: #a8a8a8; white-space: nowrap; }
-.searchInput { flex: 1; min-width: 0; height: 40px; min-height: 40px; border: 0 !important; background: #25292e !important; padding: 8px 16px; input { min-width: 0; font-family: inherit; font-size: 16px; line-height: 20px; }
+.noteLabel { font-size: 12px; line-height: 16px; color: var(--ig-secondary-text); white-space: nowrap; }
+.searchInput { flex: 1; min-width: 0; height: 40px; min-height: 40px; border: 0 !important; background: var(--ig-secondary-background) !important; padding: 8px 16px; input { min-width: 0; font-family: inherit; font-size: 16px; line-height: 20px; color: var(--ig-primary-text); &::placeholder { color: var(--ig-secondary-text); } }
   @media (max-width: 768px) { height: 36px; min-height: 36px; border-radius: 12px !important; padding: 6px 12px; input { font-size: 15px; } }
 }
 .chatRow { font-size: 14px; line-height: 20px; padding: 8px 24px; border-radius: 12px; background: transparent; transition: background-color .15s;
@@ -183,7 +185,10 @@
   &:hover { background: #202327; }
   &.chatSelected { background: #262626; }
   &.chatSelected:hover { background: #292c30; }
-  &:focus-visible { outline: 2px solid #a8a8a8; outline-offset: -2px; }
+  :global(html[data-theme="light"]) &:hover { background: var(--ig-hover-subtle); }
+  :global(html[data-theme="light"]) &.chatSelected { background: var(--ig-secondary-background); }
+  :global(html[data-theme="light"]) &.chatSelected:hover { background: var(--ig-hover-overlay); }
+  &:focus-visible { outline: 2px solid var(--ig-secondary-text); outline-offset: -2px; }
 }
 .inboxTabs { justify-content: space-between; padding-top: 4px;
   > button, > div { flex: 0 1 auto; margin: 0; padding: 8px; background: none; border-radius: 0; font-size: 16px; line-height: 20px; font-weight: 400; }
@@ -193,7 +198,7 @@
 .chatHeader { min-height: 76px; flex-shrink: 0; gap: 12px; padding: 16px; }
 .chatHeader .username { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 16px; line-height: 20px; font-weight: 600; }
 @media (max-width: 768px) { .conversationPane .chatHeader { height: 56px; min-height: 56px; padding: 8px 12px; } }
-.headerMeta { display: flex; align-items: center; gap: 6px; min-width: 0; color: #a8a8a8; font-size: 12px; line-height: 16px; white-space: nowrap; margin-top: 2px; }
+.headerMeta { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ig-secondary-text); font-size: 12px; line-height: 16px; white-space: nowrap; margin-top: 2px; }
 .headerHandle, .headerActivity { overflow: hidden; text-overflow: ellipsis; }
 .headerHandle { min-width: 0; }
 .headerActivity { flex: 0 1 auto; min-width: 0; }
@@ -201,23 +206,25 @@
   .headerHandle,
   .headerMetaSep { display: none; }
 }
-.callControls { display: flex; align-items: center; gap: 8px; color: #f5f5f5;
+.callControls { display: flex; align-items: center; gap: 8px; color: var(--ig-primary-text);
   > button { display: grid; place-items: center; width: 32px; height: 32px; padding: 4px; color: inherit; border-radius: 50%; cursor: pointer;
-    &:hover { color: #a8a8a8; }
+    &:hover { color: var(--ig-secondary-text); }
     &:disabled { opacity: .4; cursor: default; }
-    &:focus-visible { outline: 2px solid #a8a8a8; outline-offset: 2px; }
+    &:focus-visible { outline: 2px solid var(--ig-secondary-text); outline-offset: 2px; }
     > svg { width: 24px; height: 24px; stroke-width: 2; }
   }
 }
-.infoBtnActive { background: rgba(255, 255, 255, 0.14); color: #ffffff !important; }
-.composer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 12px; border: 1px solid #363636; border-radius: 22px;
+.infoBtnActive { background: rgba(255, 255, 255, 0.14); color: #ffffff !important;
+  :global(html[data-theme="light"]) & { background: var(--ig-hover-overlay); color: var(--ig-primary-text) !important; }
+}
+.composer { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 12px; border: 1px solid var(--ig-elevated-separator); border-radius: 22px;
   &:focus-within { border-color: #737373; }
-  button { width: 32px; height: 32px; color: #f5f5f5; cursor: pointer;
-    &:hover { color: #a8a8a8; }
-    &:focus-visible { outline: 2px solid #a8a8a8; outline-offset: 2px; border-radius: 50%; }
+  button { width: 32px; height: 32px; color: var(--ig-primary-text); cursor: pointer;
+    &:hover { color: var(--ig-secondary-text); }
+    &:focus-visible { outline: 2px solid var(--ig-secondary-text); outline-offset: 2px; border-radius: 50%; }
     > svg { width: 24px; height: 24px; stroke-width: 2; }
   }
-  input { font-family: inherit; font-size: 14px; font-weight: 400; line-height: 20px; color: #f5f5f5; &::placeholder { color: #a8a8a8; opacity: 1; } }
+  input { font-family: inherit; font-size: 14px; font-weight: 400; line-height: 20px; color: var(--ig-primary-text); &::placeholder { color: var(--ig-secondary-text); opacity: 1; } }
 }
 .expandingComposer { position: relative; display: block;
   button { display: inline-grid; place-items: center; flex-shrink: 0; background: none; border: 0; padding: 4px; &:disabled { opacity: .45; cursor: default; } }
@@ -227,19 +234,23 @@
   textarea { display: block; flex: 1; min-width: 0; min-height: 32px; max-height: min(200px, 30dvh); resize: none; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; border: 0; outline: none; background: transparent; color: var(--ig-primary-text); font: 400 16px/22px var(--font-family-system); padding: 6px 0; margin: 0; &::placeholder { color: var(--ig-secondary-text); opacity: 1; } }
 }
 .attachmentTray { display: flex; align-items: center; gap: 12px; padding: 10px 4px; overflow-x: auto;
-  .addAttachment { width: 80px; height: 80px; border-radius: 12px; background: #262b30; }
+  .addAttachment { width: 80px; height: 80px; border-radius: 12px; background: #262b30; color: var(--ig-primary-text);
+    :global(html[data-theme="light"]) & { background: var(--ig-secondary-background); }
+  }
 }
 .attachment { position: relative; flex-shrink: 0; width: 80px; height: 80px;
   img, video { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; }
   &:has(audio) { width: 240px; display: flex; align-items: center; }
   audio { max-width: 100%; height: 40px; }
-  button { position: absolute; top: -4px; right: -4px; width: 24px; height: 24px; border-radius: 50%; background: #262b30; > svg { width: 16px; height: 16px; } }
+  button { position: absolute; top: -4px; right: -4px; width: 24px; height: 24px; border-radius: 50%; background: #262b30; color: var(--ig-primary-text); > svg { width: 16px; height: 16px; }
+    :global(html[data-theme="light"]) & { background: var(--ig-secondary-background); border: 1px solid var(--ig-elevated-separator); }
+  }
 }
-.composerReply { display: flex; gap: 12px; align-items: center; padding: 14px 0 16px; border-top: 1px solid #262626; margin-top: -16px;
+.composerReply { display: flex; gap: 12px; align-items: center; padding: 14px 0 16px; border-top: 1px solid var(--ig-separator); margin-top: -16px;
   > div { min-width: 0; flex: 1; }
-  p:first-child { font-size: 14px; line-height: 20px; color: #f5f5f5; margin-bottom: 4px; }
-  p + p { font-size: 13px; line-height: 18px; color: #a8a8a8; max-height: min(144px, 20dvh); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-  button { flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; &:focus-visible { outline: 2px solid #a8a8a8; } }
+  p:first-child { font-size: 14px; line-height: 20px; color: var(--ig-primary-text); margin-bottom: 4px; }
+  p + p { font-size: 13px; line-height: 18px; color: var(--ig-secondary-text); max-height: min(144px, 20dvh); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  button { flex-shrink: 0; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; border-radius: 50%; color: var(--ig-primary-text); &:focus-visible { outline: 2px solid var(--ig-secondary-text); } }
 }
 .composerPicker { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 20; display: flex; flex-wrap: wrap; width: min(300px, 100%); padding: 8px; background: var(--ig-menu-background); border: 1px solid var(--ig-elevated-separator); border-radius: 12px;
   button { font-size: 24px; width: 44px; height: 44px; }
@@ -250,7 +261,7 @@
 .fileInput { height: 32px; }
 .identityCard { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 16px 48px; }
 .identityAvatar { position: relative; width: 112px; height: 112px; border-radius: 50%; overflow: hidden; margin-bottom: 16px; }
-.profileLink { margin-top: 24px; padding: 10px 18px; background: #25292e; border-radius: 8px; font-size: 14px; font-weight: 600; }
+.profileLink { margin-top: 24px; padding: 10px 18px; background: var(--ig-secondary-background); color: var(--ig-primary-text); border-radius: 8px; font-size: 14px; font-weight: 600; }
 @keyframes emptyStateFadeIn {
   from {
     opacity: 0;
@@ -262,17 +273,17 @@
   }
 }
 .emptyState { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 16px; padding: 24px; animation: emptyStateFadeIn 180ms ease-out;
-  h2 { font-size: 24px; font-weight: 700; }
-  p { color: #a8a8a8; font-size: 14px; }
-  button { background: #4a5df9; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 140ms ease;
+  h2 { font-size: 24px; font-weight: 700; color: var(--ig-primary-text); }
+  p { color: var(--ig-secondary-text); font-size: 14px; }
+  button { background: #4a5df9; color: #ffffff; border-radius: 8px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 140ms ease;
     &:hover { background: var(--ig-primary-button-hover); }
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .emptyState { animation: none; }
 }
-.emptyIcon { display: grid; place-items: center; width: 96px; height: 96px; border: 2px solid #f5f5f5; border-radius: 50%; }
-.modalContainer { --messenger-surface: #212328;
+.emptyIcon { display: grid; place-items: center; width: 96px; height: 96px; border: 2px solid var(--ig-primary-text); color: var(--ig-primary-text); border-radius: 50%; }
+.modalContainer { --messenger-surface: var(--ig-elevated-background);
   .sidebar { position: relative; border: 0; }
   .sidebarHeader { display: none; }
   .searchArea { padding-top: 8px; }
@@ -281,14 +292,19 @@
     &:hover { background: #303238; }
     &.chatSelected { background: #383a40; }
     &.chatSelected:hover { background: #404249; }
+    :global(html[data-theme="light"]) &:hover { background: var(--ig-hover-subtle); }
+    :global(html[data-theme="light"]) &.chatSelected { background: var(--ig-secondary-background); }
+    :global(html[data-theme="light"]) &.chatSelected:hover { background: var(--ig-hover-overlay); }
   }
   .chatRow > :first-child { width: 56px; height: 56px; }
-  .chatRow :global(.text-gray-400), .chatRow :global(.text-gray-500) { color: #a8a8a8; }
+  .chatRow :global(.text-gray-400), .chatRow :global(.text-gray-500) { color: var(--ig-secondary-text); }
   .miniMeta { justify-content: flex-start; gap: 6px;
     > :first-child { flex: 0 1 auto; min-width: 0; margin-right: 0; }
     > :nth-child(2), > :nth-child(2) > span { font-size: 14px; line-height: 20px; white-space: nowrap; }
   }
-  .chatHeader { position: relative; min-height: 56px; height: 56px; padding: 8px 78px 8px 12px; gap: 4px; border-color: #303239; }
+  .chatHeader { position: relative; min-height: 56px; height: 56px; padding: 8px 78px 8px 12px; gap: 4px; border-color: #303239;
+    :global(html[data-theme="light"]) & { border-color: var(--ig-separator); }
+  }
   .chatHeader > div:first-child > div:has(> .username), .chatHeader > div:first-child > div:has(> .headerMeta) { flex: 1; overflow: hidden; }
   .chatHeader .username { font-size: 14px; line-height: 20px; }
   .chatHeader .headerMeta { display: none; }
@@ -303,10 +319,22 @@
   .messageInput { padding: 16px; }
   .searchInput input { font-size: 14px; }
 }
-.miniCompose { position: absolute; right: 12px; bottom: 12px; width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid #34363c; border-radius: 50%; background: #212328; box-shadow: 0 4px 16px #0003; cursor: pointer; &:focus-visible { outline: 2px solid #a8b4ff; } }
+.miniCompose { position: absolute; right: 12px; bottom: 12px; width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid #34363c; border-radius: 50%; background: #212328; color: var(--ig-primary-text); box-shadow: 0 4px 16px #0003; cursor: pointer; &:focus-visible { outline: 2px solid #a8b4ff; }
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-elevated-background);
+    border-color: var(--ig-elevated-separator);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  }
+}
 .miniActions { position: relative; flex-shrink: 0;
   summary { list-style: none; cursor: pointer; font-size: 18px; padding: 4px; &::-webkit-details-marker { display: none; } }
-  &[open] > div { position: absolute; right: 0; top: 32px; z-index: 30; background: #303239; padding: 8px; border-radius: 8px; box-shadow: 0 4px 16px #0005; }
+  &[open] > div { position: absolute; right: 0; top: 32px; z-index: 30; background: #303239; padding: 8px; border-radius: 8px; box-shadow: 0 4px 16px #0005;
+    :global(html[data-theme="light"]) & {
+      background: var(--ig-elevated-background);
+      border: 1px solid var(--ig-elevated-separator);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) { .mainChat { transition: none; } }
 
@@ -477,6 +505,10 @@
     font-size: 12px;
     line-height: 17px;
     color: #9ea6b0;
+
+    :global(html[data-theme="light"]) & {
+      color: var(--ig-secondary-text);
+    }
   }
 }
 
@@ -489,6 +521,11 @@
   font-size: 14px;
   font-style: italic;
   line-height: 20px;
+
+  :global(html[data-theme="light"]) & {
+    border-color: var(--ig-elevated-separator);
+    color: var(--ig-secondary-text);
+  }
 }
 
 .callRecord {
@@ -505,6 +542,11 @@
   font: 400 14px/19px var(--font-family-system);
   transition: background-color 150ms ease, transform 120ms ease;
 
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-secondary-background);
+    border-color: var(--ig-elevated-separator);
+  }
+
   > span:first-child {
     display: grid;
     place-items: center;
@@ -513,7 +555,11 @@
     flex-shrink: 0;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.09);
-    color: #f5f5f5;
+    color: var(--ig-primary-text);
+
+    :global(html[data-theme="light"]) & {
+      background: var(--ig-hover-overlay);
+    }
 
     svg {
       width: 18px;
@@ -526,12 +572,12 @@
     font-weight: 600;
     font-size: 14px;
     line-height: 18px;
-    color: #f5f5f5;
+    color: var(--ig-primary-text);
   }
 
   small {
     display: block;
-    color: #a8a8a8;
+    color: var(--ig-secondary-text);
     font-size: 12px;
     line-height: 16px;
     margin-top: 1px;
@@ -543,6 +589,10 @@
 
   &:hover {
     background: #262626;
+  }
+
+  :global(html[data-theme="light"]) &:hover {
+    background: var(--ig-hover-overlay);
   }
 
   &:active {
@@ -557,6 +607,15 @@
   &:hover {
     background: #262626;
   }
+
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-secondary-background);
+    border-color: var(--ig-elevated-separator);
+
+    &:hover {
+      background: var(--ig-hover-overlay);
+    }
+  }
 }
 
 .missedCallIcon {
@@ -565,7 +624,7 @@
 }
 
 .missedCallTitle {
-  color: #f5f5f5 !important;
+  color: var(--ig-primary-text) !important;
 }
 
 .callBackBadge {
@@ -573,12 +632,17 @@
   padding: 6px 12px;
   border-radius: 9999px;
   background: #36393f;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   flex-shrink: 0;
+
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-elevated-background);
+    border: 1px solid var(--ig-elevated-separator);
+  }
 }
 
 .swipeRowWrap {
@@ -595,10 +659,14 @@
   height: 28px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.12);
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   display: grid;
   place-items: center;
   pointer-events: none;
+
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-hover-overlay);
+  }
 }
 
 .actionsPinned {
@@ -623,6 +691,12 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-elevated-background);
+    border-color: var(--ig-elevated-separator);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14);
+  }
 }
 
 .morePopoverRight {
@@ -647,7 +721,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-size: 13px;
   font-weight: 500;
   text-align: left;
@@ -657,6 +731,10 @@
   &:hover {
     background: rgba(255, 255, 255, 0.08);
   }
+
+  :global(html[data-theme="light"]) &:hover {
+    background: var(--ig-hover-subtle);
+  }
 }
 
 .moreMenuDanger {
@@ -664,6 +742,10 @@
 
   &:hover {
     background: rgba(237, 73, 86, 0.16);
+  }
+
+  :global(html[data-theme="light"]) & {
+    color: #dc2626;
   }
 }
 .replyMessage {
@@ -771,6 +853,10 @@
   color: #fff;
   backdrop-filter: blur(10px);
 
+  :global(html[data-theme="light"]) & {
+    color: var(--ig-secondary-text);
+  }
+
   &:active {
     transform: scale(0.95);
   }
@@ -802,6 +888,10 @@
 .messageActions {
   // Add subtle shadow for better visibility
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+
+  :global(html[data-theme="light"]) & {
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
+  }
 }
 
 // Touch devices - show actions on tap/touch
@@ -876,7 +966,7 @@
 }
 .searchInput {
   @media (max-width: 768px) {
-    background-color: #25292e !important;
+    background-color: var(--ig-secondary-background) !important;
     border: none !important;
   }
 }
@@ -894,6 +984,12 @@
   border-radius: unset; // bỏ border tròn nếu có
   transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
   border-radius: 50%;
+
+  :global(html[data-theme="light"]) & {
+    background: var(--ig-hover-overlay);
+    color: var(--ig-primary-text);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
 }
 
 /* Large desktop & 2K/4K Messenger scaling (<= 1919px untouched) */

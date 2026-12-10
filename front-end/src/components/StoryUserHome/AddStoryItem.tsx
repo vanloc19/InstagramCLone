@@ -55,7 +55,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
       {/* Avatar Container */}
       <div className="relative">
         {/* Avatar Image */}
-        <div className="relative w-[4.5rem] h-[4.5rem] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[#25292e]">
+        <div className="relative w-[4.5rem] h-[4.5rem] sm:w-16 sm:h-16 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
           {showAvatarSkeleton && (
             <div
               data-testid="add-story-avatar-skeleton"
@@ -83,7 +83,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
           ) : isImageFailed ? (
             <div
               data-testid="add-story-avatar-fallback"
-              className="w-full h-full flex items-center justify-center bg-[#25292e]"
+              className="w-full h-full flex items-center justify-center bg-[var(--ig-secondary-background)]"
               aria-hidden="true"
             >
               <svg
@@ -91,7 +91,7 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
                 height="28"
                 viewBox="0 0 24 24"
                 fill="none"
-                stroke="#a8a8a8"
+                stroke="var(--ig-secondary-text)"
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -104,13 +104,13 @@ export default function AddStoryItem({ onClick }: AddStoryItemProps) {
         </div>
 
         {/* Add Story Button */}
-        <div className="absolute -bottom-0.5 -right-0.5 z-10 w-6 h-6 sm:w-5 sm:h-5 bg-white rounded-full flex items-center justify-center border-2 border-[#0c1014]">
-          <FaPlus size={12} className="text-black leading-none p-0" />
+        <div className="absolute -bottom-0.5 -right-0.5 z-10 w-6 h-6 sm:w-5 sm:h-5 bg-[var(--ig-primary-text)] rounded-full flex items-center justify-center border-2 border-[var(--ig-primary-background)]">
+          <FaPlus size={12} className="text-[var(--ig-primary-background)] leading-none p-0" />
         </div>
       </div>
 
       {/* them tin */}
-      <span className="text-[#f5f5f5] text-[0.75rem] leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
+      <span className="text-[var(--ig-primary-text)] text-[0.75rem] leading-[0.9375rem] text-center max-w-[4.625rem] sm:max-w-16 truncate mt-1">
         Tin của bạn
       </span>
     </button>

@@ -1,6 +1,6 @@
 "use client";
 
-const ORIGINAL_FAVICON = "/favicon.ico?v=2";
+const ORIGINAL_FAVICON = "/favicon.ico?v=3";
 
 let baseTitle = "";
 let blinkTimer: number | null = null;
@@ -136,7 +136,7 @@ function setFaviconBadged(active: boolean): void {
 function captureBaseTitleIfIdle(): void {
   if (typeof document === "undefined") return;
   if (!callAlertLabel && activityCount === 0) {
-    baseTitle = document.title || "Instagram";
+    baseTitle = document.title || "Imagelyfe";
   }
 }
 
@@ -163,11 +163,11 @@ function syncAlertLoop(): void {
   const applyFrame = () => {
     if (callAlertLabel) {
       document.title = blinkPhase
-        ? callAlertAlt || baseTitle || "Instagram"
+        ? callAlertAlt || baseTitle || "Imagelyfe"
         : callAlertLabel;
     } else if (activityCount > 0) {
       document.title = blinkPhase
-        ? baseTitle || "Instagram"
+        ? baseTitle || "Imagelyfe"
         : `(${activityCount}) ${activityLabel}`;
     }
     blinkPhase = !blinkPhase;
@@ -198,8 +198,8 @@ export function startCallTabAlert(callerName: string, callType: "audio" | "video
   callAlertLabel = `📞 ${callerName} đang gọi...`;
   callAlertAlt =
     callType === "video"
-      ? "📹 Cuộc gọi video đến • Instagram"
-      : "🔔 Cuộc gọi thoại đến • Instagram";
+      ? "📹 Cuộc gọi video đến • Imagelyfe"
+      : "🔔 Cuộc gọi thoại đến • Imagelyfe";
   syncAlertLoop();
 }
 

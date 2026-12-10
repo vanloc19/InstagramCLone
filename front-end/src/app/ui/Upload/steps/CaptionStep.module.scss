@@ -171,7 +171,7 @@
 }
 
 .captionUsername {
-  color: white;
+  color: var(--ig-primary-text);
   font-weight: 600;
   font-size: 14px;
 }
@@ -180,7 +180,7 @@
   flex: 1;
   resize: none;
   font-size: 14px;
-  color: white;
+  color: var(--ig-input-text-primary);
   border: none;
   outline: none;
   font-family: inherit;
@@ -198,7 +198,7 @@
 }
 
 .captionTextarea::placeholder {
-  color: #737373;
+  color: var(--ig-tertiary-text);
 }
 
 .textareaFooter {
@@ -206,7 +206,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid #363636;
+  border-bottom: 1px solid var(--ig-elevated-separator);
 
   @media (max-width: 480px) {
     background-color: var(--ig-primary-background);
@@ -216,8 +216,9 @@
 
 .emojiIcon {
   cursor: pointer;
+  color: var(--ig-secondary-text);
   &:hover {
-    color: var(--ig-tertiary-text);
+    color: var(--ig-primary-text);
   }
 }
 
@@ -236,7 +237,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 0;
-  color: white;
+  color: var(--ig-primary-text);
   font-size: 14px;
   cursor: pointer;
   transition: color 0.2s;
@@ -248,7 +249,7 @@
 }
 
 .captionOption:hover {
-  color: #a3a3a3;
+  color: var(--ig-secondary-text);
 }
 
 .captionOptionIcon {
@@ -264,7 +265,7 @@
 }
 
 .shareSectionTitle {
-  color: white;
+  color: var(--ig-primary-text);
   font-weight: 600;
   font-size: 14px;
   margin-bottom: 12px;
@@ -277,7 +278,7 @@
   justify-content: space-between;
   padding: 12px 0;
   font-size: 14px;
-  color: white;
+  color: var(--ig-primary-text);
 
   @media (max-width: 768px) {
     padding: 10px 0;
@@ -311,7 +312,7 @@
 }
 
 .shareSubtext {
-  color: #a3a3a3;
+  color: var(--ig-secondary-text);
   font-size: 12px;
   margin-left: 4px;
 }
@@ -319,7 +320,7 @@
 .shareToggle {
   width: 40px;
   height: 22px;
-  background-color: #363636;
+  background-color: var(--ig-elevated-separator);
   border-radius: 11px;
   position: relative;
   cursor: pointer;
@@ -483,7 +484,7 @@
   padding: 8px;
   margin-bottom: 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ig-hover-subtle);
   border: 1px solid var(--ig-elevated-separator);
 }
 
@@ -496,7 +497,7 @@
   cursor: pointer;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--ig-hover-overlay);
   }
 }
 
@@ -509,7 +510,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--ig-elevated-separator);
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--ig-hover-subtle);
   color: var(--ig-primary-text);
   font-size: 13px;
   outline: none;

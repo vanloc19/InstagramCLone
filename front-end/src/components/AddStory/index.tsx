@@ -165,7 +165,7 @@ export default function AddStory({ profileId, username }: AddStoryProps) {
                       className={styles.highlightThumb}
                     />
                   ) : (
-                    <span className="text-sm font-semibold text-[#f5f5f5]">
+                    <span className="text-sm font-semibold text-[var(--ig-primary-text)]">
                       {hl.title.charAt(0).toUpperCase()}
                     </span>
                   )}

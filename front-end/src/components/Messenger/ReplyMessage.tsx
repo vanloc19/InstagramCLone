@@ -29,7 +29,7 @@ export function ReplyMessageDisplayText({
     const foundMsg = messages.find((msg) => msg._id === replyTo);
     if (!foundMsg) {
       return (
-        <p className="text-[#a8a8a8] font-medium text-[10px] mb-0.5">
+        <p className="text-[var(--ig-secondary-text)] font-medium text-[10px] mb-0.5">
           Tin nhắn gốc
         </p>
       );
@@ -144,7 +144,7 @@ export function ReplyMessageDisplayText({
     }
   }
   return (
-    <p className="text-[12px] text-[#a8a8a8] font-medium mb-2">{displayText}</p>
+    <p className="text-[12px] text-[var(--ig-secondary-text)] font-medium mb-2">{displayText}</p>
   );
 }
 
@@ -168,7 +168,7 @@ export function ReplyMessageBubble({
   if (typeof replyTo === "string") {
     const foundMsg = messages.find((msg) => msg._id === replyTo);
     if (!foundMsg) {
-      return <p className="text-xs text-gray-200">Tin nhắn không tồn tại</p>;
+      return <p className="text-xs text-[var(--ig-secondary-text)]">Tin nhắn không tồn tại</p>;
     }
     replyObj = {
       _id: foundMsg._id,
@@ -236,7 +236,7 @@ export function ReplyMessageBubble({
         borderRadius: getBorderRadius(),
       }}
     >
-      <p className="text-md text-[#a8a8a8] line-clamp-2">
+      <p className="text-md text-[var(--ig-secondary-text)] line-clamp-2">
         {replyObj.message || "Tin nhắn"}
       </p>
       <style jsx>{`

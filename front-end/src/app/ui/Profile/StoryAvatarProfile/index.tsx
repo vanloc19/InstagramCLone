@@ -56,7 +56,7 @@ const StoryAvatarProfile: React.FC<StoryAvatarProfileProps> = ({
           isViewed={isCurrentlyViewed}
           className="w-full h-full"
         >
-          <div className="relative w-full h-full aspect-square rounded-full overflow-hidden bg-[#0c1014]">
+          <div className="relative w-full h-full aspect-square rounded-full overflow-hidden bg-[var(--ig-primary-background)]">
             <Image
               src={author.profilePicture || "/api/placeholder/150/150"}
               alt={author.username}

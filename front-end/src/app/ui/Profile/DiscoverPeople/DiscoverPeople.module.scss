@@ -31,7 +31,7 @@
     font-size: 15px;
     line-height: 20px;
     font-weight: 700;
-    color: #f5f5f5;
+    color: var(--ig-primary-text);
   }
 }
 
@@ -70,13 +70,18 @@
   width: 148px;
   flex-shrink: 0;
   background: #16191d;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--ig-border-subtle);
   border-radius: 12px;
   padding: 14px 10px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
+
+  :global(html[data-theme="light"]) & {
+    background: #ffffff;
+    border-color: #dbdbdb;
+  }
 
   @media (min-width: 1920px) {
     width: 182px;
@@ -97,15 +102,15 @@
   height: 24px;
   border: 0;
   background: transparent;
-  color: #a8a8a8;
+  color: var(--ig-secondary-text);
   display: grid;
   place-items: center;
   border-radius: 50%;
   cursor: pointer;
 
   &:hover {
-    color: #f5f5f5;
-    background: rgba(255, 255, 255, 0.08);
+    color: var(--ig-primary-text);
+    background: var(--ig-border-subtle);
   }
 }
 
@@ -118,11 +123,11 @@
   border: 0;
   padding: 0;
   margin-bottom: 10px;
-  background: #25292e;
+  background: var(--ig-secondary-background);
   cursor: pointer;
   display: grid;
   place-items: center;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-size: 22px;
   font-weight: 700;
 
@@ -142,7 +147,7 @@
   border: 0;
   background: transparent;
   padding: 0;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-size: 13.5px;
   line-height: 18px;
   font-weight: 600;
@@ -169,7 +174,7 @@
   margin: 2px 0 10px;
   font-size: 12px;
   line-height: 15px;
-  color: #a8a8a8;
+  color: var(--ig-secondary-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -208,11 +213,11 @@
 }
 
 .followingBtn {
-  background: #25292e;
-  color: #f5f5f5;
+  background: var(--ig-secondary-button-background);
+  color: var(--ig-secondary-button-text);
 
   &:hover:not(:disabled) {
-    background: #363c44;
+    background: var(--ig-secondary-button-hover);
   }
 }
 
@@ -234,11 +239,11 @@
   max-height: 82dvh;
   display: flex;
   flex-direction: column;
-  background: #212328;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--ig-elevated-background);
+  border: 1px solid var(--ig-border-subtle);
   border-radius: 16px;
   overflow: hidden;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
 }
 
 .modalHeader {
@@ -246,7 +251,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid #32363d;
+  border-bottom: 1px solid var(--ig-elevated-separator);
 
   h4 {
     margin: 0;
@@ -257,14 +262,14 @@
   button {
     border: 0;
     background: transparent;
-    color: #a8a8a8;
+    color: var(--ig-secondary-text);
     cursor: pointer;
     display: grid;
     place-items: center;
     padding: 4px;
 
     &:hover {
-      color: #ffffff;
+      color: var(--ig-primary-text);
     }
   }
 }
@@ -290,12 +295,12 @@
   overflow: hidden;
   border: 0;
   padding: 0;
-  background: #25292e;
+  background: var(--ig-secondary-background);
   flex-shrink: 0;
   cursor: pointer;
   display: grid;
   place-items: center;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-weight: 700;
 }
 
@@ -314,7 +319,7 @@
     font-size: 14px;
     line-height: 18px;
     font-weight: 600;
-    color: #f5f5f5;
+    color: var(--ig-primary-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -323,7 +328,7 @@
   span {
     font-size: 12px;
     line-height: 16px;
-    color: #a8a8a8;
+    color: var(--ig-secondary-text);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

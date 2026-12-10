@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { useCount } from "@/app/hooks/useCount";
 import { GoHeart, GoHeartFill } from "react-icons/go";
 import { IoBookmarkOutline } from "react-icons/io5";
-import Image from "next/image";
 import { socketService } from "@/server/socket";
 import { useUser } from "@/app/hooks/useUser";
 import { hasClientAuthSession } from "@/utils/authSession";
@@ -98,13 +97,20 @@ export default function InteractionButton({
           onClick={onClick}
           aria-label="Bình luận"
         >
-          <Image
-            src="/icons/combo/comment.svg"
-            alt="comment"
+          <svg
             width={22}
             height={22}
-            style={{ color: "white" }}
-          />
+            viewBox="0 0 24 25"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M20.6561 17.4299C21.8712 15.328 22.2796 12.8556 21.8049 10.4746C21.3302 8.0936 20.0049 5.96685 18.0766 4.49166C16.1483 3.01647 13.7489 2.29374 11.3266 2.45849C8.90437 2.62324 6.62493 3.66419 4.91414 5.3869C3.20335 7.1096 2.17823 9.39621 2.0303 11.8196C1.88236 14.2429 2.62173 16.6372 4.11026 18.5552C5.5988 20.4732 7.7347 21.7837 10.1189 22.2419C12.5032 22.7001 14.9727 22.2746 17.0661 21.0449L22.0001 22.4219L20.6561 17.4299Z"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+          </svg>
           {typeof TotalComment === "number" && TotalComment > 0 && (
             <span className={styles.count}>{format(TotalComment)}</span>
           )}

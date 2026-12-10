@@ -40,7 +40,7 @@ interface HomeUiProps {
 const SkeletonPost = memo(() => (
   <div
     data-home-skeleton="true"
-    className={`${styles.postItemResponsiveBg} border-0 sm:border sm:border-[#262626] sm:rounded-md`}
+    className={`${styles.postItemResponsiveBg} border-0 sm:border sm:border-[var(--ig-separator)] sm:rounded-md`}
   >
     {/* Header skeleton */}
     <div className="flex items-center gap-3 p-3 justify-between">
@@ -231,7 +231,7 @@ const PostItem = memo(
           postRefs.current[post._id] = el;
         }}
         data-post-id={post._id}
-        className={`${styles.postItemResponsiveBg} relative border-0 sm:border sm:border-[#262626] sm:rounded-md`}
+        className={`${styles.postItemResponsiveBg} relative border-0 sm:border sm:border-[var(--ig-separator)] sm:rounded-md`}
       >
         <div className="relative z-[1] flex items-center gap-2.5 sm:gap-3 px-3 py-2.5 sm:p-3 justify-between">
           {/* Avatar */}
@@ -252,7 +252,7 @@ const PostItem = memo(
                 onClick={() => onAvatarClick(post.author)}
               />
             ) : (
-              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[#1b2026]">
+              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
                 {!avatarLoaded && (
                   <span
                     data-avatar-skeleton="true"
@@ -284,8 +284,8 @@ const PostItem = memo(
           </div>
 
           {/* Username & time */}
-          <div className="flex flex-1 flex-col text-[#f5f5f5] min-w-0">
-            <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[#f5f5f5]">
+          <div className="flex flex-1 flex-col text-[var(--ig-primary-text)] min-w-0">
+            <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[var(--ig-primary-text)]">
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
                 onPointerEnter={() => prefetchProfileBundle(post.author.username)}
@@ -316,7 +316,7 @@ const PostItem = memo(
               </span>
             </div>
 
-            <span className="text-[12px] leading-[15px] text-[#a8a8a8] flex items-center">
+            <span className="text-[12px] leading-[15px] text-[var(--ig-secondary-text)] flex items-center">
               {fromNow(post.createdAt)}
             </span>
           </div>
@@ -324,7 +324,7 @@ const PostItem = memo(
           <button
             type="button"
             onClick={(e) => onOpenPostSettings(post, e)}
-            className="p-1 hover:bg-white/10 rounded-full transition-colors"
+            className="p-1 text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-overlay)] rounded-full transition-colors"
             aria-label="Tùy chọn bài viết"
           >
             <BiDotsHorizontalRounded size={24} />
@@ -500,18 +500,18 @@ const PostItem = memo(
         </div>
 
         <div
-          className={`relative z-[1] px-3 pb-2 font-semibold text-[#f5f5f5] ${styles.commentInput}`}
+          className={`relative z-[1] px-3 pb-2 font-semibold text-[var(--ig-primary-text)] ${styles.commentInput}`}
         >
           {format(post.totalLikes)} lượt thích
         </div>
 
-        <div className="relative z-[1] px-3 pb-2 text-[#f5f5f5]">
+        <div className="relative z-[1] px-3 pb-2 text-[var(--ig-primary-text)]">
           <span
             onClick={(e) => {
               e.stopPropagation();
               onUserClick(post.author.username);
             }}
-            className="font-semibold mr-2 text-[#f5f5f5] cursor-pointer hover:underline inline-flex items-center gap-1 align-middle"
+            className="font-semibold mr-2 text-[var(--ig-primary-text)] cursor-pointer hover:underline inline-flex items-center gap-1 align-middle"
           >
             {post.author.username}
             {post.author.checkMark && (
@@ -536,7 +536,7 @@ const PostItem = memo(
         </div>
         <button
           type="button"
-          className={`px-3 pt-1 pb-2 text-sm text-[#a8a8a8] cursor-pointer hover:underline ${styles.commentInput}`}
+          className={`px-3 pt-1 pb-2 text-sm text-[var(--ig-secondary-text)] cursor-pointer hover:underline ${styles.commentInput}`}
           onClick={(e) => onOpenComments(post, e)}
         >
           {post.totalComments > 0

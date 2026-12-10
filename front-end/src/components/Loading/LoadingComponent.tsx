@@ -94,7 +94,7 @@ export default function LoadingComponent({
             <>
               <div className={styles.ring}>
                 <div className={styles.ringInner}>
-                  <Check size={40} strokeWidth={2.4} className="text-[#f5f5f5]" />
+                  <Check size={40} strokeWidth={2.4} className="text-[var(--ig-primary-text)]" />
                 </div>
               </div>
               <p className={styles.statusText}>{successText}</p>

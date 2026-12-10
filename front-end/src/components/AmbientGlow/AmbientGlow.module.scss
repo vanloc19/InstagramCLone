@@ -16,15 +16,8 @@
   transition: opacity 420ms ease;
 }
 
-/* Reels: balanced continuous cinematic 3D aura around the centered 9:16 vertical video */
-.reels {
-  inset: -115px -155px;
-  filter: blur(48px);
-  opacity: 0.98;
-  transition: opacity 420ms ease;
-}
-
-/* Story viewer: expansive dark backdrop allows wider lateral spread + deeper bottom/corner cinema wash */
+/* Reels & Story viewer: share expansive 3D cinematic aura + responsive 2K/4K lateral/corner spread */
+.reels,
 .story {
   inset: -130px -200px -160px -200px;
   filter: blur(56px);
@@ -78,5 +71,36 @@
   .darkShadowCanvas,
   .glowCanvas {
     transition: none;
+  }
+}
+
+:global(html[data-theme="light"]) {
+  .feed {
+    inset: -44px -48px;
+    filter: blur(40px) saturate(1.85) contrast(1.08);
+    opacity: 0.92;
+
+    .darkShadowCanvas {
+      opacity: 0.22 !important;
+    }
+
+    .glowCanvas {
+      mix-blend-mode: multiply;
+      opacity: 0.78 !important;
+    }
+  }
+
+  .reels {
+    filter: blur(60px) saturate(1.95) contrast(1.1);
+    opacity: 1;
+
+    .darkShadowCanvas {
+      opacity: 0.28 !important;
+    }
+
+    .glowCanvas {
+      mix-blend-mode: multiply;
+      opacity: 0.88 !important;
+    }
   }
 }

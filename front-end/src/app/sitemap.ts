@@ -10,7 +10,11 @@ export const dynamic = "force-dynamic";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const lastModified = new Date();
-  const sharedImages = [`${siteUrl}/og-image.png`, `${siteUrl}/og-square.png`];
+  const sharedImages = [
+    `${siteUrl}/icon-app-dark.png`,
+    `${siteUrl}/og-image.png`,
+    `${siteUrl}/og-square.png`,
+  ];
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {

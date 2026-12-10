@@ -57,10 +57,10 @@ export default function Register({
           </Link>
         </div>
 
-        <h1 className={styles.heading}>Bắt đầu trên Instagram</h1>
+        <h1 className={styles.heading}>Bắt đầu trên Imagelyfe</h1>
         <p className={styles.subtitle}>
           Tạo tài khoản trải nghiệm để chia sẻ ảnh, video, Reels và nhắn tin
-          cùng bạn bè trên Instagram-clone.
+          cùng bạn bè trên Imagelyfe.
         </p>
 
         <div className={styles.formStack}>

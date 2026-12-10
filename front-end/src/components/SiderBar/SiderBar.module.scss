@@ -48,7 +48,7 @@
     align-items: stretch;
     padding: 0 0 env(safe-area-inset-bottom, 0px) 0;
     border-right: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--ig-border-subtle);
     background-color: var(--ig-primary-background, #0c1014);
     overflow: hidden;
     transition: transform 0.28s ease;
@@ -68,7 +68,7 @@
   margin-top: 10px;
   margin-bottom: 12px;
   padding-left: 11px;
-  height: 32px;
+  height: 36px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -77,13 +77,13 @@
   @media (min-width: 769px) and (max-height: 560px) {
     margin-top: 4px;
     margin-bottom: 10px;
-    height: 28px;
+    height: 30px;
   }
 
   @media (min-width: 769px) and (max-height: 450px) {
     margin-top: 2px;
     margin-bottom: 6px;
-    height: 24px;
+    height: 26px;
   }
 
   @media (max-width: 768px) {
@@ -94,15 +94,16 @@
 .logoLink {
   display: inline-flex;
   align-items: center;
-  height: 32px;
+  height: 36px;
   color: var(--ig-primary-text);
+  text-decoration: none;
 }
 
 .logoExpanded {
   display: inline-flex;
   align-items: center;
-  width: 103px;
-  height: 29px;
+  width: auto;
+  height: 36px;
 
   @media (max-width: 1264px) {
     display: none;
@@ -113,24 +114,30 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
 
   @media (max-width: 1264px) {
     display: inline-flex;
   }
 }
 
-.wordmarkSvg {
-  display: block;
-  width: 103px;
-  height: 29px;
-  flex-shrink: 0;
-  transition: width 0.18s ease, height 0.18s ease;
+.wordmarkLogo {
+  span {
+    font-size: 2.05rem;
+  }
 
   @media (min-width: 769px) and (max-height: 450px) {
-    width: 90px;
-    height: 25px;
+    span {
+      font-size: 1.6rem;
+    }
+  }
+}
+
+.miniLogo {
+  svg {
+    width: 28px;
+    height: 28px;
   }
 }
 
@@ -430,23 +437,28 @@
   .logo {
     margin-top: 6px;
     margin-bottom: 16px;
-    height: 42px;
+    height: 44px;
     padding-left: 12px;
   }
 
-  .logoExpanded,
-  .wordmarkSvg {
-    width: 132px;
-    height: 37px;
+  .logoExpanded {
+    width: auto;
+    height: 44px;
+  }
+
+  .wordmarkLogo {
+    span {
+      font-size: 2.4rem;
+    }
   }
 
   .logoCollapsed {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
 
     svg {
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
     }
   }
 
@@ -485,7 +497,7 @@
 
   .bottomItem {
     padding-top: 12px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--ig-border-subtle);
   }
 
   .sidebar.collapsed {
@@ -502,23 +514,28 @@
   .logo {
     margin-top: 8px;
     margin-bottom: 16px;
-    height: clamp(40px, 3.4dvh, 52px);
+    height: clamp(44px, 3.6dvh, 56px);
     padding-left: 15px;
   }
 
-  .logoExpanded,
-  .wordmarkSvg {
-    width: 170px;
-    height: 48px;
+  .logoExpanded {
+    width: auto;
+    height: clamp(44px, 3.6dvh, 56px);
+  }
+
+  .wordmarkLogo {
+    span {
+      font-size: 2.85rem;
+    }
   }
 
   .logoCollapsed {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
 
     svg {
-      width: 38px;
-      height: 38px;
+      width: 40px;
+      height: 40px;
     }
   }
 
@@ -558,7 +575,7 @@
 
   .bottomItem {
     padding-top: 16px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-top: 1px solid var(--ig-border-subtle);
   }
 
   .sidebar.collapsed {

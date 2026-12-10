@@ -1,33 +1,29 @@
 import React from "react";
-import Image from "next/image";
+import ImagelyfeLogo from "@/components/ImagelyfeLogo";
 
 const Loading = () => {
   return (
     <div
-      className="fixed inset-0 flex flex-col items-center justify-center bg-black"
-      style={{ zIndex: "10000", height: "100dvh" }}
+      className="fixed inset-0 flex flex-col items-center justify-center"
+      style={{
+        zIndex: 10000,
+        height: "100dvh",
+        backgroundColor: "var(--ig-primary-background)",
+        color: "var(--ig-primary-text)",
+      }}
     >
-      {/* Logo Instagram */}
+      {/* Logo Imagelyfe */}
       <div className="mb-8 animate-pulse">
-        <Image
-          src="/Images/instagram.png"
-          alt="Logo"
-          width={72}
-          height={72}
-          className="object-contain"
-          priority
-        />
+        <ImagelyfeLogo variant="boxed-icon" boxSize={76} iconSize={48} />
       </div>
 
-      {/* Logo Meta ở dưới */}
-      <div className="absolute bottom-16 animate-pulse">
-        <Image
-          src="/Images/fromMeta.webp"
-          alt="Meta"
-          width={100}
-          height={100}
-          className="object-contain opacity-70"
-          priority
+      {/* Wordmark ở dưới */}
+      <div className="absolute bottom-16 animate-pulse opacity-85">
+        <ImagelyfeLogo
+          variant="full"
+          iconSize={22}
+          fontSize="1.55rem"
+          gap={7}
         />
       </div>
     </div>

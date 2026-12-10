@@ -20,15 +20,15 @@ function clamp(val: number, min: number, max: number): number {
 }
 
 function sliderTrackBackground(value: number, min: number, max: number): string {
-  if (max <= min) return "#363636";
+  if (max <= min) return "var(--ig-elevated-separator)";
   if (min < 0 && max > 0) {
     const pct = ((value - min) / (max - min)) * 100;
     const start = Math.min(50, pct);
     const end = Math.max(50, pct);
-    return `linear-gradient(to right, #363636 0%, #363636 ${start}%, #f5f5f5 ${start}%, #f5f5f5 ${end}%, #363636 ${end}%, #363636 100%)`;
+    return `linear-gradient(to right, var(--ig-elevated-separator) 0%, var(--ig-elevated-separator) ${start}%, var(--ig-primary-text) ${start}%, var(--ig-primary-text) ${end}%, var(--ig-elevated-separator) ${end}%, var(--ig-elevated-separator) 100%)`;
   }
   const pct = ((value - min) / (max - min)) * 100;
-  return `linear-gradient(to right, #f5f5f5 0%, #f5f5f5 ${pct}%, #363636 ${pct}%, #363636 100%)`;
+  return `linear-gradient(to right, var(--ig-primary-text) 0%, var(--ig-primary-text) ${pct}%, var(--ig-elevated-separator) ${pct}%, var(--ig-elevated-separator) 100%)`;
 }
 
 export default function FilterStep({

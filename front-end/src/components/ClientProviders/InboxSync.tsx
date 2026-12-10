@@ -76,8 +76,8 @@ export default function InboxSync() {
     };
     const onNotification = () => {
       if (!active()) return;
-      triggerTabActivityAlert('Thông báo mới • Instagram');
-      notify('Thông báo mới', { body: 'Bạn có tương tác mới trên Instagram', icon: '/favicon.ico' });
+      triggerTabActivityAlert('Thông báo mới • Imagelyfe');
+      notify('Thông báo mới', { body: 'Bạn có tương tác mới trên Imagelyfe', icon: '/favicon.ico' });
     };
     const read = (value: Parameters<typeof receiveGroupRead>[0]) => { if (active()) applyInboxDelta(value.groupId, () => receiveGroupRead(value)); };
     const directRecalled = (payload: { messageId: string; senderId?: string; receiverId?: string; recalledAt?: string }) => {

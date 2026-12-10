@@ -59,7 +59,7 @@ export default function PostDetailClient() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen">
         <h1 className="text-2xl font-bold text-[#ed4956] mb-4">Lỗi</h1>
-        <p className="text-[#a8a8a8] mb-4">{error}</p>
+        <p className="text-[var(--ig-secondary-text)] mb-4">{error}</p>
         <button
           onClick={() => window.history.back()}
           className="px-4 py-2 bg-[#4a5df9] text-white rounded-lg hover:bg-[#4150f7]"
@@ -74,10 +74,10 @@ export default function PostDetailClient() {
   if (!post) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen">
-        <h1 className="text-2xl font-bold text-[#f5f5f5] mb-4">
+        <h1 className="text-2xl font-bold text-[var(--ig-primary-text)] mb-4">
           Không tìm thấy bài viết
         </h1>
-        <p className="text-[#a8a8a8] mb-4">
+        <p className="text-[var(--ig-secondary-text)] mb-4">
           Bài viết bạn đang tìm kiếm không tồn tại hoặc đã bị xóa.
         </p>
         <button

@@ -122,7 +122,7 @@
   width: 88px;
   height: 88px;
   border-radius: 50%;
-  border: 1.5px solid #363636;
+  border: 1.5px solid var(--ig-elevated-separator);
   padding: 3.5px;
   display: flex;
   align-items: center;
@@ -159,6 +159,10 @@
 
 .highlightRingActive {
   border-color: rgba(255, 255, 255, 0.24);
+
+  :global(html[data-theme="light"]) & {
+    border-color: #dbdbdb;
+  }
 }
 
 .storyInner {
@@ -170,6 +174,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+
+  :global(html[data-theme="light"]) & {
+    background-color: #fafafa;
+  }
 }
 
 .highlightThumb {
@@ -182,7 +190,7 @@
 .plusIcon {
   width: 34px;
   height: 34px;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   stroke-width: 1.65;
 
   @media (min-width: 2400px) {
@@ -200,7 +208,7 @@
   font-size: 13px;
   line-height: 17px;
   font-weight: 500;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;

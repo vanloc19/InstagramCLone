@@ -142,16 +142,16 @@ export default function HighlightEditorModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-[440px] max-h-[86dvh] flex flex-col bg-[#212328] text-[#f5f5f5] rounded-2xl border border-white/10 overflow-hidden shadow-2xl"
+        className="w-full max-w-[440px] max-h-[86dvh] flex flex-col bg-[var(--ig-elevated-background)] text-[var(--ig-primary-text)] rounded-2xl border border-[var(--ig-border-light)] overflow-hidden shadow-2xl"
       >
-        <div className="flex-shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-[#32363d]">
+        <div className="flex-shrink-0 flex items-center justify-between px-4 py-3.5 border-b border-[var(--ig-elevated-separator)]">
           <h3 className="text-base font-bold m-0">Tin nổi bật mới</h3>
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
             aria-label="Đóng"
-            className="p-1 text-[#a8a8a8] hover:text-white cursor-pointer"
+            className="p-1 text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] cursor-pointer"
           >
             <X size={20} />
           </button>
@@ -161,7 +161,7 @@ export default function HighlightEditorModal({
           <div>
             <label
               htmlFor="highlight-title-input"
-              className="block text-xs font-semibold text-[#a8a8a8] mb-1.5"
+              className="block text-xs font-semibold text-[var(--ig-secondary-text)] mb-1.5"
             >
               Tiêu đề tin nổi bật
             </label>
@@ -172,19 +172,19 @@ export default function HighlightEditorModal({
               placeholder="Ví dụ: Đà Lạt, Coffee, Vibes..."
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#15181c] border border-[#32363d] focus:border-[#4a5df9] text-sm text-white outline-none"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--ig-secondary-background)] border border-[var(--ig-elevated-separator)] focus:border-[#4a5df9] text-sm text-[var(--ig-input-text-primary)] outline-none"
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-[#a8a8a8]">
+              <span className="text-xs font-semibold text-[var(--ig-secondary-text)]">
                 Tải ảnh / video lên
               </span>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#708dff] hover:text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ig-borderless-button-text)] hover:text-[var(--ig-borderless-button-text-hover)] cursor-pointer"
               >
                 <ImagePlus size={15} />
                 <span>Chọn từ thiết bị</span>
@@ -204,7 +204,7 @@ export default function HighlightEditorModal({
                 {uploads.map((item) => (
                   <div
                     key={item.id}
-                    className="relative aspect-[3/4] rounded-lg overflow-hidden bg-black border border-white/10"
+                    className="relative aspect-[3/4] rounded-lg overflow-hidden bg-black border border-[var(--ig-border-light)]"
                   >
                     {item.mediaType === "video" ? (
                       <video
@@ -238,15 +238,15 @@ export default function HighlightEditorModal({
           </div>
 
           <div>
-            <span className="block text-xs font-semibold text-[#a8a8a8] mb-2">
+            <span className="block text-xs font-semibold text-[var(--ig-secondary-text)] mb-2">
               Hoặc chọn từ bài viết của bạn
             </span>
             {loadingPosts ? (
-              <div className="flex justify-center py-6 text-[#a8a8a8]">
+              <div className="flex justify-center py-6 text-[var(--ig-secondary-text)]">
                 <Loader2 className="animate-spin" size={20} />
               </div>
             ) : userMedia.length === 0 ? (
-              <p className="text-xs text-[#a8a8a8] py-3">
+              <p className="text-xs text-[var(--ig-secondary-text)] py-3">
                 Chưa có ảnh/video đã đăng. Hãy chọn từ thiết bị ở trên!
               </p>
             ) : (
@@ -303,7 +303,7 @@ export default function HighlightEditorModal({
           {error && <p className="text-xs text-[#ed4956] m-0">{error}</p>}
         </div>
 
-        <div className="flex-shrink-0 p-4 border-t border-[#32363d] flex justify-end gap-2 bg-[#212328]">
+        <div className="flex-shrink-0 p-4 border-t border-[var(--ig-elevated-separator)] flex justify-end gap-2 bg-[var(--ig-elevated-background)]">
           <button
             type="button"
             disabled={submitting}

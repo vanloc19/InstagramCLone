@@ -13,6 +13,7 @@ export const getAllowedOrigins = () => {
   return Array.from(
     new Set(
       [
+        'https://imagelyfe.vercel.app',
         'https://insstagramz.vercel.app',
         'https://instagramclone-app.vercel.app',
         'https://randomuser.me/api/portraits',

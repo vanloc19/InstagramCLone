@@ -69,12 +69,12 @@ export function UserListSkeleton({ count = 6 }: { count?: number }) {
 export function PostDetailSkeleton() {
   return (
     <div className="flex items-center justify-center min-h-[85vh] px-4 py-6">
-      <div className="w-full max-w-[1000px] h-[82vh] max-h-[760px] bg-[#0c1014] border border-[#262626] rounded flex flex-col md:flex-row overflow-hidden">
-        <div className="flex-1 min-h-[300px] bg-[#0c1014] p-4 flex items-center justify-center">
+      <div className="w-full max-w-[1000px] h-[82vh] max-h-[760px] bg-[var(--ig-primary-background)] border border-[var(--ig-separator)] rounded flex flex-col md:flex-row overflow-hidden">
+        <div className="flex-1 min-h-[300px] bg-[var(--ig-primary-background)] p-4 flex items-center justify-center">
           <SkeletonBox className="w-full h-full rounded" />
         </div>
-        <div className="w-full md:w-[440px] border-t md:border-t-0 md:border-l border-[#262626] flex flex-col">
-          <div className="flex items-center gap-3 p-4 border-b border-[#262626]">
+        <div className="w-full md:w-[440px] border-t md:border-t-0 md:border-l border-[var(--ig-separator)] flex flex-col">
+          <div className="flex items-center gap-3 p-4 border-b border-[var(--ig-separator)]">
             <SkeletonBox className="w-8 h-8 rounded-full flex-shrink-0" />
             <div className="flex-1 space-y-1.5">
               <SkeletonBox className="h-3.5 w-28 rounded" />
@@ -92,7 +92,7 @@ export function PostDetailSkeleton() {
               </div>
             ))}
           </div>
-          <div className="p-4 border-t border-[#262626] space-y-3">
+          <div className="p-4 border-t border-[var(--ig-separator)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex gap-3">
                 <SkeletonBox className="w-6 h-6 rounded" />

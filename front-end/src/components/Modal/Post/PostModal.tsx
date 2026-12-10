@@ -419,7 +419,7 @@ export default function PostModal({
                 else router.push("/");
               }}
               aria-label="Quay lại"
-              className="w-8 h-8 -ml-1.5 mr-0.5 rounded-full flex items-center justify-center text-[#f5f5f5] hover:bg-white/10 active:bg-white/15 transition-colors flex-shrink-0 cursor-pointer"
+              className="w-8 h-8 -ml-1.5 mr-0.5 rounded-full flex items-center justify-center text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-overlay)] active:bg-[var(--ig-hover-overlay)] transition-colors flex-shrink-0 cursor-pointer"
             >
               <ChevronLeft size={24} strokeWidth={2.2} />
             </button>

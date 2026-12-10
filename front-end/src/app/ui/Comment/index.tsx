@@ -31,7 +31,7 @@ const CommentSkeleton = ({ withReply = false }: { withReply?: boolean }) => (
   <div
     style={{
       padding: "12px 0",
-      borderBottom: "1px solid rgba(255,255,255,0.06)",
+      borderBottom: "1px solid var(--ig-hover-subtle)",
     }}
   >
     <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
@@ -456,9 +456,9 @@ export default function Comment({
                 marginBottom: "12px",
                 padding: "8px 12px",
                 borderRadius: "10px",
-                background: "rgba(255, 255, 255, 0.06)",
-                border: "1px solid rgba(255, 255, 255, 0.1)",
-                color: "#a8a8a8",
+                background: "var(--ig-hover-subtle)",
+                border: "1px solid var(--ig-border-light)",
+                color: "var(--ig-secondary-text)",
                 fontSize: "12.5px",
                 lineHeight: "17px",
               }}

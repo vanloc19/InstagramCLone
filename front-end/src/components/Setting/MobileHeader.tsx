@@ -21,20 +21,20 @@ export default function MobileHeader({
   handleBack,
 }: MobileHeaderProps) {
   return (
-    <div className="flex items-center justify-between p-4 border-b border-[#262626] md:hidden">
+    <div className="flex items-center justify-between p-4 border-b border-[var(--ig-separator)] md:hidden">
       {/* Left: Back */}
-      <div className="text-white">
-        <button onClick={handleBack} className="text-white cursor-pointer">
+      <div className="text-[var(--ig-primary-text)]">
+        <button onClick={handleBack} className="text-[var(--ig-primary-text)] cursor-pointer">
           <ArrowLeft size={20} />
         </button>
       </div>
 
       {/* Right: Menu button + Tab label */}
       <div className="flex items-center space-x-3 flex-1 justify-center">
-        <h1 className="text-lg font-semibold text-white">
+        <h1 className="text-lg font-semibold text-[var(--ig-primary-text)]">
           {tabs.find((tab) => tab.id === activeTab)?.label}
         </h1>
-        {/* <button onClick={() => setMobileMenuOpen(true)} className="text-white">
+        {/* <button onClick={() => setMobileMenuOpen(true)} className="text-[var(--ig-primary-text)]">
           <Menu size={24} />
         </button> */}
       </div>

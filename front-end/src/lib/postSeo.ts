@@ -234,8 +234,8 @@ function toPreviewItem(raw: Record<string, unknown>): PublicFeedPreviewItem | nu
     caption: String(raw.caption || "").trim().slice(0, 140),
     type,
     thumbnailUrl,
-    authorUsername: String(author.username || "insstagramz"),
-    authorFullName: String(author.fullName || author.username || "Insstagramz"),
+    authorUsername: String(author.username || "imagelyfe"),
+    authorFullName: String(author.fullName || author.username || "Imagelyfe"),
     authorProfilePicture:
       typeof author.profilePicture === "string" ? author.profilePicture : "",
     likesCount,

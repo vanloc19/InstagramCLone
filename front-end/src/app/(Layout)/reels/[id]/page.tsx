@@ -31,7 +31,7 @@ export async function generateMetadata({
 
   if (!reel) {
     const fallbackTitle = `Reels — Video ngắn • ${SITE_NAME}`;
-    const fallbackDesc = `Xem video ngắn Reels nổi bật trên ${SITE_NAME} (Instagram Clone).`;
+    const fallbackDesc = `Xem video ngắn Reels nổi bật trên ${SITE_NAME}.`;
     return {
       title: "Reels — Video ngắn",
       description: fallbackDesc,
@@ -43,13 +43,22 @@ export async function generateMetadata({
         siteName: SITE_BRAND_LABEL,
         title: fallbackTitle,
         description: fallbackDesc,
-        images: [{ url: "/og-image.png", width: 1200, height: 630, alt: fallbackTitle }],
+        images: [
+          {
+            url: `${siteUrl}/icon-app-dark.png`,
+            secureUrl: `${siteUrl}/icon-app-dark.png`,
+            width: 1024,
+            height: 1024,
+            alt: fallbackTitle,
+            type: "image/png",
+          },
+        ],
       },
       twitter: {
         card: "summary_large_image",
         title: fallbackTitle,
         description: fallbackDesc,
-        images: ["/og-image.png"],
+        images: [`${siteUrl}/og-image.png`],
       },
     };
   }
@@ -65,9 +74,9 @@ export async function generateMetadata({
         `${reel.likesCount} lượt thích, ${reel.commentsCount} bình luận - Video Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${reel.caption}"`,
         160
       )
-    : `Xem video ngắn Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME} (Instagram Clone) — ${reel.likesCount} lượt thích, ${reel.commentsCount} bình luận.`;
+    : `Xem video ngắn Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${reel.likesCount} lượt thích, ${reel.commentsCount} bình luận.`;
 
-  const primaryImage = reel.thumbnailUrl || "/og-image.png";
+  const primaryImage = reel.thumbnailUrl || `${siteUrl}/icon-app-dark.png`;
 
   return {
     title: pageTitle,
@@ -77,7 +86,7 @@ export async function generateMetadata({
       username,
       `@${username}`,
       `reels ${username}`,
-      "Instagram Reels",
+      "Imagelyfe Reels",
       "video ngắn Reels",
       ...SEO_KEYWORDS.slice(0, 12),
     ],
@@ -92,15 +101,18 @@ export async function generateMetadata({
       siteName: SITE_BRAND_LABEL,
       title: `${pageTitle} • ${SITE_NAME}`,
       description,
-      images: [
-        ...(reel.thumbnailUrl ? [{ url: reel.thumbnailUrl, alt: pageTitle }] : []),
-        {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
-          alt: SITE_BRAND_LABEL,
-        },
-      ],
+      images: reel.thumbnailUrl
+        ? [{ url: reel.thumbnailUrl, alt: pageTitle }]
+        : [
+            {
+              url: `${siteUrl}/icon-app-dark.png`,
+              secureUrl: `${siteUrl}/icon-app-dark.png`,
+              width: 1024,
+              height: 1024,
+              alt: SITE_BRAND_LABEL,
+              type: "image/png",
+            },
+          ],
     },
     twitter: {
       card: "summary_large_image",

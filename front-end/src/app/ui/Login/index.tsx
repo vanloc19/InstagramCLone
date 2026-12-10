@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Eye, EyeOff, Heart, Star } from "lucide-react";
 import LoginGoogle from "@/components/LoginGoogle";
+import ImagelyfeLogo from "@/components/ImagelyfeLogo";
 import styles from "./Login.module.scss";
 
 interface LoginProps {
@@ -34,15 +35,14 @@ export default function Login({
       {/* Left showcase column */}
       <section
         className={styles.leftColumn}
-        aria-label="Giới thiệu Instagram-clone"
+        aria-label="Giới thiệu Imagelyfe"
       >
         <div className={styles.brandMark}>
-          <Image
-            src="/Images/instagram.png"
-            alt="Instagram-clone"
-            width={56}
-            height={56}
-            priority
+          <ImagelyfeLogo
+            variant="full"
+            iconSize={38}
+            fontSize="2.15rem"
+            gap={10}
           />
         </div>
 
@@ -115,16 +115,10 @@ export default function Login({
       <section className={styles.rightColumn}>
         <div className={styles.authBox}>
           <div className={styles.mobileBrand}>
-            <Image
-              src="/Images/instagram.png"
-              alt="Instagram-clone"
-              width={56}
-              height={56}
-              priority
-            />
+            <ImagelyfeLogo variant="boxed-icon" boxSize={60} iconSize={38} />
           </div>
 
-          <h2 className={styles.formHeading}>Đăng nhập vào Instagram-clone</h2>
+          <h2 className={styles.formHeading}>Đăng nhập vào Imagelyfe</h2>
 
           <div className={styles.formFields}>
             <div className={styles.inputWrap}>

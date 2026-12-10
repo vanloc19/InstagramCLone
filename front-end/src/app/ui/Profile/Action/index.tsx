@@ -169,7 +169,7 @@ export default function Action({
                     onClick={() =>
                       dispatch(resetUserActionState(userIdForAction))
                     }
-                    className="ml-2 px-1.5 py-0.5 rounded border border-[#5e646d] text-[#f5f5f5] cursor-pointer"
+                    className="ml-2 px-1.5 py-0.5 rounded border border-[var(--ig-input-border-secondary)] text-[var(--ig-primary-text)] cursor-pointer"
                   >
                     Bỏ qua
                   </button>

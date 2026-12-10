@@ -53,7 +53,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  color: #ffffff;
+  color: var(--ig-primary-text);
   font-size: 16px;
   font-weight: 600;
   margin-bottom: 12px;
@@ -311,5 +311,15 @@
   &:hover {
     background-color: rgba(255, 255, 255, 0.09);
     border-color: #4b535e;
+  }
+
+  :global(html[data-theme="light"]) & {
+    border-color: #dbdbdb;
+    background: #fafafa;
+
+    &:hover {
+      background-color: #efefef;
+      border-color: #c7c7c7;
+    }
   }
 }

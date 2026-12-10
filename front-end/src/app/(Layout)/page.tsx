@@ -33,21 +33,21 @@ export default async function HomePage() {
       {!initialHasSession && (
         <nav
           className="sr-only"
-          aria-label="Khám phá nội dung công khai trên Insstagramz"
+          aria-label="Khám phá nội dung nổi bật trên Imagelyfe"
         >
-          <h1>{SITE_NAME} — Mạng xã hội chia sẻ ảnh, video, Reels và Story</h1>
+          <h1>{SITE_NAME} - Mạng xã hội chia sẻ ảnh, video ngắn Reels & Story</h1>
           <ul>
             <li>
-              <Link href="/explore">Khám phá ảnh và video nổi bật</Link>
+              <Link href="/explore">Khám phá ảnh đẹp và video xu hướng trên Imagelyfe</Link>
             </li>
             <li>
-              <Link href="/posts">Danh sách bài viết công khai</Link>
+              <Link href="/posts">Thư viện bài viết công khai mới nhất</Link>
             </li>
             <li>
-              <Link href="/reels">Xem video ngắn Reels công khai</Link>
+              <Link href="/reels">Xem video ngắn Reels giải trí mỗi ngày</Link>
             </li>
             <li>
-              <Link href="/accounts/register">Tạo tài khoản mới</Link>
+              <Link href="/accounts/register">Đăng ký tài khoản Imagelyfe miễn phí</Link>
             </li>
             {featuredUsers.map((user) => (
               <li key={user.username}>

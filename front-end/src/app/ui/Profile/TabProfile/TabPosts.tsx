@@ -216,22 +216,22 @@ export default function TabPosts({ user }: { user: User }) {
           </div>
         ) : expectedCount === 0 ? (
           <div className="flex flex-col justify-center items-center text-center p-10">
-            <div className="text-gray-400 mb-4">
+            <div className="text-[var(--ig-secondary-text)] mb-4">
               <Camera size={50} />
             </div>
-            <h2 className="text-xl font-semibold text-white">Chưa có bài viết</h2>
-            <p className="text-gray-400">
+            <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">Chưa có bài viết</h2>
+            <p className="text-[var(--ig-secondary-text)]">
               Khi người dùng chia sẻ ảnh hoặc video, bài viết sẽ hiển thị tại đây
             </p>
           </div>
         ) : null
       ) : posts.length === 0 ? (
         <div className="flex flex-col justify-center items-center text-center p-10">
-          <div className="text-gray-400 mb-4">
+          <div className="text-[var(--ig-secondary-text)] mb-4">
             <Camera size={50} />
           </div>
-          <h2 className="text-xl font-semibold text-white">Chưa có bài viết</h2>
-          <p className="text-gray-400">
+          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">Chưa có bài viết</h2>
+          <p className="text-[var(--ig-secondary-text)]">
             Khi người dùng chia sẻ ảnh hoặc video, bài viết sẽ hiển thị tại đây
           </p>
         </div>

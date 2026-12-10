@@ -100,8 +100,8 @@ export const CommentItem = memo(({
 
   const rowHighlightStyle: React.CSSProperties = isHighlighted
     ? {
-        backgroundColor: "rgba(255, 255, 255, 0.065)",
-        boxShadow: "inset 2px 0 0 rgba(245, 245, 245, 0.45)",
+        backgroundColor: "var(--ig-comment-highlight-bg)",
+        boxShadow: "inset 2px 0 0 var(--ig-comment-highlight-accent)",
         borderRadius: "10px",
         padding: "8px 10px",
         margin: isReply ? "-6px -10px -6px -8px" : "-6px -10px",
@@ -147,7 +147,7 @@ export const CommentItem = memo(({
               top: "0",
               width: "14px",
               height: "18px",
-              borderBottom: "2px solid rgba(255,255,255,0.16)",
+              borderBottom: "2px solid var(--ig-comment-tree-branch)",
               borderBottomLeftRadius: "8px",
             }}
           />
@@ -167,7 +167,7 @@ export const CommentItem = memo(({
             onClick={() => handleUserClick(comment.author.username)}
           >
             <Image
-              src={comment.author.profilePicture || "/Images/instagram.png"}
+              src={comment.author.profilePicture || "/Images/imagelyfe-icon.png"}
               alt={comment.author.username}
               width={avatarSize}
               height={avatarSize}
@@ -175,7 +175,7 @@ export const CommentItem = memo(({
               style={{
                 width: avatarSize,
                 height: avatarSize,
-                border: "1px solid rgba(255,255,255,0.12)",
+                border: "1px solid var(--ig-border-light)",
               }}
             />
           </div>
@@ -339,7 +339,7 @@ export const CommentItem = memo(({
             top: "0",
             width: "16px",
             height: "24px",
-            borderBottom: "2px solid rgba(255,255,255,0.16)",
+            borderBottom: "2px solid var(--ig-comment-tree-branch)",
             borderBottomLeftRadius: "8px",
           }}
         />
@@ -352,7 +352,7 @@ export const CommentItem = memo(({
           onClick={() => handleUserClick(comment.author.username)}
         >
           <Image
-            src={comment.author.profilePicture || "/Images/instagram.png"}
+            src={comment.author.profilePicture || "/Images/imagelyfe-icon.png"}
             alt={comment.author.username}
             width={isReply ? 32 : 40}
             height={isReply ? 32 : 40}
@@ -360,7 +360,7 @@ export const CommentItem = memo(({
             style={{
               width: isReply ? 32 : 40,
               height: isReply ? 32 : 40,
-              border: "1px solid rgba(255,255,255,0.18)",
+              border: "1px solid var(--ig-border-light)",
             }}
           />
         </div>

@@ -10,17 +10,15 @@ import { fetchPublicPostsDirectory } from "@/lib/postSeo";
 import ExploreUi from "@/app/ui/Explore";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Danh sách bài viết nổi bật",
+  title: "Bài viết nổi bật từ cộng đồng",
   description:
-    "Xem đầy đủ danh sách bài viết ảnh, carousel và video công khai mới nhất từ cộng đồng Insstagramz (Instagram Clone).",
+    "Cập nhật nhanh bộ sưu tập ảnh, album khoảnh khắc và video công khai mới nhất từ bạn bè và các nhà sáng tạo trên Imagelyfe.",
   path: "/posts",
   keywords: [
-    "bài viết",
-    "posts",
-    "insstagramz",
-    "instagram clone",
-    "ảnh và video công khai",
-    "cộng đồng",
+    "bài viết Imagelyfe",
+    "ảnh công khai",
+    "album khoảnh khắc",
+    "video cộng đồng",
   ],
 });
 

@@ -1,10 +1,79 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, Monitor, Moon, Sun } from "lucide-react";
 import { useUser } from "@/app/hooks/useUser";
 import { updateProfile } from "@/server/user";
+import { useTheme, type ThemePreference } from "@/contexts/ThemeContext";
 import styles from "./Setting.module.scss";
+
+export function AppearanceContent() {
+  const { preference, resolvedTheme, setPreference } = useTheme();
+
+  const options: {
+    value: ThemePreference;
+    title: string;
+    subtitle: string;
+    icon: typeof Monitor;
+  }[] = [
+    {
+      value: "system",
+      title: "Theo thiết bị",
+      subtitle: `Tự động đồng bộ theo hệ điều hành (hiện tại: ${
+        resolvedTheme === "light" ? "Sáng" : "Tối"
+      })`,
+      icon: Monitor,
+    },
+    {
+      value: "light",
+      title: "Chế độ sáng",
+      subtitle: "Nền trắng tinh gọn, rõ nét vào ban ngày",
+      icon: Sun,
+    },
+    {
+      value: "dark",
+      title: "Chế độ tối",
+      subtitle: "Nền tối dịu mắt chuẩn Imagelyfe",
+      icon: Moon,
+    },
+  ];
+
+  return (
+    <div className={styles.formStack}>
+      <p className={styles.helperText}>
+        Chọn chế độ hiển thị cho Imagelyfe hoặc để ứng dụng tự động đi theo cài
+        đặt thiết bị của bạn.
+      </p>
+      {options.map((opt) => {
+        const active = preference === opt.value;
+        const Icon = opt.icon;
+        return (
+          <button
+            key={opt.value}
+            type="button"
+            onClick={() => setPreference(opt.value)}
+            className={`${styles.radioCard} ${
+              active ? styles.radioCardActive : ""
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <Icon size={20} className="shrink-0" />
+              <div>
+                <p className={styles.toggleTitle}>{opt.title}</p>
+                <p className={styles.toggleDesc}>{opt.subtitle}</p>
+              </div>
+            </div>
+            <span
+              className={`${styles.radioDot} ${
+                active ? styles.radioDotActive : ""
+              }`}
+            />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function LanguageContent() {
   const { user, updateCurrentUser } = useUser();
@@ -156,9 +225,9 @@ export function HelpContent() {
             >
               <span>{item.q}</span>
               {isOpen ? (
-                <ChevronUp size={18} className="text-[#a8a8a8] shrink-0" />
+                <ChevronUp size={18} className="text-[var(--ig-secondary-text)] shrink-0" />
               ) : (
-                <ChevronDown size={18} className="text-[#a8a8a8] shrink-0" />
+                <ChevronDown size={18} className="text-[var(--ig-secondary-text)] shrink-0" />
               )}
             </button>
             {isOpen && <div className={styles.faqBody}>{item.a}</div>}
@@ -186,25 +255,25 @@ export function AboutContent() {
           Thông tin tài khoản
         </p>
         <div className="space-y-3 text-sm">
-          <div className="flex justify-between gap-4 py-1 border-b border-[#262626]">
-            <span className="text-[#a8a8a8]">Tên người dùng</span>
-            <span className="font-semibold text-[#f5f5f5]">
+          <div className="flex justify-between gap-4 py-1 border-b border-[var(--ig-separator)]">
+            <span className="text-[var(--ig-secondary-text)]">Tên người dùng</span>
+            <span className="font-semibold text-[var(--ig-primary-text)]">
               {user?.username || "—"}
             </span>
           </div>
-          <div className="flex justify-between gap-4 py-1 border-b border-[#262626]">
-            <span className="text-[#a8a8a8]">Ngày tham gia</span>
-            <span className="text-[#f5f5f5]">{joinedDate}</span>
+          <div className="flex justify-between gap-4 py-1 border-b border-[var(--ig-separator)]">
+            <span className="text-[var(--ig-secondary-text)]">Ngày tham gia</span>
+            <span className="text-[var(--ig-primary-text)]">{joinedDate}</span>
           </div>
-          <div className="flex justify-between gap-4 py-1 border-b border-[#262626]">
-            <span className="text-[#a8a8a8]">Quyền riêng tư</span>
-            <span className="text-[#f5f5f5]">
+          <div className="flex justify-between gap-4 py-1 border-b border-[var(--ig-separator)]">
+            <span className="text-[var(--ig-secondary-text)]">Quyền riêng tư</span>
+            <span className="text-[var(--ig-primary-text)]">
               {user?.isPrivate ? "Riêng tư" : "Công khai"}
             </span>
           </div>
           <div className="flex justify-between gap-4 py-1">
-            <span className="text-[#a8a8a8]">Trạng thái xác minh</span>
-            <span className="text-[#f5f5f5]">
+            <span className="text-[var(--ig-secondary-text)]">Trạng thái xác minh</span>
+            <span className="text-[var(--ig-primary-text)]">
               {user?.checkMark ? "Đã xác minh" : "Chưa xác minh"}
             </span>
           </div>
@@ -212,10 +281,10 @@ export function AboutContent() {
       </div>
 
       <div className={styles.card}>
-        <p className={styles.toggleTitle}>Instagram Web</p>
+        <p className={styles.toggleTitle}>Imagelyfe Web</p>
         <p className={styles.toggleDesc}>
-          Giao diện tối chuẩn Instagram 2026 hỗ trợ đăng bài nhiều ảnh, bộ lọc
-          màu, tin nhắn trực tiếp và đồng bộ hồ sơ theo thời gian thực.
+          Giao diện sáng/tối chuẩn Imagelyfe 2026 hỗ trợ đăng bài nhiều ảnh, bộ
+          lọc màu, tin nhắn trực tiếp và đồng bộ hồ sơ theo thời gian thực.
         </p>
       </div>
     </div>

@@ -147,7 +147,7 @@ export default function ShortenCaption({
           </span>
           <button
             onClick={toggleExpanded}
-            className="text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors  inline"
+            className="text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors  inline"
             style={{
               fontWeight: "normal",
               alignItems: "flex-end",
@@ -167,7 +167,7 @@ export default function ShortenCaption({
               <br />
               <button
                 onClick={toggleExpanded}
-                className="text-[#a8a8a8] hover:text-[#f5f5f5] transition-colors"
+                className="text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors"
                 style={{
                   fontWeight: "normal",
                   padding: "0",

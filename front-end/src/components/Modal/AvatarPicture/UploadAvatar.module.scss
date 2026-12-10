@@ -17,11 +17,11 @@
 .dialog {
   width: 100%;
   max-width: 400px;
-  background-color: #212328;
+  background-color: var(--ig-elevated-background);
   border-radius: 14px;
   overflow: hidden;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   animation: igDialogPopIn 190ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -43,7 +43,7 @@
   font-size: 20px;
   font-weight: 400;
   line-height: 25px;
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
 }
 
 .statusRow {
@@ -51,7 +51,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #a8a8a8;
+  color: var(--ig-secondary-text);
   margin-top: 2px;
 }
 
@@ -59,8 +59,8 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  border-top-color: #f5f5f5;
+  border: 2px solid var(--ig-border-light);
+  border-top-color: var(--ig-primary-text);
   animation: igSpin 650ms linear infinite;
 }
 
@@ -82,7 +82,7 @@
   min-height: 48px;
   padding: 12px 16px;
   border: 0;
-  border-top: 1px solid #363636;
+  border-top: 1px solid var(--ig-elevated-separator);
   background: transparent;
   font-size: 14px;
   line-height: 18px;
@@ -93,11 +93,11 @@
   transition: background-color 140ms ease, opacity 140ms ease;
 
   &:hover:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.06);
+    background-color: var(--ig-hover-subtle);
   }
 
   &:active:not(:disabled) {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: var(--ig-hover-overlay);
   }
 
   &:disabled {
@@ -117,7 +117,7 @@
 }
 
 .cancelBtn {
-  color: #f5f5f5;
+  color: var(--ig-primary-text);
   font-weight: 400;
 }
 

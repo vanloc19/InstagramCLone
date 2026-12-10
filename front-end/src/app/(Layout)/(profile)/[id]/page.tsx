@@ -33,7 +33,7 @@ export async function generateMetadata({
     const canonicalPath = `/${encodeURIComponent(decodedId)}`;
     return {
       title: `Trang cá nhân @${decodedId}`,
-      description: `Xem trang cá nhân, ảnh và video trên ${SITE_NAME} (Instagram Clone).`,
+      description: `Xem trang cá nhân, ảnh và video trên ${SITE_NAME}.`,
       alternates: { canonical: canonicalPath },
       robots: {
         index: false,
@@ -53,7 +53,7 @@ export async function generateMetadata({
     160
   );
 
-  const primaryImage = profile.profilePicture || "/og-image.png";
+  const primaryImage = profile.profilePicture || `${siteUrl}/icon-app-dark.png`;
 
   return {
     title: pageTitle,
@@ -78,17 +78,18 @@ export async function generateMetadata({
       title: `${pageTitle} • ${SITE_NAME}`,
       description,
       username,
-      images: [
-        ...(profile.profilePicture
-          ? [{ url: profile.profilePicture, alt: `${displayName} (@${username})` }]
-          : []),
-        {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
-          alt: SITE_BRAND_LABEL,
-        },
-      ],
+      images: profile.profilePicture
+        ? [{ url: profile.profilePicture, alt: `${displayName} (@${username})` }]
+        : [
+            {
+              url: `${siteUrl}/icon-app-dark.png`,
+              secureUrl: `${siteUrl}/icon-app-dark.png`,
+              width: 1024,
+              height: 1024,
+              alt: SITE_BRAND_LABEL,
+              type: "image/png",
+            },
+          ],
     },
     twitter: {
       card: "summary_large_image",

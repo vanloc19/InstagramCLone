@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-const DEFAULT_PROD_URL = "https://insstagramz.vercel.app";
+const DEFAULT_PROD_URL = "https://imagelyfe.vercel.app";
 
 export function getSiteUrl(): string {
   const raw = (
@@ -18,33 +18,37 @@ export function serializeJsonLd(data: unknown): string {
 }
 
 export const SITE_NAME = (
-  process.env.NEXT_PUBLIC_SITE_NAME || "Insstagramz"
+  process.env.NEXT_PUBLIC_SITE_NAME || "Imagelyfe"
 ).trim();
 export const SITE_BRAND_LABEL = SITE_NAME;
 
 export const DEFAULT_SEO_TITLE =
-  "Insstagramz — Instagram Clone | Chia sẻ ảnh, video, Reels & tin nhắn";
+  "Imagelyfe - Mạng xã hội chia sẻ ảnh, video ngắn Reels & Story";
+
+export const OG_HOME_TITLE = "Imagelyfe - Mạng xã hội";
 
 export const DEFAULT_SEO_DESCRIPTION =
-  "Insstagramz (Instagram Clone) — Mạng xã hội chia sẻ ảnh, video ngắn Reels, Story, trang cá nhân công khai và nhắn tin trực tuyến trên nền tảng web Next.js.";
+  "Imagelyfe là mạng xã hội chia sẻ ảnh đẹp, video ngắn Reels, Story 24h và nhắn tin trực tuyến miễn phí. Kết nối bạn bè, lưu giữ khoảnh khắc và khám phá xu hướng mới mỗi ngày ngay trên web.";
 
 export const SEO_KEYWORDS: string[] = [
-  "Insstagramz",
-  "insstagramz.vercel.app",
-  "Instagram Clone",
-  "Instagram-clone",
-  "Instagram Web Clone",
-  "Instagram Reels",
-  "xem ảnh Instagram Clone",
-  "xem video ngắn Reels",
-  "chia sẻ ảnh",
-  "chia sẻ video",
-  "mạng xã hội ảnh",
-  "mạng xã hội chia sẻ hình ảnh và video",
-  "nhắn tin trực tuyến",
-  "Next.js Instagram Clone",
-  "photo sharing web app",
-  "video reels social network",
+  "Imagelyfe",
+  "Imagelyfe mạng xã hội",
+  "imagelyfe.vercel.app",
+  "mạng xã hội chia sẻ ảnh",
+  "mạng xã hội chia sẻ video",
+  "video ngắn Reels",
+  "xem Reels online",
+  "chia sẻ khoảnh khắc",
+  "Story 24h",
+  "đăng ảnh đẹp",
+  "nhắn tin trực tuyến miễn phí",
+  "gọi video trực tuyến",
+  "khám phá xu hướng",
+  "cộng đồng sáng tạo",
+  "Imagelyfe Web",
+  "Imagelyfe Reels",
+  "photo sharing social network",
+  "short video reels platform",
 ];
 
 export const sharedViewport: Viewport = {
@@ -53,9 +57,9 @@ export const sharedViewport: Viewport = {
   maximumScale: 5,
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#0c1014" },
-    { media: "(prefers-color-scheme: light)", color: "#0c1014" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
   ],
-  colorScheme: "dark",
+  colorScheme: "dark light",
 };
 
 function buildVerification(): Metadata["verification"] | undefined {
@@ -105,16 +109,16 @@ export function createBaseMetadata(): Metadata {
     },
     icons: {
       icon: [
-        { url: "/favicon.ico?v=2", sizes: "any" },
-        { url: "/icon-32.png?v=2", sizes: "32x32", type: "image/png" },
-        { url: "/icon-48.png?v=2", sizes: "48x48", type: "image/png" },
-        { url: "/icon-96.png?v=2", sizes: "96x96", type: "image/png" },
-        { url: "/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
-        { url: "/icon-512.png?v=2", sizes: "512x512", type: "image/png" },
+        { url: "/favicon.ico?v=3", sizes: "any" },
+        { url: "/icon-32.png?v=3", sizes: "32x32", type: "image/png" },
+        { url: "/icon-48.png?v=3", sizes: "48x48", type: "image/png" },
+        { url: "/icon-96.png?v=3", sizes: "96x96", type: "image/png" },
+        { url: "/icon-192.png?v=3", sizes: "192x192", type: "image/png" },
+        { url: "/icon-512.png?v=3", sizes: "512x512", type: "image/png" },
       ],
-      shortcut: ["/favicon.ico?v=2"],
+      shortcut: ["/favicon.ico?v=3"],
       apple: [
-        { url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" },
+        { url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" },
       ],
     },
     manifest: "/manifest.webmanifest",
@@ -122,23 +126,17 @@ export function createBaseMetadata(): Metadata {
       type: "website",
       locale: "vi_VN",
       alternateLocale: ["en_US"],
-      url: siteUrl,
+      url: `${siteUrl}/`,
       siteName: SITE_BRAND_LABEL,
-      title: DEFAULT_SEO_TITLE,
+      title: OG_HOME_TITLE,
       description: DEFAULT_SEO_DESCRIPTION,
       images: [
         {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
-          alt: DEFAULT_SEO_TITLE,
-          type: "image/png",
-        },
-        {
-          url: "/og-square.png",
-          width: 1200,
-          height: 1200,
-          alt: SITE_BRAND_LABEL,
+          url: `${siteUrl}/icon-app-dark.png`,
+          secureUrl: `${siteUrl}/icon-app-dark.png`,
+          width: 1024,
+          height: 1024,
+          alt: "Imagelyfe - Mạng xã hội chia sẻ ảnh, video ngắn Reels và Story",
           type: "image/png",
         },
       ],
@@ -149,10 +147,13 @@ export function createBaseMetadata(): Metadata {
       description: DEFAULT_SEO_DESCRIPTION,
       images: [
         {
-          url: "/og-image.png",
+          url: `${siteUrl}/og-image.png`,
           alt: DEFAULT_SEO_TITLE,
         },
       ],
+    },
+    other: {
+      "og:logo": `${siteUrl}/icon-app-dark.png`,
     },
     robots: {
       index: true,
@@ -206,17 +207,18 @@ export function createPageMetadata({
       description,
       images: [
         {
-          url: "/og-image.png",
-          width: 1200,
-          height: 630,
+          url: `${siteUrl}/icon-app-dark.png`,
+          secureUrl: `${siteUrl}/icon-app-dark.png`,
+          width: 1024,
+          height: 1024,
           alt: fullTitle,
           type: "image/png",
         },
         {
-          url: "/og-square.png",
+          url: `${siteUrl}/og-image.png`,
           width: 1200,
-          height: 1200,
-          alt: SITE_BRAND_LABEL,
+          height: 630,
+          alt: fullTitle,
           type: "image/png",
         },
       ],
@@ -225,7 +227,7 @@ export function createPageMetadata({
       card: "summary_large_image",
       title: fullTitle,
       description,
-      images: ["/og-image.png"],
+      images: [`${siteUrl}/og-image.png`],
     },
     ...(noIndex
       ? {

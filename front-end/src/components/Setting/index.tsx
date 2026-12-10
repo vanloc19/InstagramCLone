@@ -8,13 +8,18 @@ import AccountContent from "./AccountContent";
 import PrivacyContent from "./PrivacyContent";
 import SecurityContent from "./SecurityContent";
 import NotificationsContent from "./NotificationsContent";
-import { LanguageContent, HelpContent, AboutContent } from "./ExtraTabs";
+import {
+  AppearanceContent,
+  LanguageContent,
+  HelpContent,
+  AboutContent,
+} from "./ExtraTabs";
 import { tabs, SettingTab } from "./tab";
 import useLogout from "@/app/hooks/useLogout";
 import styles from "./Setting.module.scss";
 
 const GROUP_LABELS: { key: SettingTab["group"]; label: string }[] = [
-  { key: "use", label: "Cách bạn dùng Instagram" },
+  { key: "use", label: "Cách bạn dùng Imagelyfe" },
   { key: "audience", label: "Ai có thể xem nội dung của bạn" },
   { key: "app", label: "Ứng dụng và file phương tiện của bạn" },
   { key: "support", label: "Thông tin khác và hỗ trợ" },
@@ -73,6 +78,8 @@ export default function Setting() {
         return <PrivacyContent />;
       case "security":
         return <SecurityContent />;
+      case "appearance":
+        return <AppearanceContent />;
       case "language":
         return <LanguageContent />;
       case "help":
@@ -91,18 +98,18 @@ export default function Setting() {
         <button
           type="button"
           onClick={() => router.back()}
-          className="text-[#f5f5f5] p-1"
+          className="text-[var(--ig-primary-text)] p-1"
           aria-label="Quay lại"
         >
           <ArrowLeft size={22} />
         </button>
-        <h1 className="text-[16px] font-semibold text-[#f5f5f5] truncate">
+        <h1 className="text-[16px] font-semibold text-[var(--ig-primary-text)] truncate">
           {activeTabMeta?.label || "Cài đặt"}
         </h1>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className="text-[#f5f5f5] p-1"
+          className="text-[var(--ig-primary-text)] p-1"
           aria-label="Mở menu cài đặt"
         >
           <Menu size={22} />
@@ -214,7 +221,7 @@ export default function Setting() {
         )}
 
         {filteredTabs.length === 0 && (
-          <p className="text-xs text-[#a8a8a8] px-3 py-4 text-center">
+          <p className="text-xs text-[var(--ig-secondary-text)] px-3 py-4 text-center">
             Không tìm thấy mục cài đặt phù hợp.
           </p>
         )}
@@ -249,7 +256,7 @@ export default function Setting() {
                 Đăng xuất khỏi tài khoản?
               </h3>
               <p className={styles.logoutSubtitle}>
-                Bạn sẽ cần đăng nhập lại để tiếp tục sử dụng Instagram.
+                Bạn sẽ cần đăng nhập lại để tiếp tục sử dụng Imagelyfe.
               </p>
               {logoutError && (
                 <p className="mt-3 text-xs text-[#ed4956]">{logoutError}</p>

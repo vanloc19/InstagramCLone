@@ -56,6 +56,13 @@
   @media (max-width: 768px) {
     display: block;
   }
+
+  :global(html[data-theme="light"]) & {
+    background-color: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--ig-separator);
+  }
 }
 
 .headerContent {

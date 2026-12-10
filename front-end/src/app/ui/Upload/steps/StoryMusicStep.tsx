@@ -636,7 +636,7 @@ export default function StoryMusicStep({
                   type="button"
                   onClick={() => setMusicQuery("")}
                   aria-label="Xóa tìm kiếm"
-                  className="text-neutral-400 hover:text-white"
+                  className="text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)]"
                 >
                   <X size={13} />
                 </button>
@@ -656,7 +656,7 @@ export default function StoryMusicStep({
                   />
                 ) : (
                   <div className={styles.trackThumbWrap}>
-                    <Music size={16} color="#fff" />
+                    <Music size={16} color="currentColor" />
                   </div>
                 )}
                 <div className={styles.selectedMeta}>
@@ -868,7 +868,7 @@ export default function StoryMusicStep({
                     >
                       {isPlaying ? <Pause size={12} /> : <Play size={12} />}
                     </button>
-                    {isSelected && <Check size={15} color="#f5f5f5" />}
+                    {isSelected && <Check size={15} color="var(--ig-primary-text)" />}
                   </div>
                 );
               })

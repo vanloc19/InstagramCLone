@@ -325,7 +325,7 @@ export default function MessageList({
                               className="object-cover"
                             />
                           ) : (
-                            <div className="w-full h-full bg-[#25292e] flex items-center justify-center text-xs text-[#f5f5f5]">
+                            <div className="w-full h-full bg-[var(--ig-secondary-background)] flex items-center justify-center text-xs text-[var(--ig-primary-text)]">
                               {(sender?.username || "?").charAt(0).toUpperCase()}
                             </div>
                           )}
@@ -335,7 +335,7 @@ export default function MessageList({
                       ))}
 
                     <div className={`flex-1 ${styles.action}`}>
-                      {showSenderName && <small className="block text-xs text-[#a8a8a8] mb-1 ml-2">{sender?.username}</small>}
+                      {showSenderName && <small className="block text-xs text-[var(--ig-secondary-text)] mb-1 ml-2">{sender?.username}</small>}
                       <div
                         className={`${styles.messageActions} ${
                           isCurrentUser
@@ -488,7 +488,7 @@ export default function MessageList({
                           >
                             {!msg.isRecalled && msg.storyReply && (
                               <p
-                                className={`text-[12px] text-[#a8a8a8] font-medium px-1 ${
+                                className={`text-[12px] text-[var(--ig-secondary-text)] font-medium px-1 ${
                                   isCurrentUser ? "text-right" : "text-left"
                                 }`}
                               >
@@ -645,7 +645,7 @@ export default function MessageList({
                                 <div
                                   title={tooltipTime}
                                   className={`message-bubble ${
-                                    isCurrentUser ? "bg-[#4a5df9]" : "bg-[#25292e]"
+                                    isCurrentUser ? "bg-[#4a5df9]" : "bg-[var(--ig-incoming-message-bubble)]"
                                   } px-3 py-2 inline-block max-w-full w-fit`}
                                   style={{
                                     zIndex: 2,
@@ -676,7 +676,7 @@ export default function MessageList({
                                   }}
                                 >
                                   <p
-                                    className={`${styles.text} text-white ${preview ? 'text-[15px]' : 'text-base'} leading-[22px]`}
+                                    className={`${styles.text} ${isCurrentUser ? "text-white" : "text-[var(--ig-primary-text)]"} ${preview ? 'text-[15px]' : 'text-base'} leading-[22px]`}
                                   >
                                     <MentionText
                                       text={msg.message}

@@ -66,12 +66,6 @@
   opacity: 0.96;
   transition: opacity 150ms ease;
 
-  svg {
-    width: 103px;
-    height: 29px;
-    display: block;
-  }
-
   &:hover {
     opacity: 0.8;
   }

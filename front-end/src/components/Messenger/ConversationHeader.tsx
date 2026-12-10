@@ -31,7 +31,7 @@ export default function ConversationHeader({
 }) {
   return (
     <header
-      className={`flex justify-between items-center p-4 border-b border-[#262626] ${styles.chatHeader}`}
+      className={`flex justify-between items-center p-4 border-b border-[var(--ig-separator)] ${styles.chatHeader}`}
       onDragStart={(event) => event.preventDefault()}
     >
       <div className="flex items-center min-w-0 flex-1">
@@ -67,7 +67,7 @@ export default function ConversationHeader({
               >
                 <span className="truncate">{title}</span>
                 {showMobileChevron && (
-                  <ChevronRight className="w-4 h-4 text-[#a8a8a8] flex-shrink-0 md:hidden" aria-hidden="true" />
+                  <ChevronRight className="w-4 h-4 text-[var(--ig-secondary-text)] flex-shrink-0 md:hidden" aria-hidden="true" />
                 )}
               </button>
             ) : (
