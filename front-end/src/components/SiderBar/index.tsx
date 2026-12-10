@@ -495,10 +495,11 @@ function SiderBarComponent() {
             overflowItems={overflowNavItems}
           />
         )}
-        {isUploadPostOpen && (
-          <UploadPost onClose={() => setIsUploadPostOpen(false)} />
-        )}
       </aside>
+
+      {isUploadPostOpen && (
+        <UploadPost onClose={() => setIsUploadPostOpen(false)} />
+      )}
 
       <SlidePanel
         isOpen={isSearchOpen}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, ChangeEvent, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { createPost } from "@/server/posts";
 import UploadPostUi, { type PostVideoEditConfig } from "@/app/ui/Upload";
 import LoadingComponent from "@/components/Loading/LoadingComponent";
@@ -701,7 +702,7 @@ export default function UploadPost({
   const activeVideoConfig =
     videoEditConfigs[currentIndex] || createDefaultVideoConfig(null);
 
-  return (
+  const content = (
     <>
       {showUi && !showLoading && (
         <UploadPostUi
@@ -788,4 +789,10 @@ export default function UploadPost({
       )}
     </>
   );
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(content, document.body);
 }
