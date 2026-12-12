@@ -274,7 +274,7 @@ export const getCommentsListForItem = async (
     }
   }
 
-  // Sắp xếp replies tăng dần theo thời gian (như Instagram)
+  // Sắp xếp replies tăng dần theo thời gian (như ImageLyfe)
   const sortRepliesAsc = (replies) => {
     replies.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
     replies.forEach((r) => {
@@ -340,11 +340,11 @@ export const getCommentsListForItem = async (
   let rawSeedSlice =
     mappedField === "post" && neededFromSeeds > 0
       ? getSeedCommentsSliceForPost(
-          itemId,
-          postContext,
-          seedStart,
-          neededFromSeeds
-        )
+        itemId,
+        postContext,
+        seedStart,
+        neededFromSeeds
+      )
       : [];
 
   // If focusing a seed thread on page 0, ensure that exact seed thread is pinned at index 0
@@ -383,9 +383,9 @@ export const getCommentsListForItem = async (
   const virtualLikesDocs =
     seedIdsInSlice.length > 0
       ? await VirtualInteraction.find({
-          targetType: "comment",
-          targetId: { $in: seedIdsInSlice },
-        }).lean()
+        targetType: "comment",
+        targetId: { $in: seedIdsInSlice },
+      }).lean()
       : [];
   const virtualLikesMap = new Map(
     virtualLikesDocs.map((d) => [d.targetId, d.likes || []])

@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
@@ -70,7 +76,7 @@ export default function HighlightViewerModal({
 }: HighlightViewerModalProps) {
   const router = useRouter();
   const [albumIdx, setAlbumIdx] = useState(
-    Math.max(0, Math.min(highlights.length - 1, initialAlbumIndex))
+    Math.max(0, Math.min(highlights.length - 1, initialAlbumIndex)),
   );
   const [slideIdx, setSlideIdx] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -92,7 +98,11 @@ export default function HighlightViewerModal({
 
   // Mobile interactive horizontal swipe state
   const [dragX, setDragX] = useState(0);
-  const touchStartRef = useRef<{ x: number; y: number; locked: "x" | "y" | null } | null>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    locked: "x" | "y" | null;
+  } | null>(null);
 
   const elapsedImageMsRef = useRef(0);
   const lastTickRef = useRef<number | null>(null);
@@ -124,7 +134,8 @@ export default function HighlightViewerModal({
   const item = items[slideIdx];
   const slideKey = `${album?._id || albumIdx}:${item?._id || slideIdx}`;
   const isLiked = Boolean(likedSlides[slideKey]);
-  const effectivePaused = paused || isInputFocused || showMoreMenu || dragX !== 0;
+  const effectivePaused =
+    paused || isInputFocused || showMoreMenu || dragX !== 0;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -150,7 +161,7 @@ export default function HighlightViewerModal({
       setShowMoreMenu(false);
       setPaused(false);
     },
-    [highlights.length]
+    [highlights.length],
   );
 
   const goNext = useCallback(() => {
@@ -275,8 +286,9 @@ export default function HighlightViewerModal({
   }, [albumIdx, slideIdx, item, effectivePaused, goNext]);
 
   const compatibleVideoSrc = useMemo(
-    () => (item?.mediaType === "video" ? getCompatibleVideoUrl(item.media) : ""),
-    [item?.media, item?.mediaType]
+    () =>
+      item?.mediaType === "video" ? getCompatibleVideoUrl(item.media) : "",
+    [item?.media, item?.mediaType],
   );
 
   // Mobile touch-swipe between Highlight albums with live finger tracking
@@ -331,7 +343,8 @@ export default function HighlightViewerModal({
   if (!album || !item) return null;
 
   const canGoPrev = slideIdx > 0 || albumIdx > 0;
-  const canGoNext = slideIdx < items.length - 1 || albumIdx < highlights.length - 1;
+  const canGoNext =
+    slideIdx < items.length - 1 || albumIdx < highlights.length - 1;
   const activeAge = formatRelativeAge(item.createdAt || album.createdAt);
 
   const handleSendReply = async (e?: React.FormEvent) => {
@@ -558,7 +571,8 @@ export default function HighlightViewerModal({
                         fill
                         sizes="56px"
                         unoptimized={
-                          hlCover.startsWith("data:") || hlCover.startsWith("blob:")
+                          hlCover.startsWith("data:") ||
+                          hlCover.startsWith("blob:")
                         }
                         className="object-cover"
                       />
@@ -589,7 +603,10 @@ export default function HighlightViewerModal({
                         const isCurrentSlide = sIdx === slideIdx;
                         const isNeighborSlide = Math.abs(sIdx - slideIdx) === 1;
                         return (
-                          <div key={sl._id || sIdx} className={styles.slideItem}>
+                          <div
+                            key={sl._id || sIdx}
+                            className={styles.slideItem}
+                          >
                             {isCurrentSlide ? (
                               sl.mediaType === "video" ? (
                                 <video
@@ -605,7 +622,9 @@ export default function HighlightViewerModal({
                                   onTimeUpdate={(e) => {
                                     const v = e.currentTarget;
                                     if (v.duration > 0) {
-                                      setProgress(Math.min(1, v.currentTime / v.duration));
+                                      setProgress(
+                                        Math.min(1, v.currentTime / v.duration),
+                                      );
                                     }
                                   }}
                                   onEnded={goNext}
@@ -640,7 +659,9 @@ export default function HighlightViewerModal({
                   </div>
 
                   {/* Active HUD (fades in smoothly as card expands into center) */}
-                  <div className={`${styles.activeHud} ${styles.activeHudVisible}`}>
+                  <div
+                    className={`${styles.activeHud} ${styles.activeHudVisible}`}
+                  >
                     <div className={styles.topScrim} />
 
                     {/* Segmented Progress Bars */}
@@ -650,10 +671,13 @@ export default function HighlightViewerModal({
                           sIdx < slideIdx
                             ? 100
                             : sIdx > slideIdx
-                            ? 0
-                            : Math.round(progress * 100);
+                              ? 0
+                              : Math.round(progress * 100);
                         return (
-                          <div key={sl._id || sIdx} className={styles.progressSegment}>
+                          <div
+                            key={sl._id || sIdx}
+                            className={styles.progressSegment}
+                          >
                             <div
                               className={styles.progressFill}
                               style={{ width: `${pct}%` }}
@@ -687,7 +711,9 @@ export default function HighlightViewerModal({
                             <span className={styles.cardAge}>{activeAge}</span>
                           </div>
                           {ownerUsername && (
-                            <span className={styles.cardSubline}>{ownerUsername}</span>
+                            <span className={styles.cardSubline}>
+                              {ownerUsername}
+                            </span>
                           )}
                         </div>
                       </div>
@@ -699,7 +725,11 @@ export default function HighlightViewerModal({
                           aria-label={muted ? "Bật âm thanh" : "Tắt âm thanh"}
                           onClick={() => setMuted((m) => !m)}
                         >
-                          {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                          {muted ? (
+                            <VolumeX size={19} />
+                          ) : (
+                            <Volume2 size={19} />
+                          )}
                         </button>
 
                         <button
@@ -765,7 +795,9 @@ export default function HighlightViewerModal({
                                 }}
                               >
                                 <Trash2 size={16} />
-                                <span>{deleting ? "Đang xóa..." : "Xóa tin nổi bật"}</span>
+                                <span>
+                                  {deleting ? "Đang xóa..." : "Xóa tin nổi bật"}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -789,7 +821,7 @@ export default function HighlightViewerModal({
 
                     {toast && <div className={styles.toastPill}>{toast}</div>}
 
-                    {/* Bottom Caption + Instagram Reply / Like / Share bar */}
+                    {/* Bottom Caption + ImageLyfeReply / Like / Share bar */}
                     <div className={styles.bottomArea}>
                       {item.caption && (
                         <p className={styles.captionText}>{item.caption}</p>
@@ -797,7 +829,10 @@ export default function HighlightViewerModal({
 
                       {!isOwner && (
                         <div className={styles.replyRow}>
-                          <form className={styles.replyForm} onSubmit={handleSendReply}>
+                          <form
+                            className={styles.replyForm}
+                            onSubmit={handleSendReply}
+                          >
                             <input
                               type="text"
                               value={replyText}
@@ -818,7 +853,9 @@ export default function HighlightViewerModal({
                             type="button"
                             className={styles.bottomActionBtn}
                             aria-label={
-                              isLiked ? "Bỏ thích tin nổi bật" : "Thích tin nổi bật"
+                              isLiked
+                                ? "Bỏ thích tin nổi bật"
+                                : "Thích tin nổi bật"
                             }
                             onClick={() => {
                               if (!ensureHighlightAuth()) return;
@@ -831,7 +868,9 @@ export default function HighlightViewerModal({
                             <Heart
                               size={24}
                               strokeWidth={1.9}
-                              className={isLiked ? styles.likedHeart : undefined}
+                              className={
+                                isLiked ? styles.likedHeart : undefined
+                              }
                             />
                           </button>
 
@@ -839,7 +878,9 @@ export default function HighlightViewerModal({
                             type="button"
                             className={styles.bottomActionBtn}
                             aria-label={
-                              replyText.trim() ? "Gửi trả lời" : "Chia sẻ tin nổi bật"
+                              replyText.trim()
+                                ? "Gửi trả lời"
+                                : "Chia sẻ tin nổi bật"
                             }
                             onClick={() => {
                               if (replyText.trim()) {

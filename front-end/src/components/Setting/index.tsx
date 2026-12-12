@@ -62,7 +62,7 @@ export default function Setting() {
     return tabs.filter(
       (t) =>
         t.label.toLowerCase().includes(q) ||
-        (t.keywords && t.keywords.toLowerCase().includes(q))
+        (t.keywords && t.keywords.toLowerCase().includes(q)),
     );
   }, [searchQuery]);
 
@@ -125,7 +125,7 @@ export default function Setting() {
         tabs={tabs}
       />
 
-      {/* Official Instagram Desktop Settings Sidebar */}
+      {/* Official ImageLyfeDesktop Settings Sidebar */}
       <aside className={styles.sidebar} aria-label="Danh mục cài đặt">
         <h1 className={styles.sidebarTitle}>Cài đặt</h1>
 
@@ -237,7 +237,7 @@ export default function Setting() {
         </div>
       </section>
 
-      {/* Instagram-style Stacked Logout Modal */}
+      {/* ImageLyfe-style Stacked Logout Modal */}
       {showLogoutModal && (
         <div
           className={styles.logoutOverlay}

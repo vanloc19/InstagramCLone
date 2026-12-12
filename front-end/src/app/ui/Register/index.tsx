@@ -57,10 +57,10 @@ export default function Register({
           </Link>
         </div>
 
-        <h1 className={styles.heading}>Bắt đầu trên Imagelyfe</h1>
+        <h1 className={styles.heading}>Bắt đầu trên ImageLyfe</h1>
         <p className={styles.subtitle}>
-          Tạo tài khoản trải nghiệm để chia sẻ ảnh, video, Reels và nhắn tin
-          cùng bạn bè trên Imagelyfe.
+          Tạo tài khoản miễn phí để chia sẻ ảnh, video, Reels và nhắn tin
+          cùng bạn bè trên ImageLyfe.
         </p>
 
         <div className={styles.formStack}>
@@ -211,17 +211,17 @@ export default function Register({
 
           <p className={styles.termsBlock}>
             Bằng cách đăng ký, bạn đồng ý với{" "}
-            <a href="#" className={styles.inlineLink}>
+            <Link href="/terms" className={styles.inlineLink}>
               Điều khoản
-            </a>
+            </Link>
             ,{" "}
-            <a href="#" className={styles.inlineLink}>
+            <Link href="/privacy" className={styles.inlineLink}>
               Chính sách quyền riêng tư
-            </a>{" "}
+            </Link>{" "}
             và{" "}
-            <a href="#" className={styles.inlineLink}>
+            <Link href="/privacy" className={styles.inlineLink}>
               Chính sách cookie
-            </a>{" "}
+            </Link>{" "}
             của chúng tôi.
           </p>
 

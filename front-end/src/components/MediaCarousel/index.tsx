@@ -8,7 +8,7 @@ import IgSlideArrow from "@/components/IgSlideArrow";
 import styles from "./MediaCarousel.module.scss";
 
 export function getPostMediaItems(
-  post: Pick<Post, "fileUrl" | "type" | "media">
+  post: Pick<Post, "fileUrl" | "type" | "media">,
 ): PostMediaItem[] {
   if (Array.isArray(post.media) && post.media.length > 0) {
     return post.media.filter((item) => Boolean(item?.url));
@@ -43,7 +43,7 @@ interface MediaCarouselProps {
 
 const DOT_SLOT_PX = 10;
 
-function getInstagramDotLayout(active: number, total: number) {
+function getImageLyfeDotLayout(active: number, total: number) {
   if (total <= 4) {
     return {
       scales: Array.from({ length: total }, () => 1),
@@ -52,7 +52,7 @@ function getInstagramDotLayout(active: number, total: number) {
     };
   }
 
-  // Instagram 3-dot full-size core window [coreStart .. coreStart + 2]
+  // ImageLyfe3-dot full-size core window [coreStart .. coreStart + 2]
   // Dots immediately outside shrink to 0.67 (medium), next outer to 0.42 (tiny), rest 0.
   const coreStart = Math.max(0, Math.min(total - 3, active - 1));
   const coreEnd = coreStart + 2;
@@ -80,7 +80,8 @@ function getInstagramDotLayout(active: number, total: number) {
   const visibleSlots = Math.min(total, 7);
   const viewportWidth = visibleSlots * DOT_SLOT_PX;
   const visibleCenter = (firstVisible + lastVisible) / 2;
-  const translateX = viewportWidth / 2 - (visibleCenter * DOT_SLOT_PX + DOT_SLOT_PX / 2);
+  const translateX =
+    viewportWidth / 2 - (visibleCenter * DOT_SLOT_PX + DOT_SLOT_PX / 2);
 
   return { scales, viewportWidth, translateX };
 }
@@ -109,7 +110,6 @@ export default function MediaCarousel({
   const [index, setIndex] = useState(0);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [loadedImages, setLoadedImages] = useState<Record<number, boolean>>({});
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const pointerStateRef = useRef<{
@@ -122,13 +122,15 @@ export default function MediaCarousel({
     Record<number, { width: number; height: number }>
   >({});
   const videoElsByIndexRef = useRef<Record<number, HTMLVideoElement | null>>(
-    {}
+    {},
   );
 
   const safeIndex = Math.min(index, Math.max(0, items.length - 1));
   const hasMultiple = items.length > 1;
   const canPrev = safeIndex > 0 || (hasPrevBoundary && Boolean(onPrevBoundary));
-  const canNext = safeIndex < items.length - 1 || (hasNextBoundary && Boolean(onNextBoundary));
+  const canNext =
+    safeIndex < items.length - 1 ||
+    (hasNextBoundary && Boolean(onNextBoundary));
   const canDrag = hasMultiple || canPrev || canNext;
   const activeItem = items[safeIndex];
   const firstItemUrl = items[0]?.url || "";
@@ -144,7 +146,6 @@ export default function MediaCarousel({
   useEffect(() => {
     setIndex(0);
     setDragOffsetPx(0);
-    setLoadedImages({});
     dimsByIndexRef.current = {};
     videoElsByIndexRef.current = {};
   }, [firstItemUrl]);
@@ -161,7 +162,7 @@ export default function MediaCarousel({
     onActiveVideoElementRef.current?.(
       activeItemType === "video"
         ? videoElsByIndexRef.current[safeIndex] || null
-        : null
+        : null,
     );
   }, [safeIndex, activeItemUrl, activeItemType]);
 
@@ -266,7 +267,9 @@ export default function MediaCarousel({
     let nextOffset = dx;
     if (
       (safeIndex === 0 && dx > 0 && !(hasPrevBoundary && onPrevBoundary)) ||
-      (safeIndex === items.length - 1 && dx < 0 && !(hasNextBoundary && onNextBoundary))
+      (safeIndex === items.length - 1 &&
+        dx < 0 &&
+        !(hasNextBoundary && onNextBoundary))
     ) {
       nextOffset = dx * 0.28;
     }
@@ -308,9 +311,9 @@ export default function MediaCarousel({
   };
 
   const renderDots = (placement: "overlay" | "below") => {
-    const { scales, viewportWidth, translateX } = getInstagramDotLayout(
+    const { scales, viewportWidth, translateX } = getImageLyfeDotLayout(
       safeIndex,
-      items.length
+      items.length,
     );
 
     return (
@@ -345,8 +348,8 @@ export default function MediaCarousel({
                           ? styles.dotBelowActive
                           : styles.dotBelowIdle
                         : isActive
-                        ? styles.dotOverlayActive
-                        : ""
+                          ? styles.dotOverlayActive
+                          : ""
                     }`}
                     style={{
                       transform: `scale(${scale})`,
@@ -396,7 +399,8 @@ export default function MediaCarousel({
                   initialTime={idx === 0 ? initialVideoTime : 0}
                   autoPlay={autoPlayVideo && idx === safeIndex}
                   preload={
-                    autoPlayVideo && (idx === safeIndex || idx === safeIndex + 1)
+                    autoPlayVideo &&
+                    (idx === safeIndex || idx === safeIndex + 1)
                       ? "auto"
                       : "none"
                   }
@@ -418,52 +422,30 @@ export default function MediaCarousel({
                   }}
                 />
               ) : (
-                <>
-                  {!loadedImages[idx] && (
-                    <div
-                      data-carousel-image-skeleton="true"
-                      aria-hidden="true"
-                      className="ig-skeleton absolute inset-0 z-[2] pointer-events-none"
-                    />
-                  )}
-                  <Image
-                    ref={(img) => {
-                      if (
-                        img &&
-                        img.complete &&
-                        img.naturalWidth > 0 &&
-                        !loadedImages[idx]
-                      ) {
-                        setLoadedImages((prev) =>
-                          prev[idx] ? prev : { ...prev, [idx]: true }
-                        );
-                      }
-                    }}
-                    src={item.url}
-                    alt={hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt}
-                    fill
-                    sizes="(max-width: 768px) 100vw, 820px"
-                    unoptimized={
-                      item.url.startsWith("data:") || item.url.startsWith("blob:")
-                    }
-                    draggable={false}
-                    className={styles.slideImage}
-                    style={{ objectFit }}
-                    onLoad={(e) => {
-                      const img = e.currentTarget;
-                      setLoadedImages((prev) =>
-                        prev[idx] ? prev : { ...prev, [idx]: true }
-                      );
-                      recordDimensions(idx, img.naturalWidth, img.naturalHeight);
-                      if (idx === 0) onImageLoad?.(e);
-                    }}
-                    onError={() => {
-                      setLoadedImages((prev) =>
-                        prev[idx] ? prev : { ...prev, [idx]: true }
-                      );
-                    }}
-                  />
-                </>
+                <Image
+                  src={item.url}
+                  alt={
+                    hasMultiple ? `${alt} (${idx + 1}/${items.length})` : alt
+                  }
+                  fill
+                  sizes="(max-width: 768px) 100vw, 820px"
+                  unoptimized={
+                    item.url.startsWith("data:") ||
+                    item.url.startsWith("blob:")
+                  }
+                  draggable={false}
+                  className={styles.slideImage}
+                  style={{ objectFit }}
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    recordDimensions(
+                      idx,
+                      img.naturalWidth,
+                      img.naturalHeight,
+                    );
+                    if (idx === 0) onImageLoad?.(e);
+                  }}
+                />
               )}
             </div>
           ))}
@@ -498,7 +480,11 @@ export default function MediaCarousel({
               direction="next"
               className={styles.navBtn}
               onClick={goNext}
-              ariaLabel={safeIndex < items.length - 1 ? "Ảnh tiếp theo" : "Bài viết tiếp theo"}
+              ariaLabel={
+                safeIndex < items.length - 1
+                  ? "Ảnh tiếp theo"
+                  : "Bài viết tiếp theo"
+              }
             />
           </span>
         )}

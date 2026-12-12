@@ -5,7 +5,7 @@ import { createPageMetadata } from "@/lib/seo";
 export const metadata: Metadata = createPageMetadata({
   title: "Hộp thư • Chat",
   description:
-    "Trò chuyện trực tiếp, chia sẻ ảnh, video, Ghi chú và gọi video cùng bạn bè trên Imagelyfe.",
+    "Trò chuyện trực tiếp, chia sẻ ảnh, video, Ghi chú và gọi video cùng bạn bè trên ImageLyfe.",
   path: "/messages",
   noIndex: true,
 });

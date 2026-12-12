@@ -148,13 +148,15 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       containerStyle,
       style,
     },
-    ref
+    ref,
   ) => {
     const ownerId = useId();
     const localRef = useRef<HTMLVideoElement>(null);
     const sharedSlotRef = useRef<HTMLDivElement>(null);
     const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
-    const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const hideBadgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+      null,
+    );
     // Track whether this video was temporarily muted solely by browser autoplay policy (not by user)
     const policyMutedRef = useRef(false);
     const lastPolicyUnlockAtRef = useRef(0);
@@ -164,7 +166,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [duration, setDuration] = useState(0);
     const [isPlayingState, setIsPlayingState] = useState(false);
     const [isMutedState, setIsMutedState] = useState<boolean>(
-      mutedProp !== undefined ? mutedProp : globalMuted
+      mutedProp !== undefined ? mutedProp : globalMuted,
     );
     const [policyMutedUi, setPolicyMutedUi] = useState(false);
     const [sharedActive, setSharedActive] = useState(false);
@@ -174,7 +176,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const [isDraggingVolume, setIsDraggingVolume] = useState(false);
     const volumeTrackRef = useRef<HTMLDivElement>(null);
     const volumeCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-      null
+      null,
     );
     const [showControls, setShowControls] = useState(false);
     const [showCenterBadge, setShowCenterBadge] = useState(false);
@@ -202,7 +204,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     styleRef.current = style;
 
     const shouldUseSharedPool = Boolean(
-      useSharedPool && autoPlay && !isModalPlayer && !compact
+      useSharedPool && autoPlay && !isModalPlayer && !compact,
     );
 
     const primarySrc = useMemo(() => getCompatibleVideoUrl(src), [src]);
@@ -212,7 +214,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     }, [fallbackStage, primarySrc, src]);
     const posterSrc = useMemo(
       () => posterUrlProp || getVideoPosterUrl(src),
-      [posterUrlProp, src]
+      [posterUrlProp, src],
     );
 
     const getActiveVideo = useCallback((): HTMLVideoElement | null => {
@@ -253,7 +255,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         (sharedActive
           ? sharedVideoRef.current || localRef.current
           : localRef.current) as HTMLVideoElement,
-      [sharedActive]
+      [sharedActive],
     );
 
     useEffect(() => {
@@ -323,7 +325,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           if (!video.paused) video.pause();
           return;
         }
-        if (!autoPlay || userPausedRef.current || video.dataset.userPaused) return;
+        if (!autoPlay || userPausedRef.current || video.dataset.userPaused)
+          return;
 
         const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
         video.muted = desiredMuted;
@@ -356,7 +359,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
             });
         }
       },
-      [autoPlay, isModalPlayer, mutedProp, getActiveVideo]
+      [autoPlay, isModalPlayer, mutedProp, getActiveVideo],
     );
 
     // Claim the persistent shared <video> element when active so iOS Safari keeps unmuted playback
@@ -402,7 +405,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       };
 
       const expectedSrc = compatibleSrc;
-      const video = claimSharedVideo(ownerId, slot, handleReleased, expectedSrc);
+      const video = claimSharedVideo(
+        ownerId,
+        slot,
+        handleReleased,
+        expectedSrc,
+      );
       if (!video) return;
       attachedVideo = video;
       sharedVideoRef.current = video;
@@ -682,7 +690,13 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       } else if (!autoPlay && !video.paused) {
         video.pause();
       }
-    }, [autoPlay, compatibleSrc, isModalPlayer, attemptPlay, shouldUseSharedPool]);
+    }, [
+      autoPlay,
+      compatibleSrc,
+      isModalPlayer,
+      attemptPlay,
+      shouldUseSharedPool,
+    ]);
 
     // If browser/iOS autoplay policy forced temporary mute before a valid gesture,
     // unlock audio synchronously on pointerdown / touchend / click / keydown (preventing React re-renders from re-muting).
@@ -819,7 +833,12 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         }
 
         // If iOS had silently policy-muted this playing video, tapping it unmutes instead of pausing!
-        if (!video.paused && policyMutedRef.current && !globalMuted && mutedProp === undefined) {
+        if (
+          !video.paused &&
+          policyMutedRef.current &&
+          !globalMuted &&
+          mutedProp === undefined
+        ) {
           video.muted = false;
           video.volume = globalVolume;
           policyMutedRef.current = false;
@@ -837,7 +856,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         if (video.paused) {
           userPausedRef.current = false;
           delete video.dataset.userPaused;
-          const desiredMuted = mutedProp !== undefined ? mutedProp : globalMuted;
+          const desiredMuted =
+            mutedProp !== undefined ? mutedProp : globalMuted;
           video.muted = desiredMuted;
           video.volume = globalVolume;
           setIsMutedState(desiredMuted);
@@ -864,7 +884,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           setShowCenterBadge(true);
         }
       },
-      [flashCenterBadge, mutedProp, getActiveVideo]
+      [flashCenterBadge, mutedProp, getActiveVideo],
     );
 
     const toggleMute = useCallback(
@@ -900,7 +920,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setIsMutedState(nextMuted);
         setGlobalMutedState(nextMuted);
       },
-      [isMutedState, volumeState, autoPlay, getActiveVideo]
+      [isMutedState, volumeState, autoPlay, getActiveVideo],
     );
 
     const updateVolumeFromClientY = useCallback(
@@ -926,7 +946,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         setIsMutedState(nextMuted);
         setGlobalMutedState(nextMuted);
       },
-      [getActiveVideo]
+      [getActiveVideo],
     );
 
     const openVolumeSlider = () => {
@@ -939,7 +959,8 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
     const scheduleCloseVolumeSlider = () => {
       if (isDraggingVolume) return;
-      if (volumeCloseTimerRef.current) clearTimeout(volumeCloseTimerRef.current);
+      if (volumeCloseTimerRef.current)
+        clearTimeout(volumeCloseTimerRef.current);
       volumeCloseTimerRef.current = setTimeout(() => {
         setShowVolumeSlider(false);
       }, 160);
@@ -970,17 +991,27 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
     };
 
-    const safeDuration = Number.isFinite(duration) && duration > 0 ? duration : 0;
+    const safeDuration =
+      Number.isFinite(duration) && duration > 0 ? duration : 0;
     const safeCurrentTime =
       safeDuration > 0
-        ? Math.max(0, Math.min(safeDuration, Number.isFinite(currentTime) ? currentTime : 0))
+        ? Math.max(
+            0,
+            Math.min(
+              safeDuration,
+              Number.isFinite(currentTime) ? currentTime : 0,
+            ),
+          )
         : 0;
     const progressPercent =
-      safeDuration > 0 ? Math.min(100, (safeCurrentTime / safeDuration) * 100) : 0;
+      safeDuration > 0
+        ? Math.min(100, (safeCurrentTime / safeDuration) * 100)
+        : 0;
 
     const effectivePreload =
       preloadProp ?? (autoPlay || isModalPlayer ? "auto" : "metadata");
-    const shouldAttachLocalSrc = !shouldUseSharedPool && effectivePreload !== "none";
+    const shouldAttachLocalSrc =
+      !shouldUseSharedPool && effectivePreload !== "none";
     const isVideoFrameVisible = shouldUseSharedPool
       ? sharedActive && sharedFrameReady
       : hasFirstFrame;
@@ -1045,13 +1076,20 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           }}
           onDurationChange={() => {
             if (shouldUseSharedPool) return;
-            if (localRef.current && Number.isFinite(localRef.current.duration) && localRef.current.duration > 0) {
+            if (
+              localRef.current &&
+              Number.isFinite(localRef.current.duration) &&
+              localRef.current.duration > 0
+            ) {
               setDuration(localRef.current.duration);
             }
           }}
           onLoadedMetadata={(e) => {
             if (!shouldUseSharedPool && localRef.current) {
-              if (Number.isFinite(localRef.current.duration) && localRef.current.duration > 0) {
+              if (
+                Number.isFinite(localRef.current.duration) &&
+                localRef.current.duration > 0
+              ) {
                 setDuration(localRef.current.duration);
               }
               if (initialTime > 0 && localRef.current.currentTime < 0.1) {
@@ -1152,7 +1190,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
           <div
             ref={sharedSlotRef}
             className={`${styles.sharedVideoSlot} ${
-              sharedActive && sharedFrameReady ? styles.sharedVideoSlotReady : ""
+              sharedActive && sharedFrameReady
+                ? styles.sharedVideoSlotReady
+                : ""
             }`}
           />
         )}
@@ -1216,12 +1256,16 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
 
         {caption && <div className={styles.caption}>{caption}</div>}
 
-        {/* Bottom-right actions: optional Zoom button + Instagram-style mute/volume control */}
+        {/* Bottom-right actions: optional Zoom button + ImageLyfe-style mute/volume control */}
         <div
-          className={onExpand ? styles.bottomRightActions : styles.volumeControl}
+          className={
+            onExpand ? styles.bottomRightActions : styles.volumeControl
+          }
           onClick={(e) => e.stopPropagation()}
           onMouseEnter={allowVolumeSlider ? openVolumeSlider : undefined}
-          onMouseLeave={allowVolumeSlider ? scheduleCloseVolumeSlider : undefined}
+          onMouseLeave={
+            allowVolumeSlider ? scheduleCloseVolumeSlider : undefined
+          }
         >
           {onExpand && (
             <button
@@ -1251,7 +1295,9 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
                 aria-label="Âm lượng"
                 aria-valuemin={0}
                 aria-valuemax={100}
-                aria-valuenow={Math.round((isMutedState ? 0 : volumeState) * 100)}
+                aria-valuenow={Math.round(
+                  (isMutedState ? 0 : volumeState) * 100,
+                )}
                 tabIndex={0}
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -1319,45 +1365,47 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
         </div>
 
         {/* Sleek bottom scrub bar shown on hover or while paused */}
-        {showProgressBar && (showControls || !isPlayingState) && safeDuration > 0 && (
-          <div
-            className={styles.controls}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className={styles.time}>
-              {formatTime(safeCurrentTime)} / {formatTime(safeDuration)}
-            </span>
-            <div className={styles.progressTrack}>
-              <div
-                className={styles.progressFill}
-                style={{ width: `${progressPercent}%` }}
-              />
-              <input
-                type="range"
-                min={0}
-                max={safeDuration}
-                value={safeCurrentTime}
-                step={0.1}
-                onChange={handleSeek}
-                className={styles.progressInput}
-                aria-label="Tua video"
-              />
+        {showProgressBar &&
+          (showControls || !isPlayingState) &&
+          safeDuration > 0 && (
+            <div
+              className={styles.controls}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <span className={styles.time}>
+                {formatTime(safeCurrentTime)} / {formatTime(safeDuration)}
+              </span>
+              <div className={styles.progressTrack}>
+                <div
+                  className={styles.progressFill}
+                  style={{ width: `${progressPercent}%` }}
+                />
+                <input
+                  type="range"
+                  min={0}
+                  max={safeDuration}
+                  value={safeCurrentTime}
+                  step={0.1}
+                  onChange={handleSeek}
+                  className={styles.progressInput}
+                  aria-label="Tua video"
+                />
+              </div>
+              {showFullscreen && (
+                <button
+                  type="button"
+                  onClick={handleFullscreen}
+                  className={styles.fullscreenBtn}
+                  aria-label="Toàn màn hình"
+                >
+                  <FaExpand size={13} />
+                </button>
+              )}
             </div>
-            {showFullscreen && (
-              <button
-                type="button"
-                onClick={handleFullscreen}
-                className={styles.fullscreenBtn}
-                aria-label="Toàn màn hình"
-              >
-                <FaExpand size={13} />
-              </button>
-            )}
-          </div>
-        )}
+          )}
       </div>
     );
-  }
+  },
 );
 
 VideoPlayer.displayName = "VideoPlayer";

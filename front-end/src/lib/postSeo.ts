@@ -133,17 +133,25 @@ export async function fetchPublicProfileSeo(
 }
 
 export async function fetchPublicSitemapPosts(
-  limit = 200
+  limit = 500,
+  revalidateSeconds = 300
 ): Promise<PublicSitemapPostItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
     if (!apiBase) return [];
+    const fetchInit: RequestInit & { next?: { revalidate: number } } =
+      revalidateSeconds > 0
+        ? {
+            next: { revalidate: revalidateSeconds },
+            signal: AbortSignal.timeout(5000),
+          }
+        : {
+            cache: "no-store",
+            signal: AbortSignal.timeout(5000),
+          };
     const res = await fetch(
       `${apiBase}/api/posts/public/sitemap?limit=${limit}`,
-      {
-        cache: "no-store",
-        signal: AbortSignal.timeout(4500),
-      }
+      fetchInit
     );
     if (!res.ok) return [];
     const data = await res.json();
@@ -155,14 +163,14 @@ export async function fetchPublicSitemapPosts(
 }
 
 export async function fetchPublicSitemapUsers(
-  limit = 200,
-  revalidateSeconds?: number
+  limit = 500,
+  revalidateSeconds = 300
 ): Promise<PublicSitemapUserItem[]> {
   try {
     const apiBase = getBackendApiBaseUrl();
     if (!apiBase) return [];
     const fetchInit: RequestInit & { next?: { revalidate: number } } =
-      typeof revalidateSeconds === "number"
+      revalidateSeconds > 0
         ? {
             next: { revalidate: revalidateSeconds },
             signal: AbortSignal.timeout(5000),
@@ -235,7 +243,7 @@ function toPreviewItem(raw: Record<string, unknown>): PublicFeedPreviewItem | nu
     type,
     thumbnailUrl,
     authorUsername: String(author.username || "imagelyfe"),
-    authorFullName: String(author.fullName || author.username || "Imagelyfe"),
+    authorFullName: String(author.fullName || author.username || "ImageLyfe"),
     authorProfilePicture:
       typeof author.profilePicture === "string" ? author.profilePicture : "",
     likesCount,

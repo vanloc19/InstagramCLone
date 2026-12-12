@@ -6,8 +6,14 @@ import { CSSProperties, useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useCount } from "@/app/hooks/useCount";
 import { GoHeart, GoHeartFill } from "react-icons/go";
-import { IoBookmarkOutline } from "react-icons/io5";
+import { IoBookmark, IoBookmarkOutline } from "react-icons/io5";
 import { socketService } from "@/server/socket";
+import {
+  hydrateSavedPostIds,
+  isPostSaved,
+  subscribeSavedPosts,
+  toggleSavePost,
+} from "@/server/posts";
 import { useUser } from "@/app/hooks/useUser";
 import { hasClientAuthSession } from "@/utils/authSession";
 
@@ -35,6 +41,22 @@ export default function InteractionButton({
   const router = useRouter();
   const [liked, setLiked] = useState(Boolean(isLiked));
   const [totalLikes, setTotalLikes] = useState(TotalHeart || 0);
+  const [saved, setSaved] = useState<boolean>(() => isPostSaved(post._id));
+
+  // Hydrate saved IDs from authenticated user once available
+  useEffect(() => {
+    const userSaved = (user as { savedPosts?: string[] } | null)?.savedPosts;
+    if (Array.isArray(userSaved)) {
+      hydrateSavedPostIds(userSaved);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    setSaved(isPostSaved(post._id));
+    return subscribeSavedPosts(() => {
+      setSaved(isPostSaved(post._id));
+    });
+  }, [post._id]);
 
   useEffect(() => {
     const handlePostLiked = (data: {
@@ -74,6 +96,17 @@ export default function InteractionButton({
     }
     socketService.emitPostLike({ postId: post._id, userId: user._id });
   }, [post._id, user?._id, liked, onLikeRealtime, router]);
+
+  const handleSave = useCallback(() => {
+    if (!user?._id && !hasClientAuthSession()) {
+      router.push("/accounts/login");
+      return;
+    }
+    if (!user?._id) return;
+    void toggleSavePost(post._id).catch(() => {
+      // Optimistic state rolls back automatically in toggleSavePost
+    });
+  }, [post._id, user?._id, router]);
 
   return (
     <div className={styles.interactionBar} style={{ width: "100%", ...style }}>
@@ -119,14 +152,11 @@ export default function InteractionButton({
       <button
         type="button"
         className={styles.actionButton}
-        aria-label="Lưu"
-        onClick={() => {
-          if (!user?._id && !hasClientAuthSession()) {
-            router.push("/accounts/login");
-          }
-        }}
+        aria-label={saved ? "Bỏ lưu" : "Lưu"}
+        aria-pressed={saved}
+        onClick={handleSave}
       >
-        <IoBookmarkOutline size={24} />
+        {saved ? <IoBookmark size={24} /> : <IoBookmarkOutline size={24} />}
       </button>
     </div>
   );

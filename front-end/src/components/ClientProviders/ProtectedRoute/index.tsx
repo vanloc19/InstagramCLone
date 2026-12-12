@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState, Suspense } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { checkAuth, exchangeGoogleOAuthCode } from "@/server/auth";
+import { syncClientContextApi } from "@/server/user";
 import type { User } from "@/types/auth.type";
 import LoadingSpinner from "@/components/Loading/Loading";
 import {
   clearAuthSession,
   getAccessToken,
+  getSessionUser,
   hasSessionHintCookie,
+  isSignedOut,
+  subscribeAuthSession,
   purgeSensitiveLocalStorage,
 } from "@/utils/authSession";
 
@@ -52,12 +56,19 @@ let inFlightOAuthExchange: Promise<User | null> | null = null;
 
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const hasOAuthParam = searchParams.has("oauthCode");
+  const [pendingOAuth, setPendingOAuth] = useState(
+    () => hasOAuthParam || Boolean(inFlightOAuthExchange)
+  );
   const isPublicRoute = isPublicViewRoute(pathname);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(() =>
     getAccessToken() ? true : null
   );
   const [loading, setLoading] = useState<boolean>(
-    !isPublicRoute && !getAccessToken()
+    () =>
+      (!isPublicRoute || (pathname === "/" && hasSessionHintCookie())) &&
+      !getAccessToken()
   );
   const router = useRouter();
 
@@ -74,6 +85,24 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const sync = () => {
+      if (isSignedOut()) {
+        setIsAuthenticated(false);
+        setLoading(false);
+      }
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && isSignedOut()) window.location.replace("/accounts/login");
+    };
+    const unsubscribe = subscribeAuthSession(sync);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
 
     const verifyUserAuth = async () => {
@@ -83,6 +112,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
           const params = new URLSearchParams(window.location.search);
           const oauthCode = params.get("oauthCode");
           if (oauthCode && !inFlightOAuthExchange) {
+            setPendingOAuth(true);
             params.delete("oauthCode");
             const nextQuery = params.toString();
             const cleanUrl = nextQuery
@@ -98,6 +128,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
           }
 
           if (inFlightOAuthExchange) {
+            setPendingOAuth(true);
             const oauthUser = await inFlightOAuthExchange;
             if (cancelled) return;
             if (oauthUser) {
@@ -106,6 +137,12 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
               return;
             }
           }
+        }
+
+        // Skip redundant /check when oauthCode was just stripped after a successful exchange
+        if (!hasOAuthParam && getAccessToken() && getSessionUser()) {
+          setIsAuthenticated(true);
+          return;
         }
 
         // 2. Validate existing RAM token or silently rotate HttpOnly refresh cookie (`ig_rt`)
@@ -131,6 +168,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
       } finally {
         if (!cancelled) {
           setLoading(false);
+          setPendingOAuth(false);
         }
       }
     };
@@ -139,19 +177,38 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [router, isPublicRoute]);
+  }, [router, isPublicRoute, hasOAuthParam]);
+
+  // Sync real IP GeoLocation & device/browser/OS hints once per authenticated session
+  useEffect(() => {
+    if (isAuthenticated === true) {
+      void syncClientContextApi();
+    }
+  }, [isAuthenticated]);
+
+  // Keep the public login/Home tree out of the first callback paint as well as hydration.
+  if (pendingOAuth || hasOAuthParam) return <LoadingSpinner />;
+
+  // When reloading Home ("/") with an active session cookie (e.g. after switching accounts
+  // or F5), keep the full-screen Loading splash until checkAuth()/refresh resolves so the
+  // login/auth screen NEVER flashes briefly.
+  if (
+    pathname === "/" &&
+    loading &&
+    isAuthenticated !== true &&
+    hasSessionHintCookie()
+  ) {
+    return <LoadingSpinner />;
+  }
 
   if (isPublicRoute) {
     return <>{children}</>;
   }
 
-  // While silent refresh is in progress (especially right after F5), keep clean spinner — never flash login!
-  if (loading && isAuthenticated !== true) {
+  // While silent refresh is in progress or redirecting unauthenticated visitors to /accounts/login,
+  // keep the full-screen Loading splash so no blank or half-mounted UI flashes.
+  if (loading || !isAuthenticated) {
     return <LoadingSpinner />;
-  }
-
-  if (!isAuthenticated) {
-    return null;
   }
 
   return <>{children}</>;

@@ -1,6 +1,6 @@
-# Instagram Clone - Frontend
+# ImageLyfe - Frontend
 
-A modern, high-performance Instagram clone frontend built with Next.js 15, React 19, and TypeScript. This application demonstrates advanced frontend development practices including server-side rendering, real-time communication, state management, and performance optimization.
+A modern, high-performance ImageLyfe frontend built with Next.js 15, React 19, and TypeScript. This application demonstrates advanced frontend development practices including server-side rendering, real-time communication, state management, and performance optimization.
 
 ## 🚀 Key Features
 
@@ -126,8 +126,8 @@ front-end/
 
 ```bash
 # Clone the repository
-git clone git@github.com:vanloc19/InstagramClone_Front-End.git
-cd InstagramClone_Front-End
+git clone git@github.com:vanloc19/ImageLyfe_Front-End.git
+cd ImageLyfe_Front-End
 
 # Install dependencies
 npm install

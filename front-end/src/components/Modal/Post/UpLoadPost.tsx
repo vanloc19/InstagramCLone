@@ -3,6 +3,7 @@
 import { useState, useRef, ChangeEvent, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { createPost } from "@/server/posts";
+import type { TagCandidateUser } from "@/server/user";
 import UploadPostUi, { type PostVideoEditConfig } from "@/app/ui/Upload";
 import LoadingComponent from "@/components/Loading/LoadingComponent";
 import { cropImageFromPixels } from "@/utils/cropImageFromPixels";
@@ -153,6 +154,7 @@ export default function UploadPost({
   const [mediaPreviews, setMediaPreviews] = useState<string[]>([]);
   const [mediaTypes, setMediaTypes] = useState<("image" | "video")[]>([]);
   const [caption, setCaption] = useState("");
+  const [taggedUsers, setTaggedUsers] = useState<TagCandidateUser[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const filesRef = useRef<File[]>([]);
@@ -674,6 +676,12 @@ export default function UploadPost({
 
       formData.append("caption", caption);
       formData.append("type", mediaTypes[0] || "image");
+      if (taggedUsers.length > 0) {
+        formData.append(
+          "taggedUsers",
+          JSON.stringify(taggedUsers.map((u) => u._id))
+        );
+      }
       const createdRes = await createPost(formData);
       const createdPost = createdRes?.post as Post | undefined;
       if (createdPost?._id) {
@@ -730,6 +738,8 @@ export default function UploadPost({
           fileInputRef={fileInputRef}
           triggerFileInput={triggerFileInput}
           username={username}
+          taggedUsers={taggedUsers}
+          setTaggedUsers={setTaggedUsers}
           crop={
             step === "crop"
               ? {

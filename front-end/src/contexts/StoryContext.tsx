@@ -349,12 +349,11 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
       primeSharedAudioOnGesture();
       primeStoryVideoOnGesture();
 
+      // When an explicit multi-author queue is passed (e.g., Home story tray),
+      // traverse that queue. When opened from a single-user entry point
+      // (profile, post avatar, messenger), restrict playback to that author only.
       const resolvedQueue =
-        explicitQueue && explicitQueue.length > 0
-          ? explicitQueue
-          : homeStoryGroups.length > 0
-          ? homeStoryGroups.map((g) => g.author)
-          : [author];
+        explicitQueue && explicitQueue.length > 0 ? explicitQueue : [author];
       const finalQueue = resolvedQueue.some((a) => a._id === author._id)
         ? resolvedQueue
         : [author, ...resolvedQueue];
@@ -393,7 +392,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         setIsLoading(false);
       }
     },
-    [isLoading, homeStoryGroups, loadAuthorStories, applyAuthorStories, primeSharedAudioOnGesture]
+    [isLoading, loadAuthorStories, applyAuthorStories, primeSharedAudioOnGesture]
   );
 
   const silenceSharedAudio = useCallback(() => {
@@ -530,7 +529,7 @@ export const StoryProvider: React.FC<{ children: React.ReactNode }> = ({
         return;
       }
     }
-  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories]);
+  }, [modalAuthor, authorQueue, loadAuthorStories, applyAuthorStories, silenceSharedAudio]);
 
   const viewedStatusVersion = Object.keys(viewedAuthorIds).length;
 

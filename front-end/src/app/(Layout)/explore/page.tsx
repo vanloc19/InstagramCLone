@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   SITE_NAME,
+  buildBreadcrumbNode,
   createPageMetadata,
   getSiteUrl,
   serializeJsonLd,
@@ -12,38 +13,51 @@ import ExploreUi from "@/app/ui/Explore";
 export const metadata: Metadata = createPageMetadata({
   title: "Khám phá ảnh đẹp và video xu hướng",
   description:
-    "Khám phá hàng nghìn bức ảnh nghệ thuật, video ngắn Reels xu hướng và kết nối cùng cộng đồng sáng tạo mỗi ngày trên Imagelyfe.",
+    "Khám phá hàng nghìn ảnh đẹp, video ngắn Reels xu hướng và các nhà sáng tạo nổi bật mỗi ngày trên ImageLyfe.",
   path: "/explore",
   keywords: [
-    "khám phá Imagelyfe",
+    "khám phá ImageLyfe",
     "ảnh đẹp xu hướng",
     "video nổi bật",
     "cộng đồng sáng tạo",
-    "explore",
+    "explore ImageLyfe",
   ],
 });
 
 export default async function ExplorePage() {
   const siteUrl = getSiteUrl();
-  const previewPosts = await fetchPublicExplorePreview(12);
+  const previewPosts = await fetchPublicExplorePreview(16);
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    url: `${siteUrl}/explore`,
-    name: `Khám phá ảnh và video • ${SITE_NAME}`,
-    mainEntity: {
-      "@type": "ItemList",
-      itemListElement: previewPosts.map((item, idx) => ({
-        "@type": "ListItem",
-        position: idx + 1,
-        url:
-          item.type === "video"
-            ? `${siteUrl}/reels/${encodeURIComponent(item._id)}`
-            : `${siteUrl}/post/${encodeURIComponent(item._id)}`,
-        name: item.caption || `Bài viết của @${item.authorUsername}`,
-      })),
-    },
+    "@graph": [
+      buildBreadcrumbNode([
+        { name: SITE_NAME, path: "/" },
+        { name: "Khám phá", path: "/explore" },
+      ]),
+      {
+        "@type": "CollectionPage",
+        "@id": `${siteUrl}/explore`,
+        url: `${siteUrl}/explore`,
+        name: `Khám phá ảnh đẹp và video xu hướng • ${SITE_NAME}`,
+        description: `Khám phá ảnh đẹp, video ngắn Reels xu hướng và các nhà sáng tạo nổi bật trên ${SITE_NAME}.`,
+        inLanguage: "vi-VN",
+        isPartOf: { "@id": `${siteUrl}/#website` },
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: previewPosts.length,
+          itemListElement: previewPosts.map((item, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            url:
+              item.type === "video"
+                ? `${siteUrl}/reels/${encodeURIComponent(item._id)}`
+                : `${siteUrl}/post/${encodeURIComponent(item._id)}`,
+            name: item.caption || `Bài viết của @${item.authorUsername}`,
+          })),
+        },
+      },
+    ],
   };
 
   return (
@@ -53,7 +67,7 @@ export default async function ExplorePage() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <section className="sr-only" aria-label="Bài viết công khai nổi bật">
-        <h1>Khám phá ảnh và video trên {SITE_NAME}</h1>
+        <h1>Khám phá ảnh đẹp và video xu hướng trên {SITE_NAME}</h1>
         {previewPosts.length > 0 && (
           <ul>
             {previewPosts.map((item) => (

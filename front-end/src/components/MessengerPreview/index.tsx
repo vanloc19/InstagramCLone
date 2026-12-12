@@ -20,7 +20,9 @@ export default function MessengerPreview() {
     !isAuthenticated ||
     pathname?.startsWith('/messages') ||
     pathname?.startsWith('/call') ||
-    pathname?.startsWith('/setting');
+    pathname?.startsWith('/setting') ||
+    pathname === '/post' ||
+    pathname?.startsWith('/post/');
   const dispatch = useAppDispatch();
   const availableUsers = useAppSelector(state => state.messenger.availableUsers);
   useEffect(() => {

@@ -199,20 +199,20 @@ export default function Profile({ user: initialUser }: { user: User }) {
 
         {/* Discover nearby people to follow — strictly on the local user's own profile */}
         <IsProfile profileId={user.username || user._id}>
-          <DiscoverPeople
-            visible={showDiscover}
-            currentProfileId={user._id}
-          />
+          <DiscoverPeople visible={showDiscover} currentProfileId={user._id} />
         </IsProfile>
 
         {/* Highlights row */}
-        <AddStory profileId={user._id || user.username} username={user.username} />
+        <AddStory
+          profileId={user._id || user.username}
+          username={user.username}
+        />
 
         {/* Posts / Saved / Tagged tabs */}
         <TabProfile user={user} />
       </div>
 
-      {/* Dark Instagram-style Story vs Avatar choice modal */}
+      {/* Dark ImageLyfe-style Story vs Avatar choice modal */}
       {showChoiceModal && (
         <div
           className="fixed inset-0 z-[1190] flex items-center justify-center bg-black/65 px-4"
@@ -256,7 +256,7 @@ export default function Profile({ user: initialUser }: { user: User }) {
         </div>
       )}
 
-      {/* Official Instagram Avatar Upload Modal */}
+      {/* Official ImageLyfeAvatar Upload Modal */}
       {showAvatarModal && (
         <UploadAvatar
           currentAvatar={user.profilePicture}

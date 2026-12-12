@@ -14,8 +14,6 @@ export const getAllowedOrigins = () => {
     new Set(
       [
         'https://imagelyfe.vercel.app',
-        'https://insstagramz.vercel.app',
-        'https://instagramclone-app.vercel.app',
         'https://randomuser.me/api/portraits',
         'https://randomuser.me',
         'https://randomuser.me/api',

@@ -7,6 +7,11 @@ import { archiveExpiredStories } from "../helper/ScanStory.js";
 import { getVirtualHomeStories } from "../helper/virtualStories.js";
 import { ensureVirtualMessengerSeeded } from "../helper/virtualMessengerSeed.js";
 import {
+  formatGeoPlace,
+  haversineDistanceKm,
+  recordUserClientContext,
+} from "../utils/clientContext.js";
+import {
   VIRTUAL_HOME_FEED,
   getPostBaseLikes,
   getSeedCommentSummaryForPost,
@@ -35,6 +40,7 @@ async function getCachedHomeRealPosts() {
       "author",
       "username profilePicture fullName checkMark email isFake isVirtual"
     )
+    .populate("taggedUsers", "_id username fullName profilePicture checkMark")
     .sort({ createdAt: -1 })
     .lean();
   return setCache("home:realPosts", posts, 30_000);
@@ -477,51 +483,126 @@ export const suggestUsers = async (req, res) => {
     const myId = req.user.id;
     const limit = Math.min(30, Math.max(1, parseInt(req.query.limit) || 15));
 
-    const currentUser = await User.findById(myId).select("following").lean();
+    let currentUser = await User.findById(myId)
+      .select("following location")
+      .lean();
+
+    // Ensure the current user's real IP location is recorded if missing
+    if (!currentUser?.location?.latitude && !currentUser?.location?.city) {
+      const synced = await recordUserClientContext(myId, req, { force: true });
+      if (synced?.location && currentUser) {
+        currentUser = { ...currentUser, location: synced.location };
+      }
+    } else {
+      void recordUserClientContext(myId, req);
+    }
+
     const followingIds = currentUser
       ? currentUser.following.map((id) => id.toString())
       : [];
 
-    let users = await User.find({
+    const myLoc = currentUser?.location || null;
+    const myHasCoords =
+      typeof myLoc?.latitude === "number" && typeof myLoc?.longitude === "number";
+    const myCityLower = String(myLoc?.city || "").trim().toLowerCase();
+    const myRegionLower = String(myLoc?.region || "").trim().toLowerCase();
+
+    const rawUsers = await User.find({
       _id: { $ne: myId, $nin: followingIds },
     })
-      .select("username fullName profilePicture checkMark bio")
-      .limit(limit * 2)
+      .select("username fullName profilePicture checkMark bio location.city location.region location.country location.latitude location.longitude")
+      .limit(limit * 3)
       .lean();
 
-    const NEARBY_ZONES = [
-      "Quận 1",
-      "Quận 3",
-      "Bình Thạnh",
-      "Phú Nhuận",
-      "Thủ Đức",
-      "Cầu Giấy",
-      "Hoàn Kiếm",
-      "Hải Châu",
-    ];
+    const scored = rawUsers.map((u) => {
+      const uLoc = u.location || null;
+      const uHasCoords =
+        typeof uLoc?.latitude === "number" && typeof uLoc?.longitude === "number";
+      const uCity = String(uLoc?.city || "").trim();
+      const uRegion = String(uLoc?.region || "").trim();
+      const place = formatGeoPlace(uLoc);
 
-    users = users.map((u, idx) => {
-      const seed = [...String(u.username || u._id)].reduce(
-        (acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 10000,
-        7
-      );
-      const kmRaw = (0.3 + ((seed % 42) / 10)).toFixed(1);
-      const zone = NEARBY_ZONES[(seed + idx) % NEARBY_ZONES.length];
+      let distanceKm = null;
+      let locationLabel = "Gợi ý cho bạn";
+      let rankBucket = 3; // 0 = real nearby coords, 1 = same city/region, 2 = has city, 3 = no location yet
+
+      if (myHasCoords && uHasCoords) {
+        const km = haversineDistanceKm(
+          myLoc.latitude,
+          myLoc.longitude,
+          uLoc.latitude,
+          uLoc.longitude
+        );
+        distanceKm = Number(km.toFixed(1));
+        rankBucket = 0;
+        if (distanceKm < 1) {
+          locationLabel = uCity
+            ? `Gần bạn · < 1 km (${uCity})`
+            : "Gần bạn · < 1 km";
+        } else if (distanceKm <= 50) {
+          locationLabel = uCity
+            ? `Gần bạn · ${distanceKm} km (${uCity})`
+            : `Gần bạn · ${distanceKm} km`;
+        } else if (place) {
+          locationLabel = `${place} · ${Math.round(distanceKm)} km`;
+        } else {
+          locationLabel = `Cách bạn ${Math.round(distanceKm)} km`;
+        }
+      } else if (
+        myCityLower &&
+        uCity &&
+        uCity.toLowerCase() === myCityLower
+      ) {
+        rankBucket = 1;
+        locationLabel = `Cùng khu vực · ${uCity}`;
+      } else if (
+        myRegionLower &&
+        uRegion &&
+        uRegion.toLowerCase() === myRegionLower
+      ) {
+        rankBucket = 1;
+        locationLabel = `Cùng khu vực · ${uRegion}`;
+      } else if (place) {
+        rankBucket = 2;
+        locationLabel = place;
+      }
+
+      // Never expose raw IP or exact coordinates of other users
       return {
-        ...u,
+        _id: u._id,
+        username: u.username,
+        fullName: u.fullName,
+        profilePicture: u.profilePicture,
+        bio: u.bio,
         checkMark: !!u.checkMark,
         isBuffed: false,
-        distanceKm: Number(kmRaw),
-        locationLabel: `Gần bạn · ${kmRaw} km (${zone})`,
+        distanceKm,
+        locationLabel,
+        _rankBucket: rankBucket,
       };
     });
 
-    users.sort((a, b) => a.distanceKm - b.distanceKm);
-    users = users.slice(0, limit);
+    scored.sort((a, b) => {
+      if (a._rankBucket !== b._rankBucket) return a._rankBucket - b._rankBucket;
+      if (a.distanceKm !== null && b.distanceKm !== null) {
+        return a.distanceKm - b.distanceKm;
+      }
+      return 0;
+    });
+
+    const users = scored.slice(0, limit).map(({ _rankBucket, ...rest }) => rest);
 
     res.status(200).json({
       success: true,
       users,
+      currentLocation: myLoc?.city || myLoc?.region
+        ? {
+            city: myLoc.city || "",
+            region: myLoc.region || "",
+            country: myLoc.country || "",
+            label: formatGeoPlace(myLoc),
+          }
+        : null,
     });
   } catch (error) {
     console.error("Lỗi khi gợi ý người dùng:", error);

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./CaptionStep.module.scss";
 import type { UploadPostProps } from "..";
 import { useUser } from "@/app/hooks/useUser";
+import { searchTagCandidatesApi, type TagCandidateUser } from "@/server/user";
 import {
   MapPin,
   UserPlus,
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   Smile,
   Accessibility,
+  X,
 } from "lucide-react";
 
 const QUICK_EMOJIS = [
@@ -36,6 +38,8 @@ export default function CaptionStep({
   username,
   caption,
   setCaption,
+  taggedUsers = [],
+  setTaggedUsers,
   croppedMediaPreview,
   editedMediaPreview,
 }: Pick<
@@ -51,6 +55,8 @@ export default function CaptionStep({
   | "username"
   | "caption"
   | "setCaption"
+  | "taggedUsers"
+  | "setTaggedUsers"
   | "handleSubmit"
   | "isUploading"
   | "croppedMediaPreview"
@@ -60,6 +66,10 @@ export default function CaptionStep({
   const [showEmojiTray, setShowEmojiTray] = useState(false);
   const [showLocationInput, setShowLocationInput] = useState(false);
   const [locationText, setLocationText] = useState("");
+  const [showTagPicker, setShowTagPicker] = useState(false);
+  const [tagQuery, setTagQuery] = useState("");
+  const [tagCandidates, setTagCandidates] = useState<TagCandidateUser[]>([]);
+  const [loadingTags, setLoadingTags] = useState(false);
   const [showAccessibility, setShowAccessibility] = useState(false);
   const [altText, setAltText] = useState("");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -73,6 +83,39 @@ export default function CaptionStep({
   const stageContainerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const { user } = useUser();
+
+  useEffect(() => {
+    if (!showTagPicker) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setLoadingTags(true);
+      void searchTagCandidatesApi(tagQuery)
+        .then((list) => {
+          if (!cancelled) setTagCandidates(list);
+        })
+        .catch(() => {
+          if (!cancelled) setTagCandidates([]);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingTags(false);
+        });
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [showTagPicker, tagQuery]);
+
+  const toggleTagUser = (candidate: TagCandidateUser) => {
+    if (!setTaggedUsers) return;
+    setTaggedUsers((prev) => {
+      const exists = prev.some((u) => u._id === candidate._id);
+      if (exists) return prev.filter((u) => u._id !== candidate._id);
+      if (prev.length >= 20) return prev;
+      return [...prev, candidate];
+    });
+  };
 
   const finalPreview = editedMediaPreview || croppedMediaPreview || mediaPreview || "";
   const displayUsername = username || user?.username || "Người dùng";
@@ -394,10 +437,147 @@ export default function CaptionStep({
               />
             </div>
           )}
-          <div className={styles.captionOption}>
-            <span>Thêm cộng tác viên</span>
+          <button
+            type="button"
+            className={`${styles.captionOption} cursor-pointer`}
+            onClick={() => setShowTagPicker((prev) => !prev)}
+          >
+            <span>
+              {taggedUsers.length > 0
+                ? `Gắn thẻ mọi người (${taggedUsers.length})`
+                : "Gắn thẻ mọi người"}
+            </span>
             <UserPlus size={20} color="#a3a3a3" />
-          </div>
+          </button>
+          {(showTagPicker || taggedUsers.length > 0) && (
+            <div className={styles.inlineOptionBox}>
+              {taggedUsers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {taggedUsers.map((t) => (
+                    <span
+                      key={t._id}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium"
+                      style={{
+                        backgroundColor: "var(--ig-secondary-background)",
+                        color: "var(--ig-primary-text)",
+                        border: "1px solid var(--ig-elevated-separator)",
+                      }}
+                    >
+                      <span>@{t.username}</span>
+                      <button
+                        type="button"
+                        aria-label={`Bỏ gắn thẻ ${t.username}`}
+                        onClick={() => toggleTagUser(t)}
+                        className="cursor-pointer inline-flex items-center"
+                        style={{ color: "var(--ig-secondary-text)" }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {showTagPicker && (
+                <>
+                  <input
+                    type="text"
+                    className={styles.inlineOptionInput}
+                    placeholder="Tìm tên người dùng để gắn thẻ..."
+                    value={tagQuery}
+                    onChange={(e) => setTagQuery(e.target.value)}
+                    maxLength={60}
+                  />
+                  <div
+                    className="mt-2 max-h-40 overflow-y-auto rounded-lg"
+                    style={{
+                      backgroundColor: "var(--ig-secondary-background)",
+                      border: "1px solid var(--ig-separator)",
+                    }}
+                  >
+                    {loadingTags ? (
+                      <div
+                        className="px-3 py-2 text-xs"
+                        style={{ color: "var(--ig-secondary-text)" }}
+                      >
+                        Đang tìm...
+                      </div>
+                    ) : tagCandidates.length === 0 ? (
+                      <div
+                        className="px-3 py-2 text-xs"
+                        style={{ color: "var(--ig-secondary-text)" }}
+                      >
+                        Không tìm thấy người dùng phù hợp
+                      </div>
+                    ) : (
+                      tagCandidates.map((cand) => {
+                        const selected = taggedUsers.some(
+                          (u) => u._id === cand._id
+                        );
+                        return (
+                          <button
+                            key={cand._id}
+                            type="button"
+                            onClick={() => toggleTagUser(cand)}
+                            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
+                            style={{ color: "var(--ig-primary-text)" }}
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div
+                                className="w-7 h-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center relative"
+                                style={{
+                                  backgroundColor: "var(--ig-elevated-background)",
+                                }}
+                              >
+                                {cand.profilePicture ? (
+                                  <Image
+                                    src={cand.profilePicture}
+                                    alt={cand.username}
+                                    fill
+                                    sizes="28px"
+                                    className="object-cover"
+                                  />
+                                ) : (
+                                  <span>
+                                    {cand.username.charAt(0).toUpperCase()}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold truncate">
+                                  {cand.username}
+                                </p>
+                                {cand.fullName && (
+                                  <p
+                                    className="truncate text-[11px]"
+                                    style={{
+                                      color: "var(--ig-secondary-text)",
+                                    }}
+                                  >
+                                    {cand.fullName}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className="text-[11px] font-semibold shrink-0"
+                              style={{
+                                color: selected
+                                  ? "var(--ig-success)"
+                                  : "var(--ig-borderless-button-text)",
+                              }}
+                            >
+                              {selected ? "Đã gắn" : "Gắn thẻ"}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
         <div className={styles.shareSection}>
           <span className={styles.shareSectionTitle}>Chia sẻ lên</span>

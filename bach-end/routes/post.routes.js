@@ -12,6 +12,10 @@ import {
   getPublicSitemapPosts,
   getReels,
   getExplore,
+  toggleSavePost,
+  getSavedPosts,
+  getTaggedPosts,
+  updatePostTags,
 } from "../controllers/post.controller.js";
 import {
   verifyToken,
@@ -36,6 +40,12 @@ router.get("/getPostUser", optionalVerifyToken, (req, res, next) => {
   return getPostUser(req, res, next);
 });
 router.delete("/delete/:postId", verifyToken, deletePostById);
+
+// --- Saved / Bookmarked & Tagged posts (must be registered before /:postId) ---
+router.get("/saved", verifyToken, getSavedPosts);
+router.post("/save/:postId", verifyToken, toggleSavePost);
+router.get("/tagged/:identifier", optionalVerifyToken, getTaggedPosts);
+router.put("/:postId/tags", verifyToken, updatePostTags);
 
 // --- Reels & Explore feeds (must be registered before /:postId) ---
 router.get("/reels", optionalVerifyToken, getReels);

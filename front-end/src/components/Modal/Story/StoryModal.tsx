@@ -1021,18 +1021,23 @@ const StoryModal: React.FC<
     advanceToNext,
   ]);
 
-  // URL sync (/story/:id)
+  // URL sync (/story/:id, preserving ?scope=single for single-author playback)
+  const isSingleAuthorScope = carouselAuthors.length <= 1;
   useEffect(() => {
     if (deltail || !stories[current]?._id) return;
 
+    const targetUrl = isSingleAuthorScope
+      ? `/story/${stories[current]._id}?scope=single`
+      : `/story/${stories[current]._id}`;
+
     if (open && !wasOpenRef.current) {
-      prevPathRef.current = window.location.pathname;
+      prevPathRef.current = window.location.pathname + window.location.search;
       wasOpenRef.current = true;
-      window.history.pushState({}, "", `/story/${stories[current]._id}`);
+      window.history.pushState({}, "", targetUrl);
     } else if (open && wasOpenRef.current) {
-      window.history.replaceState({}, "", `/story/${stories[current]._id}`);
+      window.history.replaceState({}, "", targetUrl);
     }
-  }, [open, current, stories, deltail]);
+  }, [open, current, stories, deltail, isSingleAuthorScope]);
 
   useEffect(() => {
     if (deltail) return;

@@ -1,4 +1,4 @@
-# Instagram Clone - Backend API
+# ImageLyfe - Backend API
 
 A robust, scalable RESTful API and WebSocket server built with Express.js 5, MongoDB, and Socket.io. This backend demonstrates enterprise-level practices including security, performance optimization, real-time communication, file handling, and scheduled tasks.
 
@@ -142,8 +142,8 @@ bach-end/
 
 ```bash
 # Clone the repository
-git clone git@github.com:vanloc19/InstagramClone_BackEnd.git
-cd InstagramClone_BackEnd
+git clone git@github.com:vanloc19/ImageLyfe_BackEnd.git
+cd ImageLyfe_BackEnd
 
 # Install dependencies
 npm install
@@ -164,7 +164,7 @@ PORT=5000
 NODE_ENV=development
 
 # MongoDB
-MONGODB_URI=mongodb://localhost:27017/instagram-clone
+MONGODB_URI=mongodb://localhost:27017/ImageLyfe-clone
 
 # JWT
 JWT_SECRET=your_jwt_secret_key

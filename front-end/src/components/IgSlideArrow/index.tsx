@@ -11,7 +11,7 @@ interface IgSlideArrowProps {
 }
 
 /**
- * Official Instagram Web carousel/story navigation chevron button:
+ * Official ImageLyfeWeb carousel/story navigation chevron button:
  * 24x24 frosted white circle rgba(255,255,255,0.78) + #262626 rounded chevron.
  */
 export default function IgSlideArrow({

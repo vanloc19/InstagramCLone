@@ -26,6 +26,8 @@ export default function RootLayout({
   return (
     <html lang="vi" className={grandHotel.variable} suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://res.cloudinary.com" />
         <ThemeScript />
       </head>
       <body className="antialiased">

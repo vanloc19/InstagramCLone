@@ -10,6 +10,9 @@ import { useUnreadNotifications } from "@/app/hooks/useUnreadNotifications";
 import { useUser } from "@/app/hooks/useUser";
 import styles from "./SiderBar.module.scss";
 import MoreMenu from "@/components/SeeMore";
+import ActivityModal from "@/components/SeeMore/ActivityModal";
+import ReportProblemModal from "@/components/SeeMore/ReportProblemModal";
+import AccountSwitcherModal from "@/components/SeeMore/AccountSwitcherModal";
 import ImagelyfeLogo from "@/components/ImagelyfeLogo";
 import UploadPost from "../Modal/Post/UpLoadPost";
 import SlidePanel from "@/components/SlidePanel";
@@ -52,6 +55,9 @@ function SiderBarComponent() {
   const navRef = useRef<HTMLElement>(null);
   const [visibleMainCount, setVisibleMainCount] = useState(8);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [activeMoreModal, setActiveMoreModal] = useState<
+    "activity" | "report" | "switch" | null
+  >(null);
   const [isUploadPostOpen, setIsUploadPostOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
@@ -65,6 +71,10 @@ function SiderBarComponent() {
     sync();
     return subscribeAuthSession(sync);
   }, []);
+
+  useEffect(() => {
+    if (currentUserId && isMobileViewport) router.prefetch("/explore");
+  }, [currentUserId, isMobileViewport, router]);
 
   // Close slide panels on route change
   useEffect(() => {
@@ -320,7 +330,7 @@ function SiderBarComponent() {
         }`}
       >
         <div className={styles.logo}>
-          <Link href="/" className={styles.logoLink} aria-label="Imagelyfe">
+          <Link href="/" prefetch={Boolean(currentUserId)} className={styles.logoLink} aria-label="Imagelyfe">
             <span className={styles.logoExpanded}>
               <ImagelyfeLogo variant="wordmark" className={styles.wordmarkLogo} />
             </span>
@@ -345,6 +355,7 @@ function SiderBarComponent() {
             return item.type === "link" ? (
               <Link
                 href={getAbsolutePath(item.href)}
+                prefetch={Boolean(currentUserId)}
                 key={item.label}
                 onClick={(e) => {
                   if (getAbsolutePath(item.href) === "/accounts/login") {
@@ -464,9 +475,25 @@ function SiderBarComponent() {
           <MoreMenu
             onClose={() => setIsMoreMenuOpen(false)}
             overflowItems={overflowNavItems}
+            onOpenActivity={() => setActiveMoreModal("activity")}
+            onOpenReport={() => setActiveMoreModal("report")}
+            onOpenSwitchAccount={() => setActiveMoreModal("switch")}
           />
         )}
       </aside>
+
+      <ActivityModal
+        open={activeMoreModal === "activity"}
+        onClose={() => setActiveMoreModal(null)}
+      />
+      <ReportProblemModal
+        open={activeMoreModal === "report"}
+        onClose={() => setActiveMoreModal(null)}
+      />
+      <AccountSwitcherModal
+        open={activeMoreModal === "switch"}
+        onClose={() => setActiveMoreModal(null)}
+      />
 
       {isUploadPostOpen && (
         <UploadPost onClose={() => setIsUploadPostOpen(false)} />

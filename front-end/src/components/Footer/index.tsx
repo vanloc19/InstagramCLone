@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import styles from "./Footer.module.scss";
 import { usePathname } from "next/navigation";
 
@@ -8,32 +9,30 @@ interface FooterProps {
   type?: "login" | "home";
 }
 
+const FOOTER_LINKS: Array<{ label: string; href: string }> = [
+  { label: "ImageLyfe", href: "/" },
+  { label: "Giới thiệu", href: "/about" },
+  { label: "Khám phá", href: "/explore" },
+  { label: "Bài viết", href: "/posts" },
+  { label: "Reels", href: "/reels" },
+  { label: "Quyền riêng tư", href: "/privacy" },
+  { label: "Điều khoản", href: "/terms" },
+  { label: "Đăng nhập", href: "/accounts/login" },
+  { label: "Đăng ký", href: "/accounts/register" },
+];
+
 const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
   const pathname = usePathname();
 
   if (
     pathname &&
-    (pathname.includes("call-modal") ||
+    (pathname === "/setting" ||
+      pathname.includes("call-modal") ||
       pathname.includes("post") ||
       pathname.startsWith("/reels"))
   ) {
     return null;
   }
-
-  const footerLinks = [
-    "Imagelyfe",
-    "Giới thiệu",
-    "Blog",
-    "Việc làm",
-    "Trợ giúp",
-    "API",
-    "Quyền riêng tư",
-    "Điều khoản",
-    "Vị trí",
-    "Imagelyfe Lite",
-    "Threads",
-    "Tải thông tin người liên hệ lên & người không phải người dùng",
-  ];
 
   const containerClass =
     type === "login" ? styles.container : styles["container-home"];
@@ -41,15 +40,15 @@ const Footer: React.FC<FooterProps> = ({ type = "home" }) => {
   return (
     <footer className={containerClass}>
       <nav className={styles.linksList} aria-label="Liên kết chân trang">
-        {footerLinks.map((link, index) => (
-          <a key={index} href="#" className={styles.linkItem}>
-            {link}
-          </a>
+        {FOOTER_LINKS.map((link) => (
+          <Link key={link.href} href={link.href} className={styles.linkItem}>
+            {link.label}
+          </Link>
         ))}
       </nav>
       <div className={styles.metaRow}>
         <span>Tiếng Việt</span>
-        <span>© 2026 Imagelyfe</span>
+        <span>© 2026 ImageLyfe</span>
       </div>
     </footer>
   );

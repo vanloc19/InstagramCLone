@@ -8,6 +8,7 @@ import FilterStep from "./steps/FilterStep";
 import CaptionStep from "./steps/CaptionStep";
 import StoryMusicStep, { type StorySlideConfig } from "./steps/StoryMusicStep";
 import type { StoryMusicTrack } from "@/types/story.type";
+import type { TagCandidateUser } from "@/server/user";
 
 export interface PostVideoEditConfig {
   duration: number;
@@ -40,6 +41,8 @@ export type UploadPostProps = {
   maxItems?: number;
   caption: string;
   setCaption: (value: string) => void;
+  taggedUsers?: TagCandidateUser[];
+  setTaggedUsers?: React.Dispatch<React.SetStateAction<TagCandidateUser[]>>;
   handleSubmit: () => void;
   handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   isUploading: boolean;
@@ -55,7 +58,7 @@ export type UploadPostProps = {
     flipH?: boolean;
     setAspect(
       aspect: number,
-      key?: "original" | "1:1" | "4:5" | "16:9" | "9:16"
+      key?: "original" | "1:1" | "4:5" | "16:9" | "9:16",
     ): void;
     setCrop: (c: { x: number; y: number }) => void;
     setZoom: (z: number) => void;
@@ -97,20 +100,25 @@ export type UploadPostProps = {
   cropError?: string;
   croppedMediaPreview?: string | null;
   editedMediaPreview?: string | null;
-  croppedAreaPixels?: { width: number; height: number; x: number; y: number } | null;
+  croppedAreaPixels?: {
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+  } | null;
 };
 
 export default function UploadPostUi(props: UploadPostProps) {
   const [isMobile, setIsMobile] = useState(false);
   const [panelWidth, setPanelWidth] = useState(340);
   const [discardIntent, setDiscardIntent] = useState<"close" | "back" | null>(
-    null
+    null,
   );
 
   const isStory = props.mode === "story";
   const stepToRender = props.step;
   const isBusy = Boolean(
-    props.isProcessingCrop || props.isProcessingEdit || props.isUploading
+    props.isProcessingCrop || props.isProcessingEdit || props.isUploading,
   );
   const hasDraft = stepToRender !== "select";
 
@@ -218,21 +226,19 @@ export default function UploadPostUi(props: UploadPostProps) {
       <div
         className={getModalClasses()}
         style={
-          !isMobile &&
-          stepToRender === "crop" &&
-          props.cropStageSize
+          !isMobile && stepToRender === "crop" && props.cropStageSize
             ? {
                 width: `${props.cropStageSize.width}px`,
                 height: `${Math.max(props.cropStageSize.height, 260) + 42}px`,
               }
             : !isMobile &&
-              stepToRender === "storyMusic" &&
-              props.storyMusic?.stageSize
-            ? {
-                width: `${props.storyMusic.stageSize.width + panelWidth}px`,
-                height: `${Math.max(props.storyMusic.stageSize.height, 340) + 42}px`,
-              }
-            : undefined
+                stepToRender === "storyMusic" &&
+                props.storyMusic?.stageSize
+              ? {
+                  width: `${props.storyMusic.stageSize.width + panelWidth}px`,
+                  height: `${Math.max(props.storyMusic.stageSize.height, 340) + 42}px`,
+                }
+              : undefined
         }
         role="dialog"
         aria-modal="true"
@@ -355,6 +361,8 @@ export default function UploadPostUi(props: UploadPostProps) {
               username={props.username}
               caption={props.caption}
               setCaption={props.setCaption}
+              taggedUsers={props.taggedUsers}
+              setTaggedUsers={props.setTaggedUsers}
               handleSubmit={props.handleSubmit}
               isUploading={props.isUploading}
               croppedMediaPreview={props.croppedMediaPreview}
@@ -382,7 +390,7 @@ export default function UploadPostUi(props: UploadPostProps) {
         </div>
       </div>
 
-      {/* Official Instagram "Bỏ bài viết?" / "Bỏ tin?" confirmation modal */}
+      {/* Official ImageLyfe"Bỏ bài viết?" / "Bỏ tin?" confirmation modal */}
       {discardIntent && (
         <div
           className={styles.discardOverlay}

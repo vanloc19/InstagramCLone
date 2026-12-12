@@ -352,7 +352,9 @@
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms ease, color 140ms ease;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease;
 
   &:hover {
     color: var(--ig-borderless-button-text-hover);
@@ -436,7 +438,7 @@
   font-weight: 600;
 }
 
-/* Official Instagram Video Editor (Step 2: Ảnh bìa, Thu ngắn, Bật âm thanh) */
+/* Official ImageLyfeVideo Editor (Step 2: Ảnh bìa, Thu ngắn, Bật âm thanh) */
 .videoStageContainer {
   background-color: #262b31;
 }
@@ -471,7 +473,11 @@
   gap: 8px;
   padding: 20px 24px;
   text-align: center;
-  background: radial-gradient(circle at center, rgba(32, 36, 44, 0.92), rgba(12, 16, 20, 0.96));
+  background: radial-gradient(
+    circle at center,
+    rgba(32, 36, 44, 0.92),
+    rgba(12, 16, 20, 0.96)
+  );
   pointer-events: none;
 
   strong {

@@ -1,9 +1,5 @@
-import LoginComponent from "@/components/Login";
+import { permanentRedirect } from "next/navigation";
 
 export default function AccountsPage() {
-  return (
-    <>
-      <LoginComponent />
-    </>
-  );
+  permanentRedirect("/accounts/login");
 }

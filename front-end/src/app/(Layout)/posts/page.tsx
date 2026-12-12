@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   SITE_NAME,
+  buildBreadcrumbNode,
   createPageMetadata,
   getSiteUrl,
   serializeJsonLd,
@@ -12,13 +13,13 @@ import ExploreUi from "@/app/ui/Explore";
 export const metadata: Metadata = createPageMetadata({
   title: "Bài viết nổi bật từ cộng đồng",
   description:
-    "Cập nhật nhanh bộ sưu tập ảnh, album khoảnh khắc và video công khai mới nhất từ bạn bè và các nhà sáng tạo trên Imagelyfe.",
+    "Xem nhanh bộ sưu tập ảnh, album khoảnh khắc và video công khai mới nhất từ bạn bè và nhà sáng tạo trên ImageLyfe.",
   path: "/posts",
   keywords: [
-    "bài viết Imagelyfe",
+    "bài viết ImageLyfe",
     "ảnh công khai",
     "album khoảnh khắc",
-    "video cộng đồng",
+    "cộng đồng ImageLyfe",
   ],
 });
 
@@ -28,19 +29,34 @@ export default async function PostsDirectoryPage() {
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "CollectionPage",
-    url: `${siteUrl}/posts`,
-    name: `Danh sách bài viết nổi bật • ${SITE_NAME}`,
-    mainEntity: {
-      "@type": "ItemList",
-      numberOfItems: items.length,
-      itemListElement: items.map((item, idx) => ({
-        "@type": "ListItem",
-        position: idx + 1,
-        url: `${siteUrl}/post/${encodeURIComponent(item._id)}`,
-        name: item.caption || `Bài viết của @${item.authorUsername}`,
-      })),
-    },
+    "@graph": [
+      buildBreadcrumbNode([
+        { name: SITE_NAME, path: "/" },
+        { name: "Bài viết", path: "/posts" },
+      ]),
+      {
+        "@type": "CollectionPage",
+        "@id": `${siteUrl}/posts`,
+        url: `${siteUrl}/posts`,
+        name: `Danh sách bài viết nổi bật • ${SITE_NAME}`,
+        description: `Thư viện ảnh và video công khai mới nhất từ cộng đồng ${SITE_NAME}.`,
+        inLanguage: "vi-VN",
+        isPartOf: { "@id": `${siteUrl}/#website` },
+        mainEntity: {
+          "@type": "ItemList",
+          numberOfItems: items.length,
+          itemListElement: items.map((item, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            url:
+              item.type === "video"
+                ? `${siteUrl}/reels/${encodeURIComponent(item._id)}`
+                : `${siteUrl}/post/${encodeURIComponent(item._id)}`,
+            name: item.caption || `Bài viết của @${item.authorUsername}`,
+          })),
+        },
+      },
+    ],
   };
 
   return (
@@ -55,7 +71,13 @@ export default async function PostsDirectoryPage() {
           <ul>
             {items.map((item) => (
               <li key={item._id}>
-                <Link href={`/post/${encodeURIComponent(item._id)}`}>
+                <Link
+                  href={
+                    item.type === "video"
+                      ? `/reels/${encodeURIComponent(item._id)}`
+                      : `/post/${encodeURIComponent(item._id)}`
+                  }
+                >
                   {item.caption || `Bài viết của @${item.authorUsername}`}
                 </Link>{" "}
                 —{" "}

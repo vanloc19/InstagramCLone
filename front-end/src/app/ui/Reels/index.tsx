@@ -1,12 +1,23 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Clapperboard, X } from "lucide-react";
 import type { Post } from "@/types/home.type";
-import { deletePostById, getPostById, getReels, likePost } from "@/server/posts";
+import {
+  deletePostById,
+  getPostById,
+  getReels,
+  likePost,
+} from "@/server/posts";
 import { followUserApi } from "@/server/user";
 import { useUser } from "@/app/hooks/useUser";
 import { useHandleUserClick } from "@/utils/useHandleUserClick";
@@ -112,7 +123,9 @@ function readStoredIdSet(key: string): Set<string> {
   try {
     const raw = localStorage.getItem(key);
     const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr.filter((v) => typeof v === "string") : []);
+    return new Set(
+      Array.isArray(arr) ? arr.filter((v) => typeof v === "string") : [],
+    );
   } catch {
     return new Set();
   }
@@ -206,8 +219,14 @@ function ReelSlideCard({
       audio.play().catch(() => {
         if (!retryBound) {
           retryBound = true;
-          window.addEventListener("touchend", retryPlay, { capture: true, passive: true });
-          window.addEventListener("click", retryPlay, { capture: true, passive: true });
+          window.addEventListener("touchend", retryPlay, {
+            capture: true,
+            passive: true,
+          });
+          window.addEventListener("click", retryPlay, {
+            capture: true,
+            passive: true,
+          });
         }
       });
       return () => {
@@ -257,7 +276,9 @@ function ReelSlideCard({
               alt={username}
               width={32}
               height={32}
-              unoptimized={avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")}
+              unoptimized={
+                avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
+              }
               className={styles.avatarImg}
             />
           ) : null}
@@ -292,7 +313,13 @@ function ReelSlideCard({
 
       {caption && (
         <div className={styles.captionWrap}>
-          <div className={!captionExpanded && hasLongCaption ? styles.captionClamped : undefined}>
+          <div
+            className={
+              !captionExpanded && hasLongCaption
+                ? styles.captionClamped
+                : undefined
+            }
+          >
             {caption}
           </div>
           {hasLongCaption && (
@@ -320,8 +347,10 @@ function ReelSlideCard({
 
   return (
     <div className={styles.reelStage} data-reel-id={reel._id}>
-      {/* Desktop bottom-left metadata column (outside video frame, matching official Instagram PC) */}
-      <div className={styles.desktopMetaCol}>{renderAuthorAndCaption("desktop")}</div>
+      {/* Desktop bottom-left metadata column (outside video frame, matching official ImageLyfePC) */}
+      <div className={styles.desktopMetaCol}>
+        {renderAuthorAndCaption("desktop")}
+      </div>
 
       {/* Center 9:16 Video Frame with YouTube Ambient Glow reused (desktop only; mobile is full-bleed) */}
       <div className={styles.videoCard}>
@@ -410,7 +439,9 @@ function ReelSlideCard({
         >
           <IgHeartIcon filled={Boolean(reel.isLike)} size={24} />
           <span className={styles.actionCount}>
-            {reel.totalLikes > 0 ? formatReelCount(reel.totalLikes) : "Lượt thích"}
+            {reel.totalLikes > 0
+              ? formatReelCount(reel.totalLikes)
+              : "Lượt thích"}
           </span>
         </button>
 
@@ -479,7 +510,9 @@ function ReelSlideCard({
               alt={username}
               width={28}
               height={28}
-              unoptimized={avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")}
+              unoptimized={
+                avatarSrc.startsWith("data:") || avatarSrc.startsWith("blob:")
+              }
             />
           ) : null}
         </button>
@@ -509,10 +542,14 @@ export default function ReelsView({
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [repostedIds, setRepostedIds] = useState<Set<string>>(new Set());
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
-  const [followPendingMap, setFollowPendingMap] = useState<Record<string, boolean>>({});
+  const [followPendingMap, setFollowPendingMap] = useState<
+    Record<string, boolean>
+  >({});
 
   const [commentReelId, setCommentReelId] = useState<string | null>(null);
-  const [commentAnchorLeft, setCommentAnchorLeft] = useState<number | null>(null);
+  const [commentAnchorLeft, setCommentAnchorLeft] = useState<number | null>(
+    null,
+  );
   const [replyTo, setReplyTo] = useState<ReplyData | null>(null);
   const [moreReel, setMoreReel] = useState<ReelPost | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -566,7 +603,7 @@ export default function ReelsView({
         reelsViewportCache.reels.length > 0
       ) {
         const cachedIdx = reelsViewportCache.reels.findIndex(
-          (p) => p._id === resolvedTargetId
+          (p) => p._id === resolvedTargetId,
         );
         if (cachedIdx >= 0) {
           hasMountedReelsOnce = true;
@@ -614,8 +651,15 @@ export default function ReelsView({
       if (!append && pageNum === 1 && !isFreshReelsVisitRef.current) {
         const warm =
           readSWR<{ reels: ReelPost[]; hasMore: boolean }>(cacheKey, 180_000) ||
-          readSWR<{ reels: ReelPost[]; hasMore: boolean }>("reels:latest", 600_000);
-        if (warm && Array.isArray(warm.data?.reels) && warm.data.reels.length > 0) {
+          readSWR<{ reels: ReelPost[]; hasMore: boolean }>(
+            "reels:latest",
+            600_000,
+          );
+        if (
+          warm &&
+          Array.isArray(warm.data?.reels) &&
+          warm.data.reels.length > 0
+        ) {
           let cachedList = [...warm.data.reels];
           if (resolvedTargetId) {
             const idx = cachedList.findIndex((p) => p._id === resolvedTargetId);
@@ -634,14 +678,18 @@ export default function ReelsView({
             // If boot cache for THIS session's random seed is fresh, skip redundant page 1 fetch!
             const sessionHit = readSWR<{ reels: ReelPost[]; hasMore: boolean }>(
               cacheKey,
-              180_000
+              180_000,
             );
             if (sessionHit?.isFresh) {
               setFollowingMap((prev) => {
                 const next = { ...prev };
                 for (const item of cachedList) {
                   const aid = item.author?._id;
-                  if (aid && typeof item.isFollowing === "boolean" && !(aid in next)) {
+                  if (
+                    aid &&
+                    typeof item.isFollowing === "boolean" &&
+                    !(aid in next)
+                  ) {
                     next[aid] = item.isFollowing;
                   }
                 }
@@ -657,26 +705,25 @@ export default function ReelsView({
         if (append) setLoadingMore(true);
         else if (!hadInstantCache) setLoading(true);
 
-        const res = await dedupeRequest(
-          `req:reels:${pageNum}:${seed}`,
-          () => getReels(pageNum, 14, seed)
+        const res = await dedupeRequest(`req:reels:${pageNum}:${seed}`, () =>
+          getReels(pageNum, 14, seed),
         );
         let list: ReelPost[] = Array.isArray(res?.reels)
           ? res.reels
           : Array.isArray(res?.posts)
-          ? res.posts
-          : [];
+            ? res.posts
+            : [];
 
         if (!append && pageNum === 1 && list.length > 0) {
           writeSWR(
             cacheKey,
             { reels: list, hasMore: Boolean(res?.hasMore) },
-            { persist: false }
+            { persist: false },
           );
           writeSWR(
             "reels:latest",
             { reels: list.slice(0, 14), hasMore: Boolean(res?.hasMore) },
-            { persist: true }
+            { persist: true },
           );
         }
 
@@ -707,7 +754,11 @@ export default function ReelsView({
           const next = { ...prev };
           for (const item of list) {
             const aid = item.author?._id;
-            if (aid && typeof item.isFollowing === "boolean" && !(aid in next)) {
+            if (
+              aid &&
+              typeof item.isFollowing === "boolean" &&
+              !(aid in next)
+            ) {
               next[aid] = item.isFollowing;
             }
           }
@@ -722,7 +773,7 @@ export default function ReelsView({
         setLoadingMore(false);
       }
     },
-    [initialReelId]
+    [initialReelId],
   );
 
   // Sync active reel ID into URL bar (/reels/<id>) as user scrolls — preserve Next.js history state!
@@ -806,7 +857,7 @@ export default function ReelsView({
       markReelsForReturnRestore();
       handleAuthorClick(username);
     },
-    [markReelsForReturnRestore, handleAuthorClick]
+    [markReelsForReturnRestore, handleAuthorClick],
   );
 
   // Keep Desktop Comments popover anchored snugly right beside the active actionRail without moving the video
@@ -816,7 +867,9 @@ export default function ReelsView({
       return;
     }
     const activeSlide = slideRefs.current[activeIndex];
-    const rail = activeSlide?.querySelector('[aria-label="Tương tác thước phim"]');
+    const rail = activeSlide?.querySelector(
+      '[aria-label="Tương tác thước phim"]',
+    );
     if (!rail) {
       setCommentAnchorLeft(null);
       return;
@@ -825,7 +878,10 @@ export default function ReelsView({
     const panelWidth = 368;
     const rightGutterForArrows = 64;
     const idealLeft = Math.round(railRect.right + 16);
-    const maxLeft = Math.max(88, window.innerWidth - panelWidth - rightGutterForArrows);
+    const maxLeft = Math.max(
+      88,
+      window.innerWidth - panelWidth - rightGutterForArrows,
+    );
     setCommentAnchorLeft(Math.min(idealLeft, maxLeft));
   }, [activeIndex]);
 
@@ -933,8 +989,8 @@ export default function ReelsView({
                 totalLikes: data.totalLikes,
                 isLike: data.userId === user?._id ? data.isLike : r.isLike,
               }
-            : r
-        )
+            : r,
+        ),
       );
     };
 
@@ -955,8 +1011,8 @@ export default function ReelsView({
         prev.map((r) =>
           r._id === data.itemId
             ? { ...r, totalComments: (r.totalComments || 0) + 1 }
-            : r
-        )
+            : r,
+        ),
       );
     };
 
@@ -1020,7 +1076,7 @@ export default function ReelsView({
           }
         }
       },
-      { root, threshold: [0.6] }
+      { root, threshold: [0.6] },
     );
 
     slideRefs.current.forEach((el) => {
@@ -1072,7 +1128,12 @@ export default function ReelsView({
 
   // Preload next API page early (when <= 7 Reels remain) so the prefetch buffer always stays full
   useEffect(() => {
-    if (hasMore && !loadingMore && reels.length > 0 && activeIndex >= reels.length - 7) {
+    if (
+      hasMore &&
+      !loadingMore &&
+      reels.length > 0 &&
+      activeIndex >= reels.length - 7
+    ) {
       loadReelsPage(page + 1, true);
     }
   }, [activeIndex, hasMore, loadingMore, loadReelsPage, page, reels.length]);
@@ -1085,7 +1146,7 @@ export default function ReelsView({
         target.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     },
-    [reels.length]
+    [reels.length],
   );
 
   // Keyboard ArrowUp / ArrowDown navigation (works even while comments are open unless typing)
@@ -1133,8 +1194,8 @@ export default function ReelsView({
                 ? (r.totalLikes || 0) + 1
                 : Math.max(0, (r.totalLikes || 0) - 1),
             }
-          : r
-      )
+          : r,
+      ),
     );
     try {
       const res = await likePost(reel._id);
@@ -1142,9 +1203,13 @@ export default function ReelsView({
         setReels((prev) =>
           prev.map((r) =>
             r._id === reel._id
-              ? { ...r, isLike: Boolean(res.isLike), totalLikes: res.totalLikes }
-              : r
-          )
+              ? {
+                  ...r,
+                  isLike: Boolean(res.isLike),
+                  totalLikes: res.totalLikes,
+                }
+              : r,
+          ),
         );
       }
     } catch {
@@ -1153,8 +1218,8 @@ export default function ReelsView({
         prev.map((r) =>
           r._id === reel._id
             ? { ...r, isLike: reel.isLike, totalLikes: reel.totalLikes }
-            : r
-        )
+            : r,
+        ),
       );
     }
   };
@@ -1174,7 +1239,7 @@ export default function ReelsView({
       showToast(
         isNowFollowing
           ? `Đã theo dõi ${reel.author.username}`
-          : `Đã bỏ theo dõi ${reel.author.username}`
+          : `Đã bỏ theo dõi ${reel.author.username}`,
       );
     } catch {
       setFollowingMap((prev) => ({ ...prev, [authorId]: prevFollowed }));
@@ -1251,7 +1316,12 @@ export default function ReelsView({
     if (isOwner) {
       items.push({ id: id++, label: "Xóa", danger: true, action: "delete" });
     } else {
-      items.push({ id: id++, label: "Báo cáo", danger: true, action: "report" });
+      items.push({
+        id: id++,
+        label: "Báo cáo",
+        danger: true,
+        action: "report",
+      });
     }
 
     items.push({ id: id++, label: "Đi đến bài viết", action: "go_to_post" });
@@ -1274,7 +1344,9 @@ export default function ReelsView({
         break;
       case "copy_link":
         try {
-          await navigator.clipboard.writeText(`${window.location.origin}/post/${target._id}`);
+          await navigator.clipboard.writeText(
+            `${window.location.origin}/post/${target._id}`,
+          );
           showToast("Đã sao chép liên kết");
         } catch {
           showToast("Đã sao chép liên kết");
@@ -1316,7 +1388,9 @@ export default function ReelsView({
       setMobileNavHidden(false);
       prevNavIndexRef.current = 0;
       window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+        new CustomEvent("ig:mobile-nav-visibility", {
+          detail: { hidden: false },
+        }),
       );
       return;
     }
@@ -1325,17 +1399,23 @@ export default function ReelsView({
     if (activeIndex === 0) {
       setMobileNavHidden(false);
       window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+        new CustomEvent("ig:mobile-nav-visibility", {
+          detail: { hidden: false },
+        }),
       );
     } else if (activeIndex > prevIdx) {
       setMobileNavHidden(true);
       window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: true } })
+        new CustomEvent("ig:mobile-nav-visibility", {
+          detail: { hidden: true },
+        }),
       );
     } else if (activeIndex < prevIdx) {
       setMobileNavHidden(false);
       window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+        new CustomEvent("ig:mobile-nav-visibility", {
+          detail: { hidden: false },
+        }),
       );
     }
     prevNavIndexRef.current = activeIndex;
@@ -1345,7 +1425,9 @@ export default function ReelsView({
   useEffect(() => {
     return () => {
       window.dispatchEvent(
-        new CustomEvent("ig:mobile-nav-visibility", { detail: { hidden: false } })
+        new CustomEvent("ig:mobile-nav-visibility", {
+          detail: { hidden: false },
+        }),
       );
     };
   }, []);
@@ -1403,11 +1485,15 @@ export default function ReelsView({
                 <div className="w-7 h-7 rounded-full ig-skeleton" />
                 <div className="w-6 h-2.5 rounded ig-skeleton" />
               </div>
-              <div className={`${styles.desktopOnlyAction} flex-col items-center gap-1.5`}>
+              <div
+                className={`${styles.desktopOnlyAction} flex-col items-center gap-1.5`}
+              >
                 <div className="w-7 h-7 rounded-full ig-skeleton" />
                 <div className="w-5 h-2.5 rounded ig-skeleton" />
               </div>
-              <div className={`${styles.desktopOnlyAction} flex-col items-center`}>
+              <div
+                className={`${styles.desktopOnlyAction} flex-col items-center`}
+              >
                 <div className="w-7 h-7 rounded-full ig-skeleton" />
               </div>
               <div className="w-7 h-7 rounded-full ig-skeleton" />
@@ -1425,9 +1511,12 @@ export default function ReelsView({
       <div className={styles.reelsPage}>
         <div className={styles.centerState}>
           <Clapperboard size={48} strokeWidth={1.5} />
-          <h2 className="text-[20px] font-bold text-[#f5f5f5]">Chưa có thước phim nào</h2>
+          <h2 className="text-[20px] font-bold text-[#f5f5f5]">
+            Chưa có thước phim nào
+          </h2>
           <p className="text-[14px] text-[#a8a8a8] max-w-[320px]">
-            Khi bạn hoặc mọi người đăng bài viết video, các video sẽ tự động xuất hiện tại đây.
+            Khi bạn hoặc mọi người đăng bài viết video, các video sẽ tự động
+            xuất hiện tại đây.
           </p>
         </div>
       </div>
@@ -1469,7 +1558,7 @@ export default function ReelsView({
                 onOpenComments={(target) => {
                   setReplyTo(null);
                   setCommentReelId((prev) =>
-                    prev === target._id ? null : target._id
+                    prev === target._id ? null : target._id,
                   );
                 }}
                 onRepost={handleRepost}
@@ -1510,29 +1599,29 @@ export default function ReelsView({
           Mobile: portal to document.body so fixed .reelsPage (bottom: 60px; overflow: hidden) never clips CommentInput */}
       {activeCommentReel &&
         (isMobile ? (
-          typeof window !== "undefined"
-            ? createPortal(
-                <>
-                  <div
-                    onClick={() => setCommentReelId(null)}
-                    style={{
-                      position: "fixed",
-                      inset: 0,
-                      height: "100lvh",
-                      backgroundColor: "rgba(12, 16, 20, 0.88)",
-                      zIndex: 9999,
-                    }}
-                  />
-                  <Comment
-                    post={activeCommentReel}
-                    onClose={() => setCommentReelId(null)}
-                    animationClass="slideIn"
-                    variant="reels"
-                  />
-                </>,
-                document.body
-              )
-            : null
+          typeof window !== "undefined" ? (
+            createPortal(
+              <>
+                <div
+                  onClick={() => setCommentReelId(null)}
+                  style={{
+                    position: "fixed",
+                    inset: 0,
+                    height: "100lvh",
+                    backgroundColor: "rgba(12, 16, 20, 0.88)",
+                    zIndex: 9999,
+                  }}
+                />
+                <Comment
+                  post={activeCommentReel}
+                  onClose={() => setCommentReelId(null)}
+                  animationClass="slideIn"
+                  variant="reels"
+                />
+              </>,
+              document.body,
+            )
+          ) : null
         ) : (
           <div className={styles.commentsBackdrop}>
             <div
@@ -1558,7 +1647,10 @@ export default function ReelsView({
                   <X size={18} strokeWidth={2.2} />
                 </button>
                 <h2 className={styles.commentsTitle}>Bình luận</h2>
-                <span className={styles.commentsHeaderSpacer} aria-hidden="true" />
+                <span
+                  className={styles.commentsHeaderSpacer}
+                  aria-hidden="true"
+                />
               </div>
 
               <div className={styles.commentsBody}>

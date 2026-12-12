@@ -72,10 +72,10 @@ export const createPost = async (req, res) => {
       const itemType = file.mimetype?.startsWith("video/")
         ? "video"
         : file.mimetype?.startsWith("image/")
-        ? "image"
-        : ["image", "video"].includes(type)
-        ? type
-        : null;
+          ? "image"
+          : ["image", "video"].includes(type)
+            ? type
+            : null;
 
       if (!itemType) {
         return res.status(400).json({
@@ -194,6 +194,35 @@ export const createPost = async (req, res) => {
     );
 
     const primary = mediaItems[0];
+
+    // Parse optional taggedUsers list (JSON array or comma-separated user IDs)
+    let rawTagIds = [];
+    if (Array.isArray(req.body?.taggedUsers)) {
+      rawTagIds = req.body.taggedUsers;
+    } else if (typeof req.body?.taggedUsers === "string" && req.body.taggedUsers.trim()) {
+      const trimmed = req.body.taggedUsers.trim();
+      try {
+        const parsed = JSON.parse(trimmed);
+        rawTagIds = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        rawTagIds = trimmed.split(",").map((s) => s.trim());
+      }
+    }
+    const validTagIds = Array.from(
+      new Set(
+        rawTagIds
+          .map((id) => String(id || "").trim())
+          .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      )
+    ).slice(0, 20);
+    const taggedUserDocs =
+      validTagIds.length > 0
+        ? await User.find({ _id: { $in: validTagIds } })
+            .select("_id username fullName profilePicture checkMark")
+            .lean()
+        : [];
+    const verifiedTagIds = taggedUserDocs.map((u) => u._id);
+
     const newPost = new Post({
       caption,
       desc,
@@ -203,9 +232,26 @@ export const createPost = async (req, res) => {
       type: primary.type,
       media: mediaItems,
       author: authorId,
+      taggedUsers: verifiedTagIds,
     });
 
     await newPost.save();
+
+    // Notify tagged users (non-blocking, excluding self)
+    if (taggedUserDocs.length > 0) {
+      await Promise.allSettled(
+        taggedUserDocs
+          .filter((u) => String(u._id) !== String(authorId))
+          .map((u) =>
+            createNotification({
+              userId: u._id,
+              type: "tag",
+              fromUserId: authorId,
+              postId: newPost._id,
+            })
+          )
+      );
+    }
 
     // Lưu cả ảnh và video vào danh sách posts của user
     await User.findByIdAndUpdate(authorId, {
@@ -227,6 +273,13 @@ export const createPost = async (req, res) => {
         checkMark: Boolean(currentUser.checkMark),
         isPrivate: Boolean(currentUser.isPrivate),
       },
+      taggedUsers: taggedUserDocs.map((u) => ({
+        _id: String(u._id),
+        username: u.username,
+        fullName: u.fullName || "",
+        profilePicture: u.profilePicture || "",
+        checkMark: Boolean(u.checkMark),
+      })),
       totalLikes: 0,
       totalComments: 0,
       isLike: false,
@@ -427,9 +480,9 @@ async function enrichPost(post, loggedInUserId) {
     Comment.countDocuments({ post: matchId, parentId: { $ne: null } }),
     isVirtual
       ? VirtualInteraction.findOne({
-          targetType: "post",
-          targetId: pid,
-        }).lean()
+        targetType: "post",
+        targetId: pid,
+      }).lean()
       : null,
   ]);
 
@@ -494,23 +547,23 @@ async function enrichPostsBatch(posts, loggedInUserId) {
   const [commentAgg, virtualDocs] = await Promise.all([
     matchIds.length > 0
       ? Comment.aggregate([
-          { $match: { post: { $in: matchIds } } },
-          {
-            $group: {
-              _id: {
-                postId: { $toString: "$post" },
-                isReply: { $ne: ["$parentId", null] },
-              },
-              count: { $sum: 1 },
+        { $match: { post: { $in: matchIds } } },
+        {
+          $group: {
+            _id: {
+              postId: { $toString: "$post" },
+              isReply: { $ne: ["$parentId", null] },
             },
+            count: { $sum: 1 },
           },
-        ])
+        },
+      ])
       : Promise.resolve([]),
     virtualIds.length > 0
       ? VirtualInteraction.find({
-          targetType: "post",
-          targetId: { $in: virtualIds },
-        }).lean()
+        targetType: "post",
+        targetId: { $in: virtualIds },
+      }).lean()
       : Promise.resolve([]),
   ]);
 
@@ -631,8 +684,8 @@ export const getPostUser = async (req, res) => {
     );
     const isFollower = Boolean(
       viewerId &&
-        Array.isArray(user.followers) &&
-        user.followers.some((f) => f?.toString() === viewerId)
+      Array.isArray(user.followers) &&
+      user.followers.some((f) => f?.toString() === viewerId)
     );
     if (user.isPrivate && !isOwner && !isFollower) {
       return res.status(200).json({
@@ -651,6 +704,7 @@ export const getPostUser = async (req, res) => {
     const posts = await Post.find(filter)
       .sort({ createdAt: -1 })
       .populate("author", "username profilePicture fullName checkMark")
+      .populate("taggedUsers", "_id username fullName profilePicture checkMark")
       .lean();
 
     const isSeededVirtual = Boolean(
@@ -712,6 +766,7 @@ export const getPostById = async (req, res) => {
 
     const post = await Post.findById(postId)
       .populate("author", "username profilePicture fullName checkMark isPrivate")
+      .populate("taggedUsers", "_id username fullName profilePicture checkMark")
       .lean();
 
     if (!post) {
@@ -1098,14 +1153,14 @@ const buildPublicPostSeoPayload = (post) => {
     typeof post.buffedLikes === "number"
       ? post.buffedLikes
       : Array.isArray(post.likes)
-      ? post.likes.length
-      : Number(post.likeCount || 0);
+        ? post.likes.length
+        : Number(post.likeCount || 0);
   const commentsCount =
     typeof post.buffedCommentCount === "number"
       ? post.buffedCommentCount
       : Array.isArray(post.comments)
-      ? post.comments.length
-      : Number(post.commentCount || 0);
+        ? post.comments.length
+        : Number(post.commentCount || 0);
 
   return {
     _id: String(post._id),
@@ -1120,7 +1175,7 @@ const buildPublicPostSeoPayload = (post) => {
     updatedAt: post.updatedAt || post.createdAt || null,
     author: {
       username: post.author?.username || "imagelyfe",
-      fullName: post.author?.fullName || post.author?.username || "Imagelyfe",
+      fullName: post.author?.fullName || post.author?.username || "ImageLyfe",
       profilePicture: post.author?.profilePicture || "",
       checkMark: Boolean(post.author?.checkMark),
     },
@@ -1203,7 +1258,13 @@ export const getPublicSitemapPosts = async (req, res) => {
       });
     }
 
-    const virtualPool = [...VIRTUAL_REELS_FEED, ...VIRTUAL_HOME_FEED];
+    // Interleave photo home feed and video reels so sitemap stays balanced across media types
+    const virtualPool = [];
+    const maxVirtualLen = Math.max(VIRTUAL_HOME_FEED.length, VIRTUAL_REELS_FEED.length);
+    for (let i = 0; i < maxVirtualLen; i++) {
+      if (i < VIRTUAL_HOME_FEED.length) virtualPool.push(VIRTUAL_HOME_FEED[i]);
+      if (i < VIRTUAL_REELS_FEED.length) virtualPool.push(VIRTUAL_REELS_FEED[i]);
+    }
     for (const vpost of virtualPool) {
       if (publicPosts.length >= limit) break;
       if (!vpost || vpost.author?.isPrivate) continue;
@@ -1432,7 +1493,7 @@ export const getReels = async (req, res) => {
       if (!hasNativeAudio && storyMusicTracks.length > 0) {
         const track =
           storyMusicTracks[
-            stableHashIndex(String(enriched._id), storyMusicTracks.length)
+          stableHashIndex(String(enriched._id), storyMusicTracks.length)
           ];
         if (track?.media) {
           fallbackAudio = {
@@ -1490,7 +1551,7 @@ const VIRTUAL_EXPLORE_FEED = (() => {
     reelsList.push(r);
   }
 
-  // Interleave videos/Reels and multi-photo/photo posts evenly so every 4-column row matches Instagram Explore rhythm
+  // Interleave videos/Reels and multi-photo/photo posts evenly so every 4-column row matches ImageLyfeExplore rhythm
   const combined = [];
   let hi = 0;
   let ri = 0;
@@ -1576,7 +1637,7 @@ export const getExplore = async (req, res) => {
       if (enriched.type === "video" && !hasNativeAudio && storyMusicTracks.length > 0) {
         const track =
           storyMusicTracks[
-            stableHashIndex(String(enriched._id), storyMusicTracks.length)
+          stableHashIndex(String(enriched._id), storyMusicTracks.length)
           ];
         if (track?.media) {
           fallbackAudio = {
@@ -1609,6 +1670,274 @@ export const getExplore = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Lỗi máy chủ khi lấy danh sách Khám phá",
+    });
+  }
+};
+
+// Toggle save/bookmark on any real or virtual post for the authenticated user
+export const toggleSavePost = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const rawPostId = String(req.params?.postId || "").trim();
+    if (!userId || !rawPostId) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu thông tin bài viết cần lưu",
+      });
+    }
+
+    const user = await User.findById(userId).select("savedPosts");
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người dùng",
+      });
+    }
+
+    const current = Array.isArray(user.savedPosts)
+      ? user.savedPosts.map((id) => String(id))
+      : [];
+    const exists = current.includes(rawPostId);
+
+    const nextSaved = exists
+      ? current.filter((id) => id !== rawPostId)
+      : [rawPostId, ...current];
+
+    user.savedPosts = nextSaved;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      saved: !exists,
+      postId: rawPostId,
+      savedPostIds: nextSaved,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lưu/bỏ lưu bài viết:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi lưu bài viết",
+    });
+  }
+};
+
+// Fetch authenticated user's saved posts (both real DB posts and virtual posts)
+export const getSavedPosts = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const user = await User.findById(userId).select("savedPosts").lean();
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy người dùng",
+      });
+    }
+
+    const savedIds = Array.isArray(user.savedPosts)
+      ? Array.from(new Set(user.savedPosts.map((id) => String(id)).filter(Boolean)))
+      : [];
+
+    if (savedIds.length === 0) {
+      return res.status(200).json({
+        success: true,
+        posts: [],
+        savedPostIds: [],
+      });
+    }
+
+    const realObjectIds = savedIds.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    const dbPosts =
+      realObjectIds.length > 0
+        ? await Post.find({ _id: { $in: realObjectIds } })
+            .populate("author", "username fullName profilePicture checkMark isPrivate")
+            .populate("taggedUsers", "_id username fullName profilePicture checkMark")
+            .lean()
+        : [];
+    const dbMap = new Map(dbPosts.map((p) => [String(p._id), p]));
+
+    const orderedRaw = [];
+    for (const id of savedIds) {
+      if (isVirtualPostId(id)) {
+        const vpost = getVirtualPostById(id);
+        if (vpost) orderedRaw.push(vpost);
+      } else {
+        const found = dbMap.get(id);
+        if (found) orderedRaw.push(found);
+      }
+    }
+
+    const enriched = await enrichPostsBatch(orderedRaw, userId);
+
+    return res.status(200).json({
+      success: true,
+      posts: enriched,
+      savedPostIds: savedIds,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy danh sách bài viết đã lưu:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi lấy danh sách đã lưu",
+    });
+  }
+};
+
+// Fetch posts where the specified user (ObjectId or username) is tagged
+export const getTaggedPosts = async (req, res) => {
+  try {
+    const identifier = String(req.params.identifier || "").trim();
+    const loggedInUserId = req.user?.id || null;
+
+    if (!identifier) {
+      return res.status(400).json({
+        success: false,
+        message: "Thiếu thông tin người dùng",
+      });
+    }
+
+    let user = null;
+    if (mongoose.Types.ObjectId.isValid(identifier)) {
+      user = await User.findById(identifier).select("_id username isPrivate followers").lean();
+    } else {
+      user = await User.findOne({ username: identifier }).select("_id username isPrivate followers").lean();
+    }
+
+    if (!user) {
+      return res.status(200).json({
+        success: true,
+        posts: [],
+      });
+    }
+
+    const isOwner = loggedInUserId && String(loggedInUserId) === String(user._id);
+    const isFollower =
+      loggedInUserId &&
+      Array.isArray(user.followers) &&
+      user.followers.some((fid) => String(fid) === String(loggedInUserId));
+
+    if (user.isPrivate && !isOwner && !isFollower) {
+      return res.status(200).json({
+        success: true,
+        posts: [],
+        isPrivate: true,
+      });
+    }
+
+    const posts = await Post.find({ taggedUsers: user._id })
+      .sort({ createdAt: -1 })
+      .limit(60)
+      .populate("author", "username fullName profilePicture checkMark isPrivate")
+      .populate("taggedUsers", "_id username fullName profilePicture checkMark")
+      .lean();
+
+    const visiblePosts = posts.filter((p) => {
+      if (!p.author?.isPrivate) return true;
+      if (loggedInUserId && String(p.author._id) === String(loggedInUserId)) return true;
+      return isOwner;
+    });
+
+    const enriched = await enrichPostsBatch(visiblePosts, loggedInUserId);
+
+    return res.status(200).json({
+      success: true,
+      posts: enriched,
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy danh sách bài viết được gắn thẻ:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi tải bài viết được gắn thẻ",
+    });
+  }
+};
+
+// Update tagged users on a post (author can replace tags; a tagged user can untag themselves)
+export const updatePostTags = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const { postId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Bài viết không hỗ trợ gắn thẻ",
+      });
+    }
+
+    const post = await Post.findById(postId);
+    if (!post) {
+      return res.status(404).json({
+        success: false,
+        message: "Không tìm thấy bài viết",
+      });
+    }
+
+    const isAuthor = String(post.author) === String(userId);
+    const removeSelf = Boolean(req.body?.removeSelf);
+
+    if (removeSelf && !isAuthor) {
+      post.taggedUsers = (post.taggedUsers || []).filter(
+        (id) => String(id) !== String(userId)
+      );
+      await post.save();
+    } else if (isAuthor) {
+      const incoming = Array.isArray(req.body?.taggedUsers) ? req.body.taggedUsers : [];
+      const validIds = Array.from(
+        new Set(
+          incoming
+            .map((id) => String(id || "").trim())
+            .filter((id) => mongoose.Types.ObjectId.isValid(id))
+        )
+      ).slice(0, 20);
+      const prevIds = new Set((post.taggedUsers || []).map((id) => String(id)));
+      const docs =
+        validIds.length > 0
+          ? await User.find({ _id: { $in: validIds } }).select("_id").lean()
+          : [];
+      post.taggedUsers = docs.map((u) => u._id);
+      await post.save();
+
+      // Notify newly added tagged users
+      const newlyAdded = docs
+        .map((u) => String(u._id))
+        .filter((id) => id !== String(userId) && !prevIds.has(id));
+      if (newlyAdded.length > 0) {
+        await Promise.allSettled(
+          newlyAdded.map((uid) =>
+            createNotification({
+              userId: uid,
+              type: "tag",
+              fromUserId: userId,
+              postId: post._id,
+            })
+          )
+        );
+      }
+    } else {
+      return res.status(403).json({
+        success: false,
+        message: "Bạn không có quyền chỉnh sửa thẻ bài viết này",
+      });
+    }
+
+    invalidateFeedCaches();
+    await post.populate("taggedUsers", "_id username fullName profilePicture checkMark");
+
+    return res.status(200).json({
+      success: true,
+      taggedUsers: (post.taggedUsers || []).map((u) => ({
+        _id: String(u._id),
+        username: u.username,
+        fullName: u.fullName || "",
+        profilePicture: u.profilePicture || "",
+        checkMark: Boolean(u.checkMark),
+      })),
+    });
+  } catch (error) {
+    console.error("Lỗi khi cập nhật gắn thẻ bài viết:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi cập nhật gắn thẻ",
     });
   }
 };

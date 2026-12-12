@@ -40,6 +40,11 @@ const postSchema = new mongoose.Schema({
     ref: 'User',
     required: true,
   },
+  taggedUsers: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    index: true,
+  }],
   likes: [
     {
       type: mongoose.Schema.Types.ObjectId,

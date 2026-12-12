@@ -41,7 +41,7 @@ function createDefaultSlideConfig(): StorySlideConfig {
 
 function computeDefaultCropArea(
   src: string,
-  targetAspect: number
+  targetAspect: number,
 ): Promise<{ x: number; y: number; width: number; height: number } | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -68,7 +68,7 @@ function computeDefaultCropArea(
 
 function measureMediaDimensions(
   src: string,
-  mediaType: "image" | "video"
+  mediaType: "image" | "video",
 ): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     if (mediaType === "video") {
@@ -79,7 +79,7 @@ function measureMediaDimensions(
         resolve(
           video.videoWidth > 0 && video.videoHeight > 0
             ? { width: video.videoWidth, height: video.videoHeight }
-            : null
+            : null,
         );
       };
       video.onerror = () => resolve(null);
@@ -91,7 +91,7 @@ function measureMediaDimensions(
       resolve(
         img.naturalWidth > 0 && img.naturalHeight > 0
           ? { width: img.naturalWidth, height: img.naturalHeight }
-          : null
+          : null,
       );
     };
     img.onerror = () => resolve(null);
@@ -103,7 +103,7 @@ function computeStageBoxForAspect(
   natSize: { width: number; height: number } | null,
   aspectKey: AspectKey,
   aspectValue: number,
-  maxBoxCap = 510
+  maxBoxCap = 510,
 ): { width: number; height: number } {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -111,7 +111,12 @@ function computeStageBoxForAspect(
   const maxW = Math.max(240, Math.min(maxBoxCap, vw - panelW - 48));
   const maxH = Math.max(320, Math.min(maxBoxCap, vh - 128));
 
-  if (aspectKey === "original" && natSize && natSize.width > 0 && natSize.height > 0) {
+  if (
+    aspectKey === "original" &&
+    natSize &&
+    natSize.width > 0 &&
+    natSize.height > 0
+  ) {
     const scale = Math.min(1, maxW / natSize.width, maxH / natSize.height);
     return {
       width: Math.max(220, Math.round(natSize.width * scale)),
@@ -123,14 +128,14 @@ function computeStageBoxForAspect(
     aspectKey === "9:16"
       ? 9 / 16
       : aspectKey === "4:5"
-      ? 4 / 5
-      : aspectKey === "16:9"
-      ? 16 / 9
-      : aspectKey === "1:1"
-      ? 1
-      : aspectValue > 0
-      ? aspectValue
-      : 1;
+        ? 4 / 5
+        : aspectKey === "16:9"
+          ? 16 / 9
+          : aspectKey === "1:1"
+            ? 1
+            : aspectValue > 0
+              ? aspectValue
+              : 1;
 
   // Avoid upscaling small photos while preserving exact chosen ratio
   const maxScaleW =
@@ -143,14 +148,20 @@ function computeStageBoxForAspect(
       : maxH;
 
   if (maxScaleW / maxScaleH > ratio) {
-    return { width: Math.max(220, Math.round(maxScaleH * ratio)), height: maxScaleH };
+    return {
+      width: Math.max(220, Math.round(maxScaleH * ratio)),
+      height: maxScaleH,
+    };
   }
-  return { width: maxScaleW, height: Math.max(180, Math.round(maxScaleW / ratio)) };
+  return {
+    width: maxScaleW,
+    height: Math.max(180, Math.round(maxScaleW / ratio)),
+  };
 }
 
 function fitStageToContent(
   natSize: { width: number; height: number } | null,
-  fallbackAspect: number
+  fallbackAspect: number,
 ): { width: number; height: number } {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -191,7 +202,7 @@ function moveItem<T>(arr: T[], from: number, to: number): T[] {
 
 function computeEffectiveDuration(
   cfg: StorySlideConfig,
-  mediaType: "image" | "video"
+  mediaType: "image" | "video",
 ): number {
   if (!cfg.selectedMusic) return 0;
   const totalDur =
@@ -256,7 +267,7 @@ export default function CreateStoryModal({
   const [musicList, setMusicList] = useState<StoryMusicTrack[]>([]);
   const [loadingMusic, setLoadingMusic] = useState(false);
 
-  // Publishing status using shared Instagram LoadingComponent
+  // Publishing status using shared ImageLyfeLoadingComponent
   const [isUploading, setIsUploading] = useState(false);
   const [showLoading, setShowLoading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<
@@ -265,8 +276,7 @@ export default function CreateStoryModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [showUi, setShowUi] = useState(true);
 
-  const username =
-    typeof window !== "undefined" ? getSessionUsername() : null;
+  const username = typeof window !== "undefined" ? getSessionUsername() : null;
 
   const revokeAllCreatedUrls = useCallback(() => {
     createdUrlsRef.current.forEach((u) => {
@@ -387,16 +397,16 @@ export default function CreateStoryModal({
       return url;
     });
     const types = validFiles.map(
-      (file) => file.type.split("/")[0] as "image" | "video"
+      (file) => file.type.split("/")[0] as "image" | "video",
     );
     const measuredSizes = await Promise.all(
-      previews.map((src, idx) => measureMediaDimensions(src, types[idx]))
+      previews.map((src, idx) => measureMediaDimensions(src, types[idx])),
     );
     const initialAspectKeys: AspectKey[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? "original" : "1:1"
+      sz && sz.height > sz.width ? "original" : "1:1",
     );
     const initialAspects: number[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? sz.width / sz.height : 1
+      sz && sz.height > sz.width ? sz.width / sz.height : 1,
     );
 
     filesRef.current = validFiles;
@@ -413,7 +423,7 @@ export default function CreateStoryModal({
     setCroppedNaturalSizes(Array(validFiles.length).fill(null));
     setSourceNaturalSizes(measuredSizes);
     setSlideConfigs(
-      Array.from({ length: validFiles.length }, createDefaultSlideConfig)
+      Array.from({ length: validFiles.length }, createDefaultSlideConfig),
     );
     setCropError("");
     e.target.value = "";
@@ -443,16 +453,16 @@ export default function CreateStoryModal({
       return url;
     });
     const newTypes = validFiles.map(
-      (file) => file.type.split("/")[0] as "image" | "video"
+      (file) => file.type.split("/")[0] as "image" | "video",
     );
     const measuredSizes = await Promise.all(
-      newPreviews.map((src, idx) => measureMediaDimensions(src, newTypes[idx]))
+      newPreviews.map((src, idx) => measureMediaDimensions(src, newTypes[idx])),
     );
     const nextKeys: AspectKey[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? "original" : "1:1"
+      sz && sz.height > sz.width ? "original" : "1:1",
     );
     const nextAspects: number[] = measuredSizes.map((sz) =>
-      sz && sz.height > sz.width ? sz.width / sz.height : 1
+      sz && sz.height > sz.width ? sz.width / sz.height : 1,
     );
     const startIndex = filesRef.current.length;
 
@@ -504,8 +514,8 @@ export default function CreateStoryModal({
     setCurrentIndex((prev) =>
       Math.max(
         0,
-        Math.min(prev > index ? prev - 1 : prev, filesRef.current.length - 1)
-      )
+        Math.min(prev > index ? prev - 1 : prev, filesRef.current.length - 1),
+      ),
     );
   };
 
@@ -541,7 +551,7 @@ export default function CreateStoryModal({
         return prev;
       });
     },
-    []
+    [],
   );
 
   const handleCropChange = (crop: { x: number; y: number }) => {
@@ -552,11 +562,11 @@ export default function CreateStoryModal({
   };
   const handleAspectChange = (aspect: number, key?: AspectKey) => {
     setAspects((prev) =>
-      prev.map((value, i) => (i === currentIndex ? aspect : value))
+      prev.map((value, i) => (i === currentIndex ? aspect : value)),
     );
     if (key) {
       setAspectKeys((prev) =>
-        prev.map((value, i) => (i === currentIndex ? key : value))
+        prev.map((value, i) => (i === currentIndex ? key : value)),
       );
     }
   };
@@ -567,31 +577,34 @@ export default function CreateStoryModal({
     y: number;
   }) => {
     setCroppedAreaPixelsArr((prev) =>
-      prev.map((a, i) => (i === currentIndex ? area : a))
+      prev.map((a, i) => (i === currentIndex ? area : a)),
     );
   };
 
   const handleUpdateSlideConfig = useCallback(
     (patch: Partial<StorySlideConfig>) => {
       setSlideConfigs((prev) =>
-        prev.map((cfg, i) => (i === currentIndex ? { ...cfg, ...patch } : cfg))
+        prev.map((cfg, i) => (i === currentIndex ? { ...cfg, ...patch } : cfg)),
       );
     },
-    [currentIndex]
+    [currentIndex],
   );
 
-  const handleApplyMusicToAllSlides = useCallback((source: StorySlideConfig) => {
-    setSlideConfigs((prev) =>
-      prev.map((cfg) => ({
-        ...cfg,
-        selectedMusic: source.selectedMusic,
-        audioStart: source.audioStart,
-        imageAudioDuration: source.imageAudioDuration,
-        muteOriginalAudio: source.muteOriginalAudio,
-        showMusicCard: source.showMusicCard,
-      }))
-    );
-  }, []);
+  const handleApplyMusicToAllSlides = useCallback(
+    (source: StorySlideConfig) => {
+      setSlideConfigs((prev) =>
+        prev.map((cfg) => ({
+          ...cfg,
+          selectedMusic: source.selectedMusic,
+          audioStart: source.audioStart,
+          imageAudioDuration: source.imageAudioDuration,
+          muteOriginalAudio: source.muteOriginalAudio,
+          showMusicCard: source.showMusicCard,
+        })),
+      );
+    },
+    [],
+  );
 
   const handleNext = async () => {
     if (step !== "crop" || cropInFlight.current) return;
@@ -609,13 +622,13 @@ export default function CreateStoryModal({
           }
           if (!area) return src;
           return cropImageFromPixels(src, area);
-        })
+        }),
       );
       const nextNaturalSizes = await Promise.all(
         mediaPreviews.map((src, idx) => {
           const targetSrc = nextCropped[idx] || src;
           return measureMediaDimensions(targetSrc, mediaTypes[idx] || "image");
-        })
+        }),
       );
       setCroppedMediaPreviews(nextCropped);
       setCroppedNaturalSizes(nextNaturalSizes);
@@ -675,7 +688,7 @@ export default function CreateStoryModal({
 
         if (kind === "image" && croppedMediaPreviews[i]) {
           const blob = await fetch(croppedMediaPreviews[i] as string).then(
-            (r) => r.blob()
+            (r) => r.blob(),
           );
           uploadFile = new File([blob], `story-${Date.now()}-${i}.jpg`, {
             type: "image/jpeg",
@@ -694,7 +707,7 @@ export default function CreateStoryModal({
         if (kind === "video" && cfg.videoDuration > 0) {
           formData.append(
             "videoDuration",
-            String(Math.min(cfg.videoDuration, 60))
+            String(Math.min(cfg.videoDuration, 60)),
           );
         }
 
@@ -707,11 +720,14 @@ export default function CreateStoryModal({
           formData.append("musicName", cfg.selectedMusic.nameMusic || "");
           formData.append("musicAuthor", cfg.selectedMusic.author || "");
           formData.append("musicImage", cfg.selectedMusic.image || "");
-          formData.append("showMusicCard", cfg.showMusicCard ? "true" : "false");
+          formData.append(
+            "showMusicCard",
+            cfg.showMusicCard ? "true" : "false",
+          );
           if (kind === "video") {
             formData.append(
               "muteOriginalAudio",
-              cfg.muteOriginalAudio ? "true" : "false"
+              cfg.muteOriginalAudio ? "true" : "false",
             );
           }
         }
@@ -725,7 +741,7 @@ export default function CreateStoryModal({
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : "Không thể đăng tin, vui lòng thử lại."
+          : "Không thể đăng tin, vui lòng thử lại.",
       );
       setShowUi(false);
       setShowLoading(true);
@@ -743,14 +759,14 @@ export default function CreateStoryModal({
       ? computeStageBoxForAspect(
           sourceNaturalSizes[currentIndex] || null,
           aspectKeys[currentIndex] || "1:1",
-          aspects[currentIndex] || 1
+          aspects[currentIndex] || 1,
         )
       : null;
   const activeStageSize =
     step === "storyMusic"
       ? fitStageToContent(
           croppedNaturalSizes[currentIndex] || null,
-          aspects[currentIndex] || 1
+          aspects[currentIndex] || 1,
         )
       : null;
 

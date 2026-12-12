@@ -30,6 +30,7 @@ import { useHandleUserClick } from "@/utils/useHandleUserClick";
 import StoryAvatar from "@/components/Story/StoryAvatar";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchStoryHome } from "@/store/story";
+import PostTaggedOverlay from "@/components/PostTaggedOverlay";
 
 type PostModalProps = {
   post: Post;
@@ -86,7 +87,7 @@ export default function PostModal({
 
   const currentPost = useMemo(
     () => posts.find((p) => p._id === post._id) || post,
-    [posts, post]
+    [posts, post],
   );
 
   const matchedStoryGroup = useMemo(() => {
@@ -95,23 +96,23 @@ export default function PostModal({
     return storyGroups.find(
       (g) =>
         (authorId && g.author?._id === authorId) ||
-        (authorUsername && g.author?.username === authorUsername)
+        (authorUsername && g.author?.username === authorUsername),
     );
   }, [storyGroups, currentPost.author?._id, currentPost.author?.username]);
 
   const authorHasStory = Boolean(
     currentPost.hasStories ||
-      (matchedStoryGroup && matchedStoryGroup.stories.length > 0)
+    (matchedStoryGroup && matchedStoryGroup.stories.length > 0),
   );
   const authorHasViewedStories = Boolean(
-    currentPost.hasViewedStories ?? matchedStoryGroup?.allViewed
+    currentPost.hasViewedStories ?? matchedStoryGroup?.allViewed,
   );
   const mediaItems = useMemo(
     () => getPostMediaItems(currentPost),
-    [currentPost]
+    [currentPost],
   );
   const [activeMediaItem, setActiveMediaItem] = useState<PostMediaItem | null>(
-    mediaItems[0] || null
+    mediaItems[0] || null,
   );
   const [activeMediaDims, setActiveMediaDims] = useState<{
     width: number;
@@ -121,16 +122,15 @@ export default function PostModal({
     return firstUrl ? postMediaDimsCache.get(firstUrl) || null : null;
   });
   const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
-    null
+    null,
   );
   const postContainerRef = useRef<HTMLDivElement>(null);
   const [showMobileComments, setShowMobileComments] = useState(false);
   const [mobileCommentOverlayClass, setMobileCommentOverlayClass] =
     useState("");
-  const [mobileCommentDrawerClass, setMobileCommentDrawerClass] =
-    useState("");
+  const [mobileCommentDrawerClass, setMobileCommentDrawerClass] = useState("");
   const mobileCommentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
+    null,
   );
   const prevPostIdRef = useRef(post._id);
   const searchParams = useSearchParams();
@@ -143,7 +143,9 @@ export default function PostModal({
       const firstItem = mediaItems[0] || null;
       setActiveMediaItem(firstItem);
       // Use cached ratio immediately if known; otherwise keep previous ratio until new media reports dimensions (no 1:1 flash!)
-      const cachedDims = firstItem?.url ? postMediaDimsCache.get(firstItem.url) : undefined;
+      const cachedDims = firstItem?.url
+        ? postMediaDimsCache.get(firstItem.url)
+        : undefined;
       if (cachedDims) {
         setActiveMediaDims(cachedDims);
       }
@@ -164,10 +166,10 @@ export default function PostModal({
   const handleActiveIndexChange = useCallback(
     (_idx: number, item: PostMediaItem) => {
       setActiveMediaItem((prev) =>
-        prev?.url === item.url && prev?.type === item.type ? prev : item
+        prev?.url === item.url && prev?.type === item.type ? prev : item,
       );
     },
-    []
+    [],
   );
 
   const handleActiveMediaDimensions = useCallback(
@@ -176,10 +178,12 @@ export default function PostModal({
         postMediaDimsCache.set(activeMediaItem.url, dims);
       }
       setActiveMediaDims((prev) =>
-        prev?.width === dims.width && prev?.height === dims.height ? prev : dims
+        prev?.width === dims.width && prev?.height === dims.height
+          ? prev
+          : dims,
       );
     },
-    [activeMediaItem?.url]
+    [activeMediaItem?.url],
   );
 
   const handleOpenMobileComments = useCallback(() => {
@@ -213,7 +217,7 @@ export default function PostModal({
     }, 310);
   }, []);
 
-  // Track viewport size so desktop modal keeps a steady, balanced Instagram frame across 1:1, 4:5, 9:16, and 16:9 media
+  // Track viewport size so desktop modal keeps a steady, balanced ImageLyfeframe across 1:1, 4:5, 9:16, and 16:9 media
   useEffect(() => {
     const syncViewport = () => {
       setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -249,7 +253,7 @@ export default function PostModal({
     const vertPad = detail ? 64 : 56;
     const maxTotalW = Math.min(
       1260,
-      Math.max(rightPanelW + 380, viewport.w - sidebarOffset - horizPad)
+      Math.max(rightPanelW + 380, viewport.w - sidebarOffset - horizPad),
     );
     const maxMediaW = Math.max(380, maxTotalW - rightPanelW);
     const baseModalH = Math.min(820, Math.max(520, viewport.h - vertPad));
@@ -294,11 +298,14 @@ export default function PostModal({
     return () => {
       releaseVideoModalLock();
       const target = `/post/${post._id}`;
-      if (window.location.pathname.startsWith("/post/") && previousUrl.current !== target) {
+      if (
+        window.location.pathname.startsWith("/post/") &&
+        previousUrl.current !== target
+      ) {
         window.history.replaceState(
           { path: previousUrl.current },
           "",
-          previousUrl.current || "/"
+          previousUrl.current || "/",
         );
       }
     };
@@ -336,7 +343,15 @@ export default function PostModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [detail, onClose, showSettings, hasPrevPost, hasNextPost, onPrevPost, onNextPost]);
+  }, [
+    detail,
+    onClose,
+    showSettings,
+    hasPrevPost,
+    hasNextPost,
+    onPrevPost,
+    onNextPost,
+  ]);
 
   const navigateToUser = (username?: string) => {
     if (!username) return;
@@ -553,8 +568,8 @@ export default function PostModal({
             isMobileViewport
               ? { aspectRatio: String(mobileAspect) }
               : desktopGeometry
-              ? { width: `${desktopGeometry.mediaW}px`, flex: "0 0 auto" }
-              : undefined
+                ? { width: `${desktopGeometry.mediaW}px`, flex: "0 0 auto" }
+                : undefined
           }
           onContextMenu={(event) => event.preventDefault()}
           onDragStart={(event) => event.preventDefault()}
@@ -576,7 +591,10 @@ export default function PostModal({
             key={currentPost._id}
             className={`relative z-[1] w-full h-full flex items-center justify-center ${styles.mediaFadeStage}`}
             style={
-              showVideoAmbient && activeMediaDims && desktopGeometry && mediaAspect < 0.85
+              showVideoAmbient &&
+              activeMediaDims &&
+              desktopGeometry &&
+              mediaAspect < 0.85
                 ? {
                     width: `min(100%, ${Math.round(desktopGeometry.modalH * mediaAspect)}px)`,
                     height: "100%",
@@ -588,13 +606,15 @@ export default function PostModal({
           >
             <MediaCarousel
               items={mediaItems}
-              alt={currentPost.caption || currentPost.author?.username || "Post"}
+              alt={
+                currentPost.caption || currentPost.author?.username || "Post"
+              }
               objectFit={
                 isMobileViewport
                   ? "cover"
                   : useCoverForPhoto
-                  ? "cover"
-                  : "contain"
+                    ? "cover"
+                    : "contain"
               }
               rounded={showVideoAmbient && !isMobileViewport}
               dotsPlacement="overlay"
@@ -612,83 +632,87 @@ export default function PostModal({
               onNextBoundary={onNextPost}
             />
           </div>
+          <PostTaggedOverlay
+            taggedUsers={currentPost.taggedUsers}
+            onSelectUser={(uname) => navigateToUser(uname)}
+          />
         </div>
 
-      {/* Right / bottom panel: desktop keeps inline comments + composer; mobile reuses bottom-sheet Comment drawer */}
-      <div className={styles.infoContainer}>
-        {!isMobileViewport && headerNode}
-
-        {!isMobileViewport && (
-          <Comment post={currentPost} onReplySelect={handleReplySelect} />
-        )}
-
-        <div className={styles.footerBlock}>
-          <InteractionButton
-            post={currentPost}
-            isLiked={currentPost.isLike}
-            TotalHeart={currentPost.totalLikes}
-            TotalComment={currentPost.totalComments}
-            onLikeRealtime={handleLikeRealtime}
-            onClick={isMobileViewport ? handleOpenMobileComments : undefined}
-          />
-
-          <div className={styles.likesInfo}>
-            {currentPost.totalLikes === 0 ? (
-              <p className={styles.likesEmpty}>
-                Hãy là người đầu tiên <strong>thích bài viết này</strong>
-              </p>
-            ) : (
-              <span className={styles.likesCount}>
-                {format(currentPost.totalLikes)} người thích
-              </span>
-            )}
-
-            {isMobileViewport && currentPost.caption && (
-              <div className="mt-1 text-[14px] leading-[19px] text-[#f5f5f5]">
-                <span
-                  className="font-semibold mr-1.5 cursor-pointer hover:underline"
-                  onClick={() => navigateToUser(currentPost.author?.username)}
-                >
-                  {currentPost.author?.username}
-                </span>
-                <ShortenCaption
-                  text={currentPost.caption}
-                  maxLines={3}
-                  className={styles.caption}
-                />
-              </div>
-            )}
-
-            {isMobileViewport && (
-              <button
-                type="button"
-                onClick={handleOpenMobileComments}
-                className="mt-1 text-left text-[14px] leading-[18px] text-[#a8a8a8] hover:text-[#f5f5f5] cursor-pointer"
-              >
-                {(currentPost.totalComments || 0) > 0
-                  ? `Xem tất cả ${format(currentPost.totalComments || 0)} bình luận`
-                  : "Thêm bình luận..."}
-              </button>
-            )}
-
-            {currentPost.createdAt && (
-              <p className={styles.timestamp}>
-                {fromNow(currentPost.createdAt)}
-              </p>
-            )}
-          </div>
+        {/* Right / bottom panel: desktop keeps inline comments + composer; mobile reuses bottom-sheet Comment drawer */}
+        <div className={styles.infoContainer}>
+          {!isMobileViewport && headerNode}
 
           {!isMobileViewport && (
-            <CommentInput
-              post={currentPost}
-              replyTo={replyTo}
-              onReplyCancel={handleReplyCancel}
-              detail={detail}
-            />
+            <Comment post={currentPost} onReplySelect={handleReplySelect} />
           )}
+
+          <div className={styles.footerBlock}>
+            <InteractionButton
+              post={currentPost}
+              isLiked={currentPost.isLike}
+              TotalHeart={currentPost.totalLikes}
+              TotalComment={currentPost.totalComments}
+              onLikeRealtime={handleLikeRealtime}
+              onClick={isMobileViewport ? handleOpenMobileComments : undefined}
+            />
+
+            <div className={styles.likesInfo}>
+              {currentPost.totalLikes === 0 ? (
+                <p className={styles.likesEmpty}>
+                  Hãy là người đầu tiên <strong>thích bài viết này</strong>
+                </p>
+              ) : (
+                <span className={styles.likesCount}>
+                  {format(currentPost.totalLikes)} người thích
+                </span>
+              )}
+
+              {isMobileViewport && currentPost.caption && (
+                <div className="mt-1 text-[14px] leading-[19px] text-[#f5f5f5]">
+                  <span
+                    className="font-semibold mr-1.5 cursor-pointer hover:underline"
+                    onClick={() => navigateToUser(currentPost.author?.username)}
+                  >
+                    {currentPost.author?.username}
+                  </span>
+                  <ShortenCaption
+                    text={currentPost.caption}
+                    maxLines={3}
+                    className={styles.caption}
+                  />
+                </div>
+              )}
+
+              {isMobileViewport && (
+                <button
+                  type="button"
+                  onClick={handleOpenMobileComments}
+                  className="mt-1 text-left text-[14px] leading-[18px] text-[#a8a8a8] hover:text-[#f5f5f5] cursor-pointer"
+                >
+                  {(currentPost.totalComments || 0) > 0
+                    ? `Xem tất cả ${format(currentPost.totalComments || 0)} bình luận`
+                    : "Thêm bình luận..."}
+                </button>
+              )}
+
+              {currentPost.createdAt && (
+                <p className={styles.timestamp}>
+                  {fromNow(currentPost.createdAt)}
+                </p>
+              )}
+            </div>
+
+            {!isMobileViewport && (
+              <CommentInput
+                post={currentPost}
+                replyTo={replyTo}
+                onReplyCancel={handleReplyCancel}
+                detail={detail}
+              />
+            )}
+          </div>
         </div>
       </div>
-    </div>
     );
   };
 
@@ -716,7 +740,7 @@ export default function PostModal({
               animationClass={mobileCommentDrawerClass}
             />
           </>,
-          document.body
+          document.body,
         )
       : null;
 
@@ -762,7 +786,13 @@ export default function PostModal({
           }}
           aria-label="Bài viết trước"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
             <path
               d="M15.5 4.5L8 12l7.5 7.5"
               stroke="currentColor"
@@ -784,7 +814,13 @@ export default function PostModal({
           }}
           aria-label="Bài viết tiếp theo"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+          >
             <path
               d="M8.5 4.5L16 12l-7.5 7.5"
               stroke="currentColor"

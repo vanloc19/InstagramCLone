@@ -26,6 +26,7 @@ import { prefetchProfileBundle } from "@/utils/profilePrefetch";
 import { prefetchHomePostsWindow } from "@/utils/mediaPrefetch";
 import { getCompatibleVideoUrl } from "@/utils/mediaUrl";
 import { warmSharedVideoUrl } from "@/utils/iosVideoPool";
+import PostTaggedOverlay from "@/components/PostTaggedOverlay";
 
 type AuthorType = Post["author"];
 
@@ -36,7 +37,7 @@ interface HomeUiProps {
   onOpenPostModal?: (post: Post, videoTime?: number) => void;
 }
 
-// Unified Instagram-style Skeleton Post
+// Unified ImageLyfe-style Skeleton Post
 const SkeletonPost = memo(() => (
   <div
     data-home-skeleton="true"
@@ -148,29 +149,19 @@ const PostItem = memo(
     const isVisible = visiblePosts.includes(post._id);
     const mediaItems = getPostMediaItems(post);
     const [activeMedia, setActiveMedia] = useState<PostMediaItem | null>(
-      mediaItems[0] || null
+      mediaItems[0] || null,
     );
     const [activeVideoEl, setActiveVideoEl] = useState<HTMLVideoElement | null>(
-      null
+      null,
     );
     const aspectCacheKey = post._id || post.fileUrl;
     const [videoAspect, setVideoAspect] = useState<number | null>(
-      () => videoAspectCache.get(aspectCacheKey) ?? null
+      () => videoAspectCache.get(aspectCacheKey) ?? null,
     );
-    const [avatarLoaded, setAvatarLoaded] = useState(false);
-    const [singleImageLoaded, setSingleImageLoaded] = useState(false);
 
     useEffect(() => {
       setVideoAspect(videoAspectCache.get(aspectCacheKey) ?? null);
     }, [aspectCacheKey]);
-
-    useEffect(() => {
-      setAvatarLoaded(false);
-    }, [post.author.profilePicture]);
-
-    useEffect(() => {
-      setSingleImageLoaded(false);
-    }, [post.fileUrl]);
 
     // Probe Cloudinary poster dimensions immediately so mobile Safari/Chrome know video aspect before user taps play
     useEffect(() => {
@@ -185,7 +176,7 @@ const PostItem = memo(
           const ratio = probe.naturalWidth / probe.naturalHeight;
           videoAspectCache.set(aspectCacheKey, ratio);
           setVideoAspect((prev) =>
-            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio
+            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio,
           );
         }
       };
@@ -203,7 +194,7 @@ const PostItem = memo(
           const ratio = activeVideoEl.videoWidth / activeVideoEl.videoHeight;
           videoAspectCache.set(aspectCacheKey, ratio);
           setVideoAspect((prev) =>
-            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio
+            prev !== null && Math.abs(prev - ratio) < 0.005 ? prev : ratio,
           );
         }
       };
@@ -253,30 +244,11 @@ const PostItem = memo(
               />
             ) : (
               <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden bg-[var(--ig-secondary-background)]">
-                {!avatarLoaded && (
-                  <span
-                    data-avatar-skeleton="true"
-                    aria-hidden="true"
-                    className="ig-skeleton absolute inset-0 z-[2] rounded-full pointer-events-none"
-                  />
-                )}
                 <Image
-                  ref={(img) => {
-                    if (
-                      img &&
-                      img.complete &&
-                      img.naturalWidth > 0 &&
-                      !avatarLoaded
-                    ) {
-                      setAvatarLoaded(true);
-                    }
-                  }}
                   src={post.author.profilePicture}
                   alt={post.author.username}
                   width={36}
                   height={36}
-                  onLoad={() => setAvatarLoaded(true)}
-                  onError={() => setAvatarLoaded(true)}
                   className="rounded-full object-cover w-9 h-9 sm:w-10 sm:h-10"
                 />
               </div>
@@ -288,7 +260,9 @@ const PostItem = memo(
             <div className="flex items-center gap-2 font-semibold text-[14px] leading-[18px] text-[var(--ig-primary-text)]">
               <span
                 className="hover:underline cursor-pointer flex items-center gap-1.5"
-                onPointerEnter={() => prefetchProfileBundle(post.author.username)}
+                onPointerEnter={() =>
+                  prefetchProfileBundle(post.author.username)
+                }
                 onTouchStart={() => prefetchProfileBundle(post.author.username)}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -365,7 +339,7 @@ const PostItem = memo(
                       setActiveMedia((prev) =>
                         prev?.url === item.url && prev?.type === item.type
                           ? prev
-                          : item
+                          : item,
                       )
                     }
                     onActiveVideoElement={setActiveVideoEl}
@@ -378,8 +352,8 @@ const PostItem = memo(
               <div
                 className={`relative rounded-[6px] overflow-hidden ${
                   post.type === "video"
-                    ? `${styles.homeVideoFrame} w-full bg-[#161a1f]`
-                    : "w-full aspect-square bg-[#161a1f] sm:rounded-[6px] rounded-none"
+                    ? `${styles.homeVideoFrame} w-full bg-transparent`
+                    : "w-full aspect-square bg-transparent sm:rounded-[6px] rounded-none"
                 }`}
                 style={
                   post.type === "video"
@@ -394,7 +368,8 @@ const PostItem = memo(
                             : ({
                                 width: "100%",
                                 aspectRatio: String(naturalVideoAspect),
-                                "--mobile-video-aspect": String(naturalVideoAspect),
+                                "--mobile-video-aspect":
+                                  String(naturalVideoAspect),
                               } as React.CSSProperties);
                         }
                         const displayAspect =
@@ -402,12 +377,15 @@ const PostItem = memo(
                             ? naturalVideoAspect < 1
                               ? Math.max(0.65, naturalVideoAspect)
                               : naturalVideoAspect
-                            : 0.8;
+                            : 0.65;
                         return {
                           width: `min(100%, calc(min(88svh, var(--home-video-max-h, 740px)) * ${displayAspect}))`,
                           aspectRatio: String(displayAspect),
                           ...(naturalVideoAspect !== null
-                            ? { "--mobile-video-aspect": String(naturalVideoAspect) }
+                            ? {
+                                "--mobile-video-aspect":
+                                  String(naturalVideoAspect),
+                              }
                             : {}),
                         } as React.CSSProperties;
                       })()
@@ -415,38 +393,17 @@ const PostItem = memo(
                 }
               >
                 {post.type === "image" ? (
-                  <>
-                    {!singleImageLoaded && (
-                      <div
-                        data-post-image-skeleton="true"
-                        aria-hidden="true"
-                        className="ig-skeleton absolute inset-0 z-[2] pointer-events-none"
-                      />
-                    )}
-                    <Image
-                      ref={(img) => {
-                        if (
-                          img &&
-                          img.complete &&
-                          img.naturalWidth > 0 &&
-                          !singleImageLoaded
-                        ) {
-                          setSingleImageLoaded(true);
-                        }
-                      }}
-                      src={post.fileUrl}
-                      alt={post.caption || post.author.username}
-                      fill
-                      unoptimized={
-                        post.fileUrl.startsWith("data:") ||
-                        post.fileUrl.startsWith("blob:")
-                      }
-                      onLoad={() => setSingleImageLoaded(true)}
-                      onError={() => setSingleImageLoaded(true)}
-                      className="object-cover"
-                      style={{ borderRadius: "6px" }}
-                    />
-                  </>
+                  <Image
+                    src={post.fileUrl}
+                    alt={post.caption || post.author.username}
+                    fill
+                    unoptimized={
+                      post.fileUrl.startsWith("data:") ||
+                      post.fileUrl.startsWith("blob:")
+                    }
+                    className="object-cover"
+                    style={{ borderRadius: "6px" }}
+                  />
                 ) : post.type === "video" ? (
                   <VideoPlayer
                     ref={(el) => {
@@ -469,7 +426,7 @@ const PostItem = memo(
                         setVideoAspect((prev) =>
                           prev !== null && Math.abs(prev - ratio) < 0.005
                             ? prev
-                            : ratio
+                            : ratio,
                         );
                       }
                     }}
@@ -478,6 +435,10 @@ const PostItem = memo(
               </div>
             </div>
           )}
+          <PostTaggedOverlay
+            taggedUsers={post.taggedUsers}
+            onSelectUser={onUserClick}
+          />
         </div>
 
         <div
@@ -490,7 +451,7 @@ const PostItem = memo(
               borderTop: "none",
             }}
             onClick={(
-              e: React.MouseEvent<HTMLButtonElement | HTMLDivElement>
+              e: React.MouseEvent<HTMLButtonElement | HTMLDivElement>,
             ) => onOpenComments(post, e)}
             TotalHeart={post.totalLikes}
             TotalComment={post.totalComments}
@@ -549,7 +510,7 @@ const PostItem = memo(
         </div>
       </div>
     );
-  }
+  },
 );
 
 PostItem.displayName = "PostItem";
@@ -603,10 +564,7 @@ export default function HomeUi({
     await openStory(author, 0);
   };
 
-  const postIdsKey = useMemo(
-    () => posts.map((p) => p._id).join(","),
-    [posts]
-  );
+  const postIdsKey = useMemo(() => posts.map((p) => p._id).join(","), [posts]);
   const visibilityRatioRef = useRef<Map<string, number>>(new Map());
 
   // Intersection Observer cho autoplay video — chọn duy nhất 1 bài dominant nhất trên viewport
@@ -642,7 +600,7 @@ export default function HomeUi({
           return [bestId];
         });
       },
-      { threshold: [0, 0.25, 0.5, 0.75, 1] }
+      { threshold: [0, 0.25, 0.5, 0.75, 1] },
     );
 
     Object.keys(postRefs.current).forEach((postId) => {
@@ -777,8 +735,12 @@ export default function HomeUi({
     >
       {posts.map((post, postIndex) => {
         const matchedStory =
-          (post.author?._id ? storyLookup.get(`id:${post.author._id}`) : undefined) ||
-          (post.author?.username ? storyLookup.get(`u:${post.author.username}`) : undefined);
+          (post.author?._id
+            ? storyLookup.get(`id:${post.author._id}`)
+            : undefined) ||
+          (post.author?.username
+            ? storyLookup.get(`u:${post.author.username}`)
+            : undefined);
         const authorHasStories = Boolean(post.hasStories || matchedStory);
         const authorHasViewed = matchedStory
           ? matchedStory.allViewed
@@ -802,7 +764,9 @@ export default function HomeUi({
               hasViewedStories={authorHasViewed}
               onOpenComments={handleOpenComments}
               onOpenPostSettings={
-                onOpenPostSettings ? (p, e) => onOpenPostSettings(p, e) : () => {}
+                onOpenPostSettings
+                  ? (p, e) => onOpenPostSettings(p, e)
+                  : () => {}
               }
               onAvatarClick={handleAvatarClick}
               onUserClick={handleUserClick}

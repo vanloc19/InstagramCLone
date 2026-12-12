@@ -1,10 +1,10 @@
 <div align="center">
 
-# Insstagramz — Full-Stack Instagram Clone
+# ImageLyfe — Full-Stack ImageLyfe
 
 **A production-grade social media platform engineered with Next.js 15, React 19, Express 5, MongoDB, Socket.IO, and WebRTC.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-insstagramz.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://insstagramz.vercel.app)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-ImageLyfe.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://ImageLyfe.vercel.app)
 [![Next.js](https://img.shields.io/badge/Next.js-15.3.9-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-149ECA?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -14,7 +14,7 @@
 
 <br />
 
-<img src="docs/desktop-home-feed.jpeg" alt="Insstagramz Desktop Home Feed" width="100%" />
+<img src="docs/desktop-home-feed.jpeg" alt="ImageLyfe Desktop Home Feed" width="100%" />
 
 </div>
 
@@ -22,9 +22,9 @@
 
 ## Executive Summary
 
-**Insstagramz** is an end-to-end Instagram-class web application built with a focus on real-world product polish, low-latency real-time interactions, and responsive parity across desktop and mobile browsers (including iOS Safari).
+**ImageLyfe** is an end-to-end ImageLyfe-class web application built with a focus on real-world product polish, low-latency real-time interactions, and responsive parity across desktop and mobile browsers (including iOS Safari).
 
-Rather than stopping at basic CRUD screens, the platform implements the complete social experience: virtualized multimedia feeds with YouTube-style ambient glow, TikTok/Instagram-style full-screen Reels, Stories & Highlights with music integration, real-time 1-on-1 and group messaging with 24-hour Notes, and instant WebRTC audio/video calling with screen sharing.
+Rather than stopping at basic CRUD screens, the platform implements the complete social experience: virtualized multimedia feeds with YouTube-style ambient glow, TikTok/ImageLyfe-style full-screen Reels, Stories & Highlights with music integration, real-time 1-on-1 and group messaging with 24-hour Notes, and instant WebRTC audio/video calling with screen sharing.
 
 ---
 
@@ -115,7 +115,7 @@ Rather than stopping at basic CRUD screens, the platform implements the complete
 Single Git repository organizing frontend, backend, and documentation cleanly side by side:
 
 ```text
-InstagramClone/
+ImageLyfe/
 ├── front-end/                      # Next.js 15 App Router client (Port 3000)
 │   ├── src/
 │   │   ├── app/                    # Route groups: (Layout), (CheckAuth), UI modules, hooks
@@ -195,8 +195,8 @@ All backend endpoints are mounted via [`bach-end/routes/index.routes.js`](bach-e
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/vanloc19/InstagramClone.git
-cd InstagramClone
+git clone https://github.com/vanloc19/ImageLyfe.git
+cd ImageLyfe
 
 # Install backend dependencies
 cd bach-end && npm install
@@ -238,7 +238,7 @@ npm run dev
 
 ## Deployment
 
-- **Frontend**: Deployed on **Vercel** ([insstagramz.vercel.app](https://insstagramz.vercel.app)) with root directory set to `front-end`.
+- **Frontend**: Deployed on **Vercel** ([ImageLyfe.vercel.app](https://ImageLyfe.vercel.app)) with root directory set to `front-end`.
 - **Backend**: Configured for **Render** via [`render.yaml`](render.yaml) with root directory `bach-end` and WebSocket/CORS origins aligned to the production frontend domain.
 
 ---
@@ -246,10 +246,10 @@ npm run dev
 ## License & Author
 
 Copyright © 2025–2026 **vanloc19**. All rights reserved.
-Built for educational and portfolio demonstration purposes. Not affiliated with Instagram or Meta Platforms, Inc.
+Built for educational and portfolio demonstration purposes. Not affiliated with ImageLyfeor Meta Platforms, Inc.
 
 **Maintainer — (`@vanloc19`)**
-- Live App: [insstagramz.vercel.app](https://insstagramz.vercel.app)
+- Live App: [ImageLyfe.vercel.app](https://ImageLyfe.vercel.app)
 - GitHub: [@vanloc19](https://github.com/vanloc19)
 - Email: [tovanloc19@gmail.com](mailto:tovanloc19@gmail.com)
 - Facebook: [vanloc1963](https://www.facebook.com/vanloc1963/)

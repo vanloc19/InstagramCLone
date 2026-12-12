@@ -16,7 +16,7 @@ import type { UserSuggestion } from "@/types/suggestion";
 import styles from "./DiscoverPeople.module.scss";
 
 interface ExtendedSuggestion extends UserSuggestion {
-  distanceKm?: number;
+  distanceKm?: number | null;
   locationLabel?: string;
 }
 
@@ -164,7 +164,7 @@ export default function DiscoverPeople({
                 </button>
 
                 <p className={styles.subLabel}>
-                  {u.locationLabel || "Gần vị trí của bạn"}
+                  {u.locationLabel || "Gợi ý cho bạn"}
                 </p>
 
                 <button
@@ -188,14 +188,14 @@ export default function DiscoverPeople({
           className={styles.modalOverlay}
           role="dialog"
           aria-modal="true"
-          aria-label="Khám phá mọi người gần vị trí của bạn"
+          aria-label="Khám phá mọi người"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowAllModal(false);
           }}
         >
           <div className={styles.modalCard}>
             <div className={styles.modalHeader}>
-              <h4>Gần vị trí của bạn</h4>
+              <h4>Khám phá mọi người</h4>
               <button
                 type="button"
                 aria-label="Đóng"

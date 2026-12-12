@@ -53,11 +53,14 @@ const FILTER_TABS: Array<{ id: FilterTab; label: string }> = [
   { id: "follow", label: "Theo dõi" },
 ];
 
-function formatInstagramTime(dateString: string): string {
+function formatImageLyfeTime(dateString: string): string {
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "";
   const now = new Date();
-  const diffSec = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 1000));
+  const diffSec = Math.max(
+    0,
+    Math.floor((now.getTime() - date.getTime()) / 1000),
+  );
 
   if (diffSec < 60) return "vừa xong";
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)} phút`;
@@ -76,7 +79,7 @@ function getTimeCategory(dateString: string): string {
   const date = new Date(dateString);
   const now = new Date();
   const diffInDays = Math.floor(
-    (now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24)
+    (now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24),
   );
 
   if (diffInDays <= 0) return "Hôm nay";
@@ -118,7 +121,8 @@ function getPostThumb(post: NotificationType["post"]): {
   isVideo: boolean;
 } {
   if (!post || typeof post !== "object") return { src: null, isVideo: false };
-  const firstMedia = Array.isArray(post.media) && post.media.length > 0 ? post.media[0] : null;
+  const firstMedia =
+    Array.isArray(post.media) && post.media.length > 0 ? post.media[0] : null;
   const rawUrl = firstMedia?.url || post.fileUrl || "";
   if (!rawUrl) return { src: null, isVideo: false };
 
@@ -137,7 +141,9 @@ function getPostThumb(post: NotificationType["post"]): {
 function getActionCopy(n: NotificationType): string {
   const snippet = n.comment?.text?.trim();
   const truncated =
-    snippet && snippet.length > 68 ? `${snippet.slice(0, 68).trim()}…` : snippet;
+    snippet && snippet.length > 68
+      ? `${snippet.slice(0, 68).trim()}…`
+      : snippet;
 
   switch (n.type) {
     case "like":
@@ -157,22 +163,30 @@ function getActionCopy(n: NotificationType): string {
   }
 }
 
-export default function Notification({ onClose }: { onClose?: () => void } = {}) {
+export default function Notification({
+  onClose,
+}: { onClose?: () => void } = {}) {
   const [notifications, setNotifications] = useState<NotificationType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
-  const [followBusyMap, setFollowBusyMap] = useState<Record<string, boolean>>({});
-  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
-  const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
+  const [followBusyMap, setFollowBusyMap] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [failedAvatarIds, setFailedAvatarIds] = useState<
+    Record<string, boolean>
+  >({});
   const [notice, setNotice] = useState<string | null>(null);
 
   const handleUserClick = useHandleUserClick();
   const router = useRouter();
   const showSkeleton = useDelayedLoading(
     loading && notifications.length === 0,
-    180
+    180,
   );
 
   const closePanel = () => {
@@ -194,7 +208,7 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
               .then(() => {
                 if (!ignore) {
                   setNotifications((prev) =>
-                    prev.map((item) => ({ ...item, isRead: true }))
+                    prev.map((item) => ({ ...item, isRead: true })),
                   );
                 }
               })
@@ -237,7 +251,7 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
     }
     if (activeTab === "comment") {
       return notifications.filter(
-        (n) => n.type === "comment" || n.type === "reply"
+        (n) => n.type === "comment" || n.type === "reply",
       );
     }
     return notifications.filter((n) => n.type === "follow");
@@ -245,12 +259,12 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
 
   const grouped = useMemo(
     () => groupNotificationsByTime(filteredNotifications),
-    [filteredNotifications]
+    [filteredNotifications],
   );
 
   const handleFollowToggle = async (
     e: React.MouseEvent,
-    targetUserId?: string
+    targetUserId?: string,
   ) => {
     e.stopPropagation();
     if (!targetUserId || followBusyMap[targetUserId]) return;
@@ -289,7 +303,9 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
     }
 
     if ((n.type === "comment" || n.type === "reply") && n.comment?._id) {
-      router.push(`/post/${postId}?commentId=${encodeURIComponent(n.comment._id)}`);
+      router.push(
+        `/post/${postId}?commentId=${encodeURIComponent(n.comment._id)}`,
+      );
       closePanel();
       return;
     }
@@ -367,7 +383,8 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
               Chưa có thông báo nào
             </p>
             <p className="text-[var(--ig-secondary-text)] text-[13px]">
-              Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện ở đây.
+              Khi có người thích, bình luận hoặc theo dõi bạn, thông báo sẽ hiện
+              ở đây.
             </p>
           </div>
         ) : (
@@ -375,7 +392,11 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
             {grouped.map(([timeCategory, items], groupIdx) => (
               <section
                 key={timeCategory}
-                className={groupIdx > 0 ? "border-t border-[var(--ig-border-subtle)] mt-2 pt-1" : "border-t border-[var(--ig-border-subtle)] pt-1"}
+                className={
+                  groupIdx > 0
+                    ? "border-t border-[var(--ig-border-subtle)] mt-2 pt-1"
+                    : "border-t border-[var(--ig-border-subtle)] pt-1"
+                }
               >
                 <h2 className="px-5 pt-3.5 pb-2 text-[15px] leading-[20px] font-bold text-[var(--ig-primary-text)] m-0">
                   {timeCategory}
@@ -390,13 +411,14 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                       n.type !== "follow";
                     const username = n.fromUser?.username || "Người dùng";
                     const avatarUrl = n.fromUser?.profilePicture;
-                    const showAvatarFallback = !avatarUrl || failedAvatarIds[n._id];
+                    const showAvatarFallback =
+                      !avatarUrl || failedAvatarIds[n._id];
                     const thumb = getPostThumb(n.post);
                     const showThumbImg =
                       Boolean(thumb.src) && !failedThumbIds[n._id];
                     const fromUserId = n.fromUser?._id;
                     const isFollowing = Boolean(
-                      fromUserId && followingMap[fromUserId]
+                      fromUserId && followingMap[fromUserId],
                     );
 
                     return (
@@ -404,7 +426,9 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                         key={n._id || idx}
                         role={isClickable ? "button" : undefined}
                         tabIndex={isClickable ? 0 : undefined}
-                        onClick={isClickable ? () => handleRowClick(n) : undefined}
+                        onClick={
+                          isClickable ? () => handleRowClick(n) : undefined
+                        }
                         onKeyDown={
                           isClickable
                             ? (e) => {
@@ -426,7 +450,9 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                         {/* 44x44 Avatar */}
                         <button
                           type="button"
-                          onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
+                          onClick={(e) =>
+                            handleOpenProfile(e, n.fromUser?.username)
+                          }
                           aria-label={`Xem trang cá nhân ${username}`}
                           className="relative w-11 h-11 rounded-full overflow-hidden flex-shrink-0 bg-[var(--ig-secondary-background)] border border-[var(--ig-border-light)] flex items-center justify-center cursor-pointer p-0"
                         >
@@ -458,7 +484,9 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                         {/* Flowing text + inline compact timestamp */}
                         <div className="flex-1 min-w-0 text-[13.5px] leading-[18px] text-[var(--ig-primary-text)] break-words">
                           <span
-                            onClick={(e) => handleOpenProfile(e, n.fromUser?.username)}
+                            onClick={(e) =>
+                              handleOpenProfile(e, n.fromUser?.username)
+                            }
                             className="font-semibold text-[var(--ig-primary-text)] hover:underline cursor-pointer inline-flex items-center gap-1 align-baseline"
                           >
                             {username}
@@ -480,9 +508,11 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                               </svg>
                             )}
                           </span>{" "}
-                          <span className="text-[var(--ig-primary-text)] opacity-90">{getActionCopy(n)}</span>
+                          <span className="text-[var(--ig-primary-text)] opacity-90">
+                            {getActionCopy(n)}
+                          </span>
                           <span className="text-[var(--ig-secondary-text)] ml-1.5 whitespace-nowrap">
-                            {formatInstagramTime(n.createdAt)}
+                            {formatImageLyfeTime(n.createdAt)}
                           </span>
                         </div>
 
@@ -526,11 +556,17 @@ export default function Notification({ onClose }: { onClose?: () => void } = {})
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <Play size={16} className="text-white/80 fill-white/80" />
+                              <Play
+                                size={16}
+                                className="text-white/80 fill-white/80"
+                              />
                             )}
                             {thumb.isVideo && showThumbImg && (
                               <span className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-black/60 flex items-center justify-center">
-                                <Play size={9} className="text-white fill-white ml-0.5" />
+                                <Play
+                                  size={9}
+                                  className="text-white fill-white ml-0.5"
+                                />
                               </span>
                             )}
                           </div>

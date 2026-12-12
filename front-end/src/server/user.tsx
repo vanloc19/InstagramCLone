@@ -248,3 +248,174 @@ export const getFollowersApi = async (
 
   return (await response.json()) as GetFollowersResponse;
 };
+
+export interface ActivityLikedPostItem {
+  _id: string;
+  type: "image" | "video";
+  caption: string;
+  thumbnailUrl: string;
+  authorUsername: string;
+  createdAt: string | null;
+}
+
+export interface ActivityCommentItem {
+  _id: string;
+  text: string;
+  postId: string;
+  postType: "image" | "video";
+  postThumbnail: string;
+  postAuthorUsername: string;
+  createdAt: string | null;
+}
+
+export interface UserDeviceInfo {
+  deviceType: "mobile" | "tablet" | "desktop" | "unknown";
+  deviceLabel: string;
+  deviceModel: string;
+  os: string;
+  osVersion: string;
+  browser: string;
+  browserVersion: string;
+  locationLabel: string;
+  lastSeenAt: string | null;
+}
+
+export interface UserActivityData {
+  likedPosts: ActivityLikedPostItem[];
+  comments: ActivityCommentItem[];
+  savedCount: number;
+  postsCount: number;
+  accountCreatedAt: string | null;
+  currentLocationLabel?: string;
+  lastDevice?: UserDeviceInfo | null;
+  deviceHistory?: UserDeviceInfo[];
+}
+
+export interface TagCandidateUser {
+  _id: string;
+  username: string;
+  fullName: string;
+  profilePicture: string;
+  checkMark: boolean;
+}
+
+export const getUserActivityApi = async (): Promise<UserActivityData> => {
+  const response = await apiFetch(`${getBaseUrl()}/activity`, {
+    method: "GET",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success || !data?.activity) {
+    throw new Error(data?.message || "Không thể tải hoạt động của bạn");
+  }
+  return data.activity as UserActivityData;
+};
+
+export const reportProblemApi = async (payload: {
+  category: "ui" | "feature" | "account" | "performance" | "other";
+  description: string;
+  pageUrl?: string;
+}): Promise<{ success: boolean; reportId: string; message: string }> => {
+  const response = await apiFetch(`${getBaseUrl()}/report-problem`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    throw new Error(data?.message || "Không thể gửi báo cáo sự cố");
+  }
+  return data;
+};
+
+let hasSyncedClientContext = false;
+
+export const syncClientContextApi = async (force = false): Promise<void> => {
+  if (typeof window === "undefined") return;
+  if (hasSyncedClientContext && !force) return;
+  hasSyncedClientContext = true;
+
+  try {
+    const hints: {
+      model?: string;
+      platform?: string;
+      platformVersion?: string;
+      browser?: string;
+      maxTouchPoints?: number;
+      force?: boolean;
+    } = {
+      maxTouchPoints:
+        typeof navigator.maxTouchPoints === "number"
+          ? navigator.maxTouchPoints
+          : 0,
+      force,
+    };
+
+    const navWithUaData = navigator as Navigator & {
+      userAgentData?: {
+        brands?: Array<{ brand?: string; version?: string }>;
+        getHighEntropyValues?: (
+          hints: string[]
+        ) => Promise<{
+          model?: string;
+          platform?: string;
+          platformVersion?: string;
+        }>;
+      };
+    };
+
+    if (navWithUaData.userAgentData?.getHighEntropyValues) {
+      try {
+        const high = await navWithUaData.userAgentData.getHighEntropyValues([
+          "model",
+          "platform",
+          "platformVersion",
+        ]);
+        if (high?.model) hints.model = high.model;
+        if (high?.platform) hints.platform = high.platform;
+        if (high?.platformVersion) hints.platformVersion = high.platformVersion;
+      } catch {
+        // Ignore browsers that decline high-entropy hints
+      }
+    }
+
+    const navBrave = navigator as Navigator & {
+      brave?: { isBrave?: () => Promise<boolean> };
+    };
+    if (navBrave.brave?.isBrave) {
+      try {
+        if (await navBrave.brave.isBrave()) {
+          hints.browser = "Brave";
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    await apiFetch(`${getBaseUrl()}/client-context`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(hints),
+    });
+  } catch {
+    // Non-blocking telemetry/context sync
+  }
+};
+
+export const searchTagCandidatesApi = async (
+  query: string
+): Promise<TagCandidateUser[]> => {
+  const response = await apiFetch(
+    `${getBaseUrl()}/tag-candidates?q=${encodeURIComponent(query.trim())}&limit=12`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+    }
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    return [];
+  }
+  return Array.isArray(data.users) ? (data.users as TagCandidateUser[]) : [];
+};

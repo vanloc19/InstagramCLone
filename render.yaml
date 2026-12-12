@@ -1,11 +1,11 @@
-# Render Free Blueprint for InstagramClone Backend (paired with Vercel Frontend)
+# Render Free Blueprint for ImageLyfe Backend (paired with Vercel Frontend)
 # Connect this repo in Render Dashboard -> Blueprints -> New Blueprint Instance.
-# Set FRONTEND_URL / ALLOWED_ORIGINS to your Vercel domain (e.g. https://insstagramz.vercel.app).
+# Configure FRONTEND_URL / ALLOWED_ORIGINS in Render Dashboard -> Environment.
 
 services:
   # Express + Socket.IO Backend (Render Free Web Service)
   - type: web
-    name: instagram-clone-api
+    name: ImageLyfe
     runtime: node
     plan: free
     region: singapore
@@ -19,9 +19,9 @@ services:
       - key: TRUST_PROXY_HOPS
         value: "1"
       - key: FRONTEND_URL
-        value: https://insstagramz.vercel.app
+        sync: false
       - key: ALLOWED_ORIGINS
-        value: https://insstagramz.vercel.app
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

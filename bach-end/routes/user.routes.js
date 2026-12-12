@@ -11,7 +11,11 @@ import {
   changePassword,
   toggleFollowUser,
   getFollowing,
-  getFollowers
+  getFollowers,
+  getUserActivity,
+  reportProblem,
+  syncClientContext,
+  searchTagCandidates,
 } from '../controllers/user.controller.js';
 import { verifyToken, optionalVerifyToken } from '../middlewares/auth.middleware.js';
 import upload from '../helper/cloudinary.js';
@@ -21,6 +25,12 @@ const router = express.Router();
 // Public read-only SEO routes
 router.get('/public/sitemap', getPublicSitemapUsers);
 router.get('/public/seo/:identifier', getPublicProfileSeo);
+
+// Authenticated self activity, client context & problem report routes
+router.get('/activity', verifyToken, getUserActivity);
+router.post('/report-problem', verifyToken, reportProblem);
+router.post('/client-context', verifyToken, syncClientContext);
+router.get('/tag-candidates', verifyToken, searchTagCandidates);
 
 router.get('/getUser/:identifier', optionalVerifyToken, getUser);
 router.delete('/deleteUser/:id', verifyToken, deleteUser);

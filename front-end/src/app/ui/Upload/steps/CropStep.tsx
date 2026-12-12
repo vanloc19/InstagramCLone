@@ -155,7 +155,7 @@ export default function CropStep({
   const [galleryCanScrollLeft, setGalleryCanScrollLeft] = useState(false);
   const [galleryCanScrollRight, setGalleryCanScrollRight] = useState(false);
   const [draggingThumbIndex, setDraggingThumbIndex] = useState<number | null>(
-    null
+    null,
   );
   const [dropTargetIndex, setDropTargetIndex] = useState<number | null>(null);
   const [dragThumbDeltaX, setDragThumbDeltaX] = useState(0);
@@ -163,12 +163,12 @@ export default function CropStep({
   const [stageSize, setStageSize] = useState({ width: 580, height: 580 });
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [openTool, setOpenTool] = useState<"ratio" | "zoom" | "gallery" | null>(
-    null
+    null,
   );
   const [isDragging, setIsDragging] = useState(false);
   const [isZooming, setIsZooming] = useState(false);
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(
-    null
+    null,
   );
 
   const pointerStartRef = useRef<{
@@ -216,8 +216,8 @@ export default function CropStep({
   const naturalAspect = isMediaReady
     ? naturalSize.width / naturalSize.height
     : mediaType === "video"
-    ? 9 / 16
-    : 1;
+      ? 9 / 16
+      : 1;
 
   const activeAspectKey: AspectKey = crop?.aspectKey || "1:1";
   const targetAspect = useMemo(() => {
@@ -253,7 +253,7 @@ export default function CropStep({
     }
     const bs = Math.max(
       frameW / naturalSize.width,
-      frameH / naturalSize.height
+      frameH / naturalSize.height,
     );
     const rw = naturalSize.width * bs * zoom;
     const rh = naturalSize.height * bs * zoom;
@@ -291,17 +291,25 @@ export default function CropStep({
     const imgLeft = (frameW - renderW) / 2 + clampedCropX;
     const imgTop = (frameH - renderH) / 2 + clampedCropY;
 
-    const x = clamp(Math.round(-imgLeft / totalScale), 0, naturalSize.width - 1);
-    const y = clamp(Math.round(-imgTop / totalScale), 0, naturalSize.height - 1);
+    const x = clamp(
+      Math.round(-imgLeft / totalScale),
+      0,
+      naturalSize.width - 1,
+    );
+    const y = clamp(
+      Math.round(-imgTop / totalScale),
+      0,
+      naturalSize.height - 1,
+    );
     const width = clamp(
       Math.round(frameW / totalScale),
       1,
-      naturalSize.width - x
+      naturalSize.width - x,
     );
     const height = clamp(
       Math.round(frameH / totalScale),
       1,
-      naturalSize.height - y
+      naturalSize.height - y,
     );
 
     const key = `${x},${y},${width},${height}`;
@@ -344,7 +352,12 @@ export default function CropStep({
   ]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((mediaType !== "image" && mediaType !== "video") || !crop || e.button !== 0) return;
+    if (
+      (mediaType !== "image" && mediaType !== "video") ||
+      !crop ||
+      e.button !== 0
+    )
+      return;
     if (openTool) setOpenTool(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerStartRef.current = {
@@ -394,7 +407,7 @@ export default function CropStep({
       setDragOffset(null);
       crop?.setCrop({ x: snappedX, y: snappedY });
     },
-    [crop, maxX, maxY, mediaType]
+    [crop, maxX, maxY, mediaType],
   );
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -409,16 +422,28 @@ export default function CropStep({
     const step = 12;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      crop.setCrop({ x: clamp(clampedCropX - step, -maxX, maxX), y: clampedCropY });
+      crop.setCrop({
+        x: clamp(clampedCropX - step, -maxX, maxX),
+        y: clampedCropY,
+      });
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      crop.setCrop({ x: clamp(clampedCropX + step, -maxX, maxX), y: clampedCropY });
+      crop.setCrop({
+        x: clamp(clampedCropX + step, -maxX, maxX),
+        y: clampedCropY,
+      });
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      crop.setCrop({ x: clampedCropX, y: clamp(clampedCropY - step, -maxY, maxY) });
+      crop.setCrop({
+        x: clampedCropX,
+        y: clamp(clampedCropY - step, -maxY, maxY),
+      });
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      crop.setCrop({ x: clampedCropX, y: clamp(clampedCropY + step, -maxY, maxY) });
+      crop.setCrop({
+        x: clampedCropX,
+        y: clamp(clampedCropY + step, -maxY, maxY),
+      });
     }
   };
 
@@ -443,9 +468,7 @@ export default function CropStep({
   const isInteracting = isDragging || isZooming;
   const isModified = Boolean(
     crop &&
-      (zoom > 1.01 ||
-        Math.abs(clampedCropX) > 1 ||
-        Math.abs(clampedCropY) > 1)
+    (zoom > 1.01 || Math.abs(clampedCropX) > 1 || Math.abs(clampedCropY) > 1),
   );
 
   const zoomPercent = ((zoom - 1) / 2) * 100;
@@ -481,7 +504,7 @@ export default function CropStep({
 
   const handleThumbPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
-    fromIndex: number
+    fromIndex: number,
   ) => {
     if (e.button !== 0 || !hasMultiple || !onReorderMedia) return;
     // Ignore pointer down on remove button
@@ -568,63 +591,38 @@ export default function CropStep({
       }}
     >
       <div ref={stageRef} className={styles.cropImageContainer}>
-        {(mediaType === "image" || mediaType === "video") && mediaPreview && crop && (
-          <div
-            className={`${styles.cropViewport} ${
-              isDragging ? styles.cropViewportDragging : ""
-            }`}
-            style={{
-              width: `${frameW}px`,
-              height: `${frameH}px`,
-            }}
-            tabIndex={0}
-            role="application"
-            aria-label={
-              mediaType === "video"
-                ? "Kéo để căn chỉnh video trong khung cắt"
-                : "Kéo để căn chỉnh ảnh trong khung cắt"
-            }
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={finishDrag}
-            onPointerCancel={finishDrag}
-            onWheel={handleWheel}
-            onKeyDown={handleKeyDown}
-          >
-            {mediaType === "image" ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                ref={imgRef}
-                src={mediaPreview}
-                alt="Xem trước vùng cắt"
-                draggable={false}
-                className={`${styles.cropImg} ${
-                  isDragging || !isMediaReady ? styles.cropImgDragging : ""
-                }`}
-                style={{
-                  width: `${renderW}px`,
-                  height: `${renderH}px`,
-                  transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
-                }}
-                onLoad={(e) => {
-                  const img = e.currentTarget;
-                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-                    setNaturalSize({
-                      width: img.naturalWidth,
-                      height: img.naturalHeight,
-                    });
-                  }
-                }}
-              />
-            ) : (
-              <>
-                <video
-                  ref={videoRef}
+        {(mediaType === "image" || mediaType === "video") &&
+          mediaPreview &&
+          crop && (
+            <div
+              className={`${styles.cropViewport} ${
+                isDragging ? styles.cropViewportDragging : ""
+              }`}
+              style={{
+                width: `${frameW}px`,
+                height: `${frameH}px`,
+              }}
+              tabIndex={0}
+              role="application"
+              aria-label={
+                mediaType === "video"
+                  ? "Kéo để căn chỉnh video trong khung cắt"
+                  : "Kéo để căn chỉnh ảnh trong khung cắt"
+              }
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={finishDrag}
+              onPointerCancel={finishDrag}
+              onWheel={handleWheel}
+              onKeyDown={handleKeyDown}
+            >
+              {mediaType === "image" ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  ref={imgRef}
                   src={mediaPreview}
-                  autoPlay
-                  loop
-                  muted={videoMuted}
-                  playsInline
+                  alt="Xem trước vùng cắt"
+                  draggable={false}
                   className={`${styles.cropImg} ${
                     isDragging || !isMediaReady ? styles.cropImgDragging : ""
                   }`}
@@ -632,69 +630,108 @@ export default function CropStep({
                     width: `${renderW}px`,
                     height: `${renderH}px`,
                     transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
-                    objectFit: "cover",
                   }}
-                  onLoadedMetadata={(e) => {
-                    const v = e.currentTarget;
-                    const dur = Number.isFinite(v.duration) ? v.duration : 0;
-                    setVideoMetaLoaded(true);
-                    setVideoMetaDuration(dur);
-                    if (v.videoWidth > 0 && v.videoHeight > 0) {
-                      setVideoCodecUnsupported(false);
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
                       setNaturalSize({
-                        width: v.videoWidth,
-                        height: v.videoHeight,
+                        width: img.naturalWidth,
+                        height: img.naturalHeight,
                       });
-                    } else {
-                      setVideoCodecUnsupported(dur > 0);
-                      setNaturalSize({ width: 576, height: 1024 });
-                    }
-                    if (videoEdit && dur > 0) {
-                      const prev = videoEdit.config;
-                      const patch: Partial<typeof prev> = {};
-                      if (Math.abs(prev.duration - dur) > 0.2) patch.duration = dur;
-                      if (prev.trimEnd <= 0 || prev.trimEnd > dur + 0.1) patch.trimEnd = dur;
-                      if (v.videoWidth > 0 && prev.width !== v.videoWidth) patch.width = v.videoWidth;
-                      if (v.videoHeight > 0 && prev.height !== v.videoHeight) patch.height = v.videoHeight;
-                      if (Object.keys(patch).length > 0) {
-                        videoEdit.onUpdate(patch);
-                      }
-                    }
-                  }}
-                  onTimeUpdate={(e) => {
-                    const v = e.currentTarget;
-                    if (videoEdit && videoEdit.config.trimEnd > videoEdit.config.trimStart + 0.5) {
-                      if (v.currentTime >= videoEdit.config.trimEnd) {
-                        v.currentTime = videoEdit.config.trimStart;
-                      }
                     }
                   }}
                 />
-                {videoMetaLoaded && videoCodecUnsupported && videoDuration > 0 && (
-                  <div className={styles.videoCodecNotice}>
-                    <strong>Video chuẩn HEVC (H.265)</strong>
-                    <span>
-                      Trình duyệt không giải mã được hình xem trước (âm thanh vẫn phát). Hệ thống sẽ tự chuyển sang H.264 khi đăng.
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
+              ) : (
+                <>
+                  <video
+                    ref={videoRef}
+                    src={mediaPreview}
+                    autoPlay
+                    loop
+                    muted={videoMuted}
+                    playsInline
+                    className={`${styles.cropImg} ${
+                      isDragging || !isMediaReady ? styles.cropImgDragging : ""
+                    }`}
+                    style={{
+                      width: `${renderW}px`,
+                      height: `${renderH}px`,
+                      transform: `translate3d(${displayX}px, ${displayY}px, 0)`,
+                      objectFit: "cover",
+                    }}
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      const dur = Number.isFinite(v.duration) ? v.duration : 0;
+                      setVideoMetaLoaded(true);
+                      setVideoMetaDuration(dur);
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoCodecUnsupported(false);
+                        setNaturalSize({
+                          width: v.videoWidth,
+                          height: v.videoHeight,
+                        });
+                      } else {
+                        setVideoCodecUnsupported(dur > 0);
+                        setNaturalSize({ width: 576, height: 1024 });
+                      }
+                      if (videoEdit && dur > 0) {
+                        const prev = videoEdit.config;
+                        const patch: Partial<typeof prev> = {};
+                        if (Math.abs(prev.duration - dur) > 0.2)
+                          patch.duration = dur;
+                        if (prev.trimEnd <= 0 || prev.trimEnd > dur + 0.1)
+                          patch.trimEnd = dur;
+                        if (v.videoWidth > 0 && prev.width !== v.videoWidth)
+                          patch.width = v.videoWidth;
+                        if (v.videoHeight > 0 && prev.height !== v.videoHeight)
+                          patch.height = v.videoHeight;
+                        if (Object.keys(patch).length > 0) {
+                          videoEdit.onUpdate(patch);
+                        }
+                      }
+                    }}
+                    onTimeUpdate={(e) => {
+                      const v = e.currentTarget;
+                      if (
+                        videoEdit &&
+                        videoEdit.config.trimEnd >
+                          videoEdit.config.trimStart + 0.5
+                      ) {
+                        if (v.currentTime >= videoEdit.config.trimEnd) {
+                          v.currentTime = videoEdit.config.trimStart;
+                        }
+                      }
+                    }}
+                  />
+                  {videoMetaLoaded &&
+                    videoCodecUnsupported &&
+                    videoDuration > 0 && (
+                      <div className={styles.videoCodecNotice}>
+                        <strong>Video chuẩn HEVC (H.265)</strong>
+                        <span>
+                          Trình duyệt không giải mã được hình xem trước (âm
+                          thanh vẫn phát). Hệ thống sẽ tự chuyển sang H.264 khi
+                          đăng.
+                        </span>
+                      </div>
+                    )}
+                </>
+              )}
 
-            {/* Crisp Instagram 3x3 rule-of-thirds grid — shared 100% by both image and video */}
-            <div
-              className={`${styles.cropGrid} ${
-                isInteracting ? styles.cropGridVisible : ""
-              }`}
-              aria-hidden="true"
-            >
-              <span className={styles.gridV1} />
-              <span className={styles.gridV2} />
-              <span className={styles.gridH1} />
-              <span className={styles.gridH2} />
+              {/* Crisp ImageLyfe3x3 rule-of-thirds grid — shared 100% by both image and video */}
+              <div
+                className={`${styles.cropGrid} ${
+                  isInteracting ? styles.cropGridVisible : ""
+                }`}
+                aria-hidden="true"
+              >
+                <span className={styles.gridV1} />
+                <span className={styles.gridV2} />
+                <span className={styles.gridH1} />
+                <span className={styles.gridH2} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
         {/* Multi-media carousel prev/next arrows */}
         {hasMultiple && currentIndex > 0 && (
@@ -741,7 +778,7 @@ export default function CropStep({
           </div>
         )}
 
-        {/* Official Instagram floating corner controls over preview */}
+        {/* Official ImageLyfefloating corner controls over preview */}
         <div
           className={styles.floatingControls}
           onMouseDown={(e) => e.stopPropagation()}
@@ -870,7 +907,9 @@ export default function CropStep({
                 <div
                   id="crop-gallery-tray"
                   className={styles.galleryPopover}
-                  style={{ maxWidth: `${Math.max(240, stageSize.width - 28)}px` }}
+                  style={{
+                    maxWidth: `${Math.max(240, stageSize.width - 28)}px`,
+                  }}
                   role="region"
                   aria-label="Quản lý danh sách ảnh"
                 >
@@ -898,7 +937,9 @@ export default function CropStep({
                               thumbRefs.current[idx] = el;
                             }}
                             data-thumb-index={idx}
-                            onPointerDown={(e) => handleThumbPointerDown(e, idx)}
+                            onPointerDown={(e) =>
+                              handleThumbPointerDown(e, idx)
+                            }
                             className={`${styles.galleryThumbWrap} ${
                               isActive ? styles.galleryThumbActive : ""
                             } ${

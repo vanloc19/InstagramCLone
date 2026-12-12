@@ -412,7 +412,7 @@ export default function Home() {
           </button>
 
           <div className={styles.logoCenter} aria-label="Imagelyfe">
-            <ImagelyfeLogo variant="wordmark" fontSize="1.95rem" />
+            <ImagelyfeLogo variant="icon" iconSize={32} />
           </div>
 
           <div className="flex justify-end">

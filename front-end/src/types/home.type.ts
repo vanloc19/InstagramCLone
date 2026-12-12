@@ -6,6 +6,14 @@ export interface Author {
   checkMark: boolean;
 }
 
+export interface TaggedUser {
+  _id: string;
+  username: string;
+  fullName?: string;
+  profilePicture?: string;
+  checkMark?: boolean;
+}
+
 export interface PostMediaItem {
   url: string;
   posterUrl?: string;
@@ -23,6 +31,7 @@ export interface Post {
   type: "image" | "video";
   media?: PostMediaItem[];
   author: Author;
+  taggedUsers?: TaggedUser[];
   createdAt: string; // ISO date string
   updatedAt: string;
   __v: number;

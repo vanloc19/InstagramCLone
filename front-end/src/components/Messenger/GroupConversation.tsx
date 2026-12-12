@@ -71,7 +71,7 @@ export default function GroupConversation({
   onUpdated: (group: Group) => void;
 }) {
   const group = useGroupStore((state) =>
-    state.groups.find((g) => g._id === groupId)
+    state.groups.find((g) => g._id === groupId),
   );
   const conversation = useGroupStore((state) => state.conversations[groupId]);
   const messages = conversation?.messages;
@@ -99,15 +99,16 @@ export default function GroupConversation({
           type: m.type || "user",
           isRecalled: Boolean(m.isRecalled),
           recalledAt: m.recalledAt || null,
-        })
+        }),
       ),
-    [messages, groupId]
+    [messages, groupId],
   );
   const replyMessages = useMemo(
     () => [
       ...displayMessages,
       ...(messages || []).flatMap((m) =>
-        m.replyTo && !displayMessages.some((item) => item._id === m.replyTo?._id)
+        m.replyTo &&
+        !displayMessages.some((item) => item._id === m.replyTo?._id)
           ? [
               {
                 id: m.replyTo._id,
@@ -121,14 +122,14 @@ export default function GroupConversation({
                 updatedAt: "",
               },
             ]
-          : []
+          : [],
       ),
     ],
-    [displayMessages, messages, groupId]
+    [displayMessages, messages, groupId],
   );
   const [draft, setDraft] = useState(drafts.current[groupId]?.text || "");
   const [file, setFile] = useState<File | undefined>(
-    drafts.current[groupId]?.file
+    drafts.current[groupId]?.file,
   );
   const [reply, setReply] = useState(drafts.current[groupId]?.reply);
   const [filePreview, setFilePreview] = useState<string | null>(null);
@@ -153,7 +154,7 @@ export default function GroupConversation({
   const ownId = getSessionUserId() || "";
   const isGroupCreator = Boolean(group && ownId && group.creator === ownId);
   const attachments = useRef(
-    drafts.current[groupId]?.attachments || { files: [] }
+    drafts.current[groupId]?.attachments || { files: [] },
   );
 
   // If the current user was removed from or left this group after it was loaded, exit back to inbox cleanly
@@ -229,7 +230,9 @@ export default function GroupConversation({
       await toggleGroupMute(groupId, nextMuted);
     } catch (e) {
       setGroupMuted(groupId, !nextMuted);
-      setError(e instanceof Error ? e.message : "Không thể cập nhật thông báo nhóm.");
+      setError(
+        e instanceof Error ? e.message : "Không thể cập nhật thông báo nhóm.",
+      );
     }
   };
 
@@ -307,21 +310,19 @@ export default function GroupConversation({
         target,
         submitted.text,
         submitted.file,
-        submitted.reply?._id
+        submitted.reply?._id,
       );
       receiveGroupMessage({ groupId: target, message });
       drafts.current[target] = sentDraft(
         drafts.current[target] || submitted,
-        submitted
+        submitted,
       );
       window.dispatchEvent(
-        new CustomEvent("group:draft-sent", { detail: target })
+        new CustomEvent("group:draft-sent", { detail: target }),
       );
     } catch (e) {
       if (selection.current === target)
-        setError(
-          e instanceof Error ? e.message : "Gửi tin nhắn thất bại."
-        );
+        setError(e instanceof Error ? e.message : "Gửi tin nhắn thất bại.");
     } finally {
       if (selection.current === target) setSending(false);
     }
@@ -330,7 +331,7 @@ export default function GroupConversation({
   const submit = async (
     text: string,
     attachment?: File,
-    includeReply = true
+    includeReply = true,
   ) => {
     const target = groupId;
     const submitted = { text, reply: includeReply ? reply : undefined };
@@ -342,10 +343,11 @@ export default function GroupConversation({
         : undefined;
     const localUrl = attachment ? URL.createObjectURL(attachment) : undefined;
     const dims =
-      attachment && localUrl ? await getMediaDimensions(attachment, localUrl) : null;
+      attachment && localUrl
+        ? await getMediaDimensions(attachment, localUrl)
+        : null;
     const myId = getSessionUserId() || "";
-    const meMember =
-      group?.members.find((m) => m._id === myId) ||
+    const meMember = group?.members.find((m) => m._id === myId) ||
       users.find((u) => u._id === myId) || {
         _id: myId,
         username: getSessionUsername() || "Bạn",
@@ -374,12 +376,14 @@ export default function GroupConversation({
     });
 
     try {
-      const prepared = attachment ? await compressImageIfNeeded(attachment) : undefined;
+      const prepared = attachment
+        ? await compressImageIfNeeded(attachment)
+        : undefined;
       const { message } = await sendGroupMessage(
         target,
         text,
         prepared,
-        submitted.reply?._id
+        submitted.reply?._id,
       );
       if (message.mediaType === "image" && message.mediaUrl) {
         await preloadImageUrl(message.mediaUrl);
@@ -388,10 +392,10 @@ export default function GroupConversation({
       resolvePendingGroupMessage(target, tempId, message);
       drafts.current[target] = sentDraft(
         drafts.current[target] || submitted,
-        submitted
+        submitted,
       );
       window.dispatchEvent(
-        new CustomEvent("group:draft-sent", { detail: target })
+        new CustomEvent("group:draft-sent", { detail: target }),
       );
     } catch (err) {
       if (localUrl) URL.revokeObjectURL(localUrl);
@@ -415,9 +419,7 @@ export default function GroupConversation({
         });
     } catch (e) {
       if (selection.current === target)
-        setError(
-          e instanceof Error ? e.message : "Không thể tải tin nhắn."
-        );
+        setError(e instanceof Error ? e.message : "Không thể tải tin nhắn.");
     } finally {
       if (selection.current === target) setPaging(false);
     }
@@ -428,7 +430,7 @@ export default function GroupConversation({
     const popup = window.open(
       "about:blank",
       "_blank",
-      "width=1100,height=760,resizable=yes"
+      "width=1100,height=760,resizable=yes",
     );
     if (!popup) {
       setError("Hãy cho phép cửa sổ bật lên để bắt đầu cuộc gọi.");
@@ -442,16 +444,14 @@ export default function GroupConversation({
         (group?.members || [])
           .filter((m) => m._id !== ownId)
           .slice(0, 5)
-          .map((m) => m._id)
+          .map((m) => m._id),
       );
       popup.location.href = `/call-modal?groupId=${encodeURIComponent(
-        call.groupId
+        call.groupId,
       )}&callId=${encodeURIComponent(call.callId)}`;
     } catch (e) {
       popup.close();
-      setError(
-        e instanceof Error ? e.message : "Không thể bắt đầu cuộc gọi."
-      );
+      setError(e instanceof Error ? e.message : "Không thể bắt đầu cuộc gọi.");
     } finally {
       calling.current = false;
     }
@@ -467,7 +467,7 @@ export default function GroupConversation({
 
   const otherMembers = useMemo(
     () => (group?.members || []).filter((m) => m._id !== ownId),
-    [group?.members, ownId]
+    [group?.members, ownId],
   );
 
   const memberNameLookup = useMemo(() => {
@@ -504,7 +504,9 @@ export default function GroupConversation({
           title={group?.name || "Hội thoại nhóm"}
           avatar={
             <GroupAvatar
-              members={otherMembers.length ? otherMembers : group?.members || []}
+              members={
+                otherMembers.length ? otherMembers : group?.members || []
+              }
               size={preview ? 32 : 40}
             />
           }
@@ -593,17 +595,11 @@ export default function GroupConversation({
               {!preview && (
                 <div className={styles.groupIdentityActions}>
                   {isGroupCreator && (
-                    <button
-                      type="button"
-                      onClick={() => openDetails(true)}
-                    >
+                    <button type="button" onClick={() => openDetails(true)}>
                       Đổi tên nhóm
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setInvite(true)}
-                  >
+                  <button type="button" onClick={() => setInvite(true)}>
                     Thêm người
                   </button>
                 </div>
@@ -658,7 +654,7 @@ export default function GroupConversation({
         />
       </section>
 
-      {/* Official Instagram right-side "Chi tiết" drawer panel */}
+      {/* Official ImageLyferight-side "Chi tiết" drawer panel */}
       {details && group && (
         <aside
           className={styles.detailsDrawer}
@@ -716,14 +712,14 @@ export default function GroupConversation({
                     try {
                       const { group: next } = await renameGroup(
                         groupId,
-                        name.trim()
+                        name.trim(),
                       );
                       onUpdated(next);
                     } catch (err) {
                       setError(
                         err instanceof Error
                           ? err.message
-                          : "Không thể đổi tên nhóm."
+                          : "Không thể đổi tên nhóm.",
                       );
                     } finally {
                       setSaving(false);
@@ -832,17 +828,37 @@ export default function GroupConversation({
       )}
 
       {confirmKick && (
-        <div className={styles.overlay} onClick={() => !saving && setConfirmKick(null)}>
-          <div className={styles.confirmModal} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.overlay}
+          onClick={() => !saving && setConfirmKick(null)}
+        >
+          <div
+            className={styles.confirmModal}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>Xóa khỏi nhóm?</h3>
             <p>
-              Bạn có chắc chắn muốn xóa <strong>{confirmKick.fullName?.trim() || confirmKick.username}</strong> khỏi nhóm {group?.name}?
+              Bạn có chắc chắn muốn xóa{" "}
+              <strong>
+                {confirmKick.fullName?.trim() || confirmKick.username}
+              </strong>{" "}
+              khỏi nhóm {group?.name}?
             </p>
             <div className={styles.confirmActions}>
-              <button type="button" className={styles.cancelBtn} disabled={saving} onClick={() => setConfirmKick(null)}>
+              <button
+                type="button"
+                className={styles.cancelBtn}
+                disabled={saving}
+                onClick={() => setConfirmKick(null)}
+              >
                 Hủy
               </button>
-              <button type="button" className={styles.dangerBtn} disabled={saving} onClick={() => void handleKickMember(confirmKick)}>
+              <button
+                type="button"
+                className={styles.dangerBtn}
+                disabled={saving}
+                onClick={() => void handleKickMember(confirmKick)}
+              >
                 {saving ? "Đang xóa..." : "Xóa khỏi nhóm"}
               </button>
             </div>
@@ -851,17 +867,35 @@ export default function GroupConversation({
       )}
 
       {confirmLeave && (
-        <div className={styles.overlay} onClick={() => !saving && setConfirmLeave(false)}>
-          <div className={styles.confirmModal} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.overlay}
+          onClick={() => !saving && setConfirmLeave(false)}
+        >
+          <div
+            className={styles.confirmModal}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3>Rời khỏi nhóm?</h3>
             <p>
-              Bạn sẽ không còn nhận được tin nhắn từ nhóm <strong>{group?.name}</strong> và các thành viên khác sẽ thấy thông báo bạn đã rời nhóm.
+              Bạn sẽ không còn nhận được tin nhắn từ nhóm{" "}
+              <strong>{group?.name}</strong> và các thành viên khác sẽ thấy
+              thông báo bạn đã rời nhóm.
             </p>
             <div className={styles.confirmActions}>
-              <button type="button" className={styles.cancelBtn} disabled={saving} onClick={() => setConfirmLeave(false)}>
+              <button
+                type="button"
+                className={styles.cancelBtn}
+                disabled={saving}
+                onClick={() => setConfirmLeave(false)}
+              >
                 Hủy
               </button>
-              <button type="button" className={styles.dangerBtn} disabled={saving} onClick={() => void handleLeaveGroup()}>
+              <button
+                type="button"
+                className={styles.dangerBtn}
+                disabled={saving}
+                onClick={() => void handleLeaveGroup()}
+              >
                 {saving ? "Đang xử lý..." : "Rời khỏi nhóm"}
               </button>
             </div>

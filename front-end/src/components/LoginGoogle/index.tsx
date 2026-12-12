@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Loading from "@/components/Loading/Loading";
 import styles from "./LoginGoogle.module.scss";
 
 interface LoginGoogleProps {
@@ -39,6 +40,13 @@ const GOOGLE_G_ICON = (
 export default function LoginGoogle({ mode = "signin" }: LoginGoogleProps) {
   const [redirecting, setRedirecting] = useState(false);
 
+  // If the user navigates back from Google via browser bfcache, clear the splash overlay.
+  useEffect(() => {
+    const onPageShow = () => setRedirecting(false);
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
   const handleGoogleRedirect = () => {
     if (redirecting || typeof window === "undefined") return;
     setRedirecting(true);
@@ -50,21 +58,27 @@ export default function LoginGoogle({ mode = "signin" }: LoginGoogleProps) {
     const targetUrl = apiBase
       ? `${apiBase}/api/auth/google/start?frontendOrigin=${frontendOrigin}`
       : `/api/v1/auth/google/start?frontendOrigin=${frontendOrigin}`;
-    window.location.assign(targetUrl);
+    // Flush one frame so the opaque splash paints before top-level navigation begins.
+    window.requestAnimationFrame(() => {
+      window.location.assign(targetUrl);
+    });
   };
 
   const label =
     mode === "signup" ? "Đăng ký bằng Google" : "Đăng nhập bằng Google";
 
   return (
-    <button
-      type="button"
-      onClick={handleGoogleRedirect}
-      disabled={redirecting}
-      className={styles.googleBtn}
-    >
-      {GOOGLE_G_ICON}
-      <span>{redirecting ? "Đang chuyển tới Google..." : label}</span>
-    </button>
+    <>
+      {redirecting && <Loading />}
+      <button
+        type="button"
+        onClick={handleGoogleRedirect}
+        disabled={redirecting}
+        className={styles.googleBtn}
+      >
+        {GOOGLE_G_ICON}
+        <span>{redirecting ? "Đang chuyển tới Google..." : label}</span>
+      </button>
+    </>
   );
 }

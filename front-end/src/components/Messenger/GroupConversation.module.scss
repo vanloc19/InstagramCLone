@@ -68,7 +68,7 @@
   }
 }
 
-/* Official Instagram Group Identity Card inside conversation */
+/* Official ImageLyfeGroup Identity Card inside conversation */
 .groupIdentityCard {
   display: flex;
   flex-direction: column;
@@ -200,7 +200,7 @@
   }
 }
 
-/* Official Instagram right-side "Chi tiết" drawer on desktop */
+/* Official ImageLyferight-side "Chi tiết" drawer on desktop */
 .detailsDrawer {
   width: 340px;
   flex-shrink: 0;
@@ -291,7 +291,9 @@
   border: 1.5px solid #363636;
   background: #1b1f23;
   cursor: pointer;
-  transition: background-color 180ms ease, border-color 180ms ease;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease;
 
   :global(html[data-theme="light"]) & {
     border-color: var(--ig-elevated-separator);
@@ -307,7 +309,9 @@
     height: 17px;
     border-radius: 50%;
     background: #8e96a0;
-    transition: transform 180ms ease, background-color 180ms ease;
+    transition:
+      transform 180ms ease,
+      background-color 180ms ease;
 
     :global(html[data-theme="light"]) & {
       background: #ffffff;
@@ -583,7 +587,7 @@
   }
 }
 
-/* Official Instagram "Tin nhắn mới" / "Tạo nhóm" Modal (560x585, 24px radius, #212328) */
+/* Official ImageLyfe"Tin nhắn mới" / "Tạo nhóm" Modal (560x585, 24px radius, #212328) */
 .overlay {
   position: fixed;
   inset: 0;
@@ -869,7 +873,9 @@
   background: transparent;
   display: grid;
   place-items: center;
-  transition: background-color 150ms ease, border-color 150ms ease,
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
     transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -903,7 +909,9 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 150ms ease, transform 120ms ease;
+  transition:
+    background-color 150ms ease,
+    transform 120ms ease;
 
   &:hover:not(:disabled) {
     background: var(--ig-primary-button-hover);

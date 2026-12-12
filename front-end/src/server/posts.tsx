@@ -236,3 +236,124 @@ export const getExplorePosts = async (page = 1, limit = 24, seed?: number) => {
   invalidateSWR("profile:");
   return data;
 };
+
+// === SAVED / BOOKMARKED POSTS STATE + API ===
+let savedPostIdsCache: Set<string> | null = null;
+const savedListeners = new Set<() => void>();
+
+function notifySavedListeners() {
+  savedListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function hydrateSavedPostIds(ids?: string[] | null) {
+  if (!Array.isArray(ids)) return;
+  savedPostIdsCache = new Set(ids.map((id) => String(id)).filter(Boolean));
+  notifySavedListeners();
+}
+
+export function isPostSaved(postId: string): boolean {
+  if (!postId || !savedPostIdsCache) return false;
+  return savedPostIdsCache.has(String(postId));
+}
+
+export function subscribeSavedPosts(cb: () => void): () => void {
+  savedListeners.add(cb);
+  return () => {
+    savedListeners.delete(cb);
+  };
+}
+
+export const toggleSavePost = async (postId: string) => {
+  const id = String(postId || "").trim();
+  if (!id) throw new Error("Thiếu mã bài viết");
+
+  const prev = new Set(savedPostIdsCache || []);
+  const next = new Set(prev);
+  const optimisticSaved = !next.has(id);
+  if (optimisticSaved) next.add(id);
+  else next.delete(id);
+  savedPostIdsCache = next;
+  notifySavedListeners();
+
+  try {
+    const res = await apiFetch(`${getBaseUrl()}/save/${encodeURIComponent(id)}`, {
+      method: "POST",
+    });
+    if (!res.ok) {
+      throw new Error("Không thể lưu bài viết");
+    }
+    const data = await res.json();
+    if (Array.isArray(data?.savedPostIds)) {
+      savedPostIdsCache = new Set(data.savedPostIds.map((x: string) => String(x)));
+      notifySavedListeners();
+    }
+    return data as { success: boolean; saved: boolean; postId: string; savedPostIds: string[] };
+  } catch (err) {
+    savedPostIdsCache = prev;
+    notifySavedListeners();
+    throw err;
+  }
+};
+
+export const getSavedPosts = async () => {
+  const res = await apiFetch(`${getBaseUrl()}/saved`, {
+    method: "GET",
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const error = await res
+      .json()
+      .catch(() => ({ message: "Không thể tải danh sách đã lưu" }));
+    throw error;
+  }
+
+  const data = await res.json();
+  if (Array.isArray(data?.savedPostIds)) {
+    savedPostIdsCache = new Set(data.savedPostIds.map((x: string) => String(x)));
+    notifySavedListeners();
+  }
+  return data;
+};
+
+export const getTaggedPosts = async (identifier: string) => {
+  const res = await apiFetch(
+    `${getBaseUrl()}/tagged/${encodeURIComponent(identifier)}`,
+    {
+      method: "GET",
+      headers: { "Content-Type": "application/json" },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.message || "Không thể tải danh sách bài viết được gắn thẻ");
+  }
+  return res.json();
+};
+
+export const updatePostTags = async (
+  postId: string,
+  payload: { taggedUsers?: string[]; removeSelf?: boolean }
+) => {
+  const res = await apiFetch(
+    `${getBaseUrl()}/${encodeURIComponent(postId)}/tags`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || "Không thể cập nhật gắn thẻ bài viết");
+  }
+  invalidateSWR("homePosts");
+  return data;
+};

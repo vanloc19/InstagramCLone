@@ -1,4 +1,4 @@
-import styles from './TabProfile.module.scss';
+import styles from "./TabProfile.module.scss";
 import { usePost } from "@/app/hooks/usePost";
 import Image from "next/image";
 import { Camera, Clapperboard, Copy } from "lucide-react";
@@ -61,18 +61,16 @@ function formatGridStat(value: number): string {
   return value.toLocaleString("vi-VN");
 }
 
-const PostSkeleton = () => (
-  <div className={`${styles.postTile} ig-skeleton`} />
-);
+const PostSkeleton = () => <div className={`${styles.postTile} ig-skeleton`} />;
 
 function readCachedUserPosts(
-  user: User
+  user: User,
 ): { data: GridPost[]; isFresh: boolean } | undefined {
   const keys = [user?.username, user?._id].filter(Boolean) as string[];
   for (const k of keys) {
     const hit = readSWR<GridPost[]>(
       getProfilePostsCacheKey(k),
-      PROFILE_POSTS_TTL_MS
+      PROFILE_POSTS_TTL_MS,
     );
     if (hit && Array.isArray(hit.data)) {
       return { data: hit.data, isFresh: hit.isFresh };
@@ -95,10 +93,7 @@ export default function TabPosts({ user }: { user: User }) {
   const [posts, setPosts] = useState<GridPost[]>(cachedPostsHit?.data || []);
   const [isLoading, setIsLoading] = useState(!cachedPostsHit);
   const [loadingPostId, setLoadingPostId] = useState<string | null>(null);
-  const showSkeleton = useDelayedLoading(
-    isLoading && posts.length === 0,
-    180
-  );
+  const showSkeleton = useDelayedLoading(isLoading && posts.length === 0, 180);
 
   const expectedCount = user?.posts?.length ?? 0;
 
@@ -211,7 +206,7 @@ export default function TabPosts({ user }: { user: User }) {
             {Array.from({ length: Math.min(expectedCount, 9) }).map(
               (_, index) => (
                 <PostSkeleton key={index} />
-              )
+              ),
             )}
           </div>
         ) : expectedCount === 0 ? (
@@ -219,9 +214,12 @@ export default function TabPosts({ user }: { user: User }) {
             <div className="text-[var(--ig-secondary-text)] mb-4">
               <Camera size={50} />
             </div>
-            <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">Chưa có bài viết</h2>
+            <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+              Chưa có bài viết
+            </h2>
             <p className="text-[var(--ig-secondary-text)]">
-              Khi người dùng chia sẻ ảnh hoặc video, bài viết sẽ hiển thị tại đây
+              Khi người dùng chia sẻ ảnh hoặc video, bài viết sẽ hiển thị tại
+              đây
             </p>
           </div>
         ) : null
@@ -230,7 +228,9 @@ export default function TabPosts({ user }: { user: User }) {
           <div className="text-[var(--ig-secondary-text)] mb-4">
             <Camera size={50} />
           </div>
-          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">Chưa có bài viết</h2>
+          <h2 className="text-xl font-semibold text-[var(--ig-primary-text)]">
+            Chưa có bài viết
+          </h2>
           <p className="text-[var(--ig-secondary-text)]">
             Khi người dùng chia sẻ ảnh hoặc video, bài viết sẽ hiển thị tại đây
           </p>
@@ -248,11 +248,11 @@ export default function TabPosts({ user }: { user: User }) {
             return (
               <button
                 type="button"
-                aria-label={`Mở bài viết: ${post.caption || 'Ảnh hoặc video'}`}
+                aria-label={`Mở bài viết: ${post.caption || "Ảnh hoặc video"}`}
                 key={post._id}
                 className={`${styles.postTile} select-none`}
-                onContextMenu={event => event.preventDefault()}
-                onDragStart={event => event.preventDefault()}
+                onContextMenu={(event) => event.preventDefault()}
+                onDragStart={(event) => event.preventDefault()}
                 onClick={() => handleClick(post._id)}
               >
                 {isVideo && !thumbUrl ? (
@@ -285,7 +285,7 @@ export default function TabPosts({ user }: { user: User }) {
                   </div>
                 ) : null}
 
-                {/* Instagram hover overlay showing likes & comments */}
+                {/* ImageLyfehover overlay showing likes & comments */}
                 <div className={styles.tileHoverOverlay} aria-hidden="true">
                   <span className={styles.tileStat}>
                     <svg

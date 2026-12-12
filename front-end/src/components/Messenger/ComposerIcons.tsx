@@ -1,4 +1,4 @@
-// Source: Instagram web & mobile reference artwork (Meta owns artwork, not MIT).
+// Source: ImageLyfeweb & mobile reference artwork (Meta owns artwork, not MIT).
 export function EmojiIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -10,17 +10,33 @@ export function EmojiIcon() {
 
 export function MicrophoneIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M19 10.5v1a7 7 0 0 1-14 0v-1M12 18.5V22M8.75 22h6.5" />
       <rect x="8.5" y="2.5" width="7" height="12.5" rx="3.5" />
     </svg>
   );
 }
 
-// Official Instagram mobile gallery photo icon matching 20ceec50 reference
+// Official ImageLyfemobile gallery photo icon matching 20ceec50 reference
 export function PhotoIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <rect x="2.75" y="3" width="18.5" height="18" rx="4.25" />
       <circle cx="8.25" cy="8.5" r="1.45" fill="currentColor" stroke="none" />
       <path d="M3.1 16.35c2.25-2.6 4.1-3.65 5.65-2.05.95.98 1.55 1.85 2.45 1.85 1.15 0 2.65-3.45 4.8-3.45 1.45 0 3.05 1.35 5.05 3.65" />
@@ -30,7 +46,15 @@ export function PhotoIcon() {
 
 export function StickerIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M13.1 21.5H7.5a5 5 0 0 1-5-5V7.5a5 5 0 0 1 5-5h9a5 5 0 0 1 5 5v5.6a2.2 2.2 0 0 1-.65 1.55l-6.2 6.2a2.2 2.2 0 0 1-1.55.65Z" />
       <path d="M21.5 12h-4.75a4.75 4.75 0 0 0-4.75 4.75v4.75" />
       <path d="M8.5 13.75c.9 1.15 2.15 1.75 3.5 1.75 1.05 0 1.95-.35 2.75-.95" />
@@ -42,17 +66,35 @@ export function StickerIcon() {
 
 export function PlusCircleIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <circle cx="12" cy="12" r="9.25" />
       <path d="M12 8.25v7.5M8.25 12h7.5" />
     </svg>
   );
 }
 
-// Instagram group-create users+ outline icon matching dff269b7 reference
+// ImageLyfegroup-create users+ outline icon matching dff269b7 reference
 export function CreateGroupIcon({ size = 18 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <circle cx="9.25" cy="8.25" r="3.25" />
       <path d="M3.25 19.25a6 6 0 0 1 12 0" />
       <circle cx="16.75" cy="9.5" r="2.25" />

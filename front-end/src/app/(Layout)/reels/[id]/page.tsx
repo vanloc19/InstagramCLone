@@ -6,18 +6,16 @@ import {
   SEO_KEYWORDS,
   SITE_BRAND_LABEL,
   SITE_NAME,
+  buildBreadcrumbNode,
+  buildDefaultOgImages,
+  ensureIsoDate,
   getSiteUrl,
   serializeJsonLd,
+  truncateText,
 } from "@/lib/seo";
 
 interface ReelPageProps {
   params: Promise<{ id: string }>;
-}
-
-function truncateText(text: string, maxLength: number): string {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  if (cleaned.length <= maxLength) return cleaned;
-  return `${cleaned.slice(0, maxLength - 1).trim()}…`;
 }
 
 export async function generateMetadata({
@@ -31,11 +29,16 @@ export async function generateMetadata({
 
   if (!reel) {
     const fallbackTitle = `Reels — Video ngắn • ${SITE_NAME}`;
-    const fallbackDesc = `Xem video ngắn Reels nổi bật trên ${SITE_NAME}.`;
+    const fallbackDesc = `Video ngắn Reels không khả dụng hoặc ở chế độ riêng tư trên ${SITE_NAME}.`;
     return {
       title: "Reels — Video ngắn",
       description: fallbackDesc,
       alternates: { canonical: canonicalPath },
+      robots: {
+        index: false,
+        follow: true,
+        googleBot: { index: false, follow: true },
+      },
       openGraph: {
         type: "video.other",
         locale: "vi_VN",
@@ -43,16 +46,7 @@ export async function generateMetadata({
         siteName: SITE_BRAND_LABEL,
         title: fallbackTitle,
         description: fallbackDesc,
-        images: [
-          {
-            url: `${siteUrl}/icon-app-dark.png`,
-            secureUrl: `${siteUrl}/icon-app-dark.png`,
-            width: 1024,
-            height: 1024,
-            alt: fallbackTitle,
-            type: "image/png",
-          },
-        ],
+        images: buildDefaultOgImages(fallbackTitle),
       },
       twitter: {
         card: "summary_large_image",
@@ -65,18 +59,18 @@ export async function generateMetadata({
 
   const authorDisplay = reel.author.fullName || reel.author.username;
   const username = reel.author.username;
-  const shortCaption = reel.caption ? truncateText(reel.caption, 80) : "";
+  const shortCaption = reel.caption ? truncateText(reel.caption, 72) : "";
   const pageTitle = shortCaption
     ? `Reel của ${authorDisplay} (@${username}): "${shortCaption}"`
     : `Video ngắn Reels của ${authorDisplay} (@${username})`;
   const description = reel.caption
     ? truncateText(
-        `${reel.likesCount} lượt thích, ${reel.commentsCount} bình luận - Video Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${reel.caption}"`,
-        160
+        `${reel.likesCount.toLocaleString("vi-VN")} lượt thích, ${reel.commentsCount.toLocaleString("vi-VN")} bình luận — Video Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME}: "${reel.caption}"`,
+        155
       )
-    : `Xem video ngắn Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${reel.likesCount} lượt thích, ${reel.commentsCount} bình luận.`;
+    : `Xem video ngắn Reels của ${authorDisplay} (@${username}) trên ${SITE_NAME} — ${reel.likesCount.toLocaleString("vi-VN")} lượt thích, ${reel.commentsCount.toLocaleString("vi-VN")} bình luận.`;
 
-  const primaryImage = reel.thumbnailUrl || `${siteUrl}/icon-app-dark.png`;
+  const primaryImage = reel.thumbnailUrl || `${siteUrl}/og-image.png`;
 
   return {
     title: pageTitle,
@@ -86,39 +80,33 @@ export async function generateMetadata({
       username,
       `@${username}`,
       `reels ${username}`,
-      "Imagelyfe Reels",
+      "ImageLyfe Reels",
       "video ngắn Reels",
       ...SEO_KEYWORDS.slice(0, 12),
     ],
     alternates: {
       canonical: canonicalPath,
+      languages: {
+        "vi-VN": canonicalPath,
+        "x-default": canonicalPath,
+      },
     },
     openGraph: {
       type: "video.other",
       locale: "vi_VN",
-      alternateLocale: ["en_US"],
       url: fullUrl,
       siteName: SITE_BRAND_LABEL,
       title: `${pageTitle} • ${SITE_NAME}`,
       description,
       images: reel.thumbnailUrl
         ? [{ url: reel.thumbnailUrl, alt: pageTitle }]
-        : [
-            {
-              url: `${siteUrl}/icon-app-dark.png`,
-              secureUrl: `${siteUrl}/icon-app-dark.png`,
-              width: 1024,
-              height: 1024,
-              alt: SITE_BRAND_LABEL,
-              type: "image/png",
-            },
-          ],
+        : buildDefaultOgImages(`${pageTitle} • ${SITE_NAME}`),
     },
     twitter: {
       card: "summary_large_image",
       title: `${pageTitle} • ${SITE_NAME}`,
       description,
-      images: [primaryImage],
+      images: [{ url: primaryImage, alt: pageTitle }],
     },
     robots: {
       index: true,
@@ -138,44 +126,65 @@ export default async function ReelDetailPage({ params }: ReelPageProps) {
   const { id } = await params;
   const siteUrl = getSiteUrl();
   const reel = await fetchPublicPostSeo(id);
-  const reelUrl = `${siteUrl}/reels/${encodeURIComponent(id)}`;
+  const reelPath = `/reels/${encodeURIComponent(id)}`;
+  const reelUrl = `${siteUrl}${reelPath}`;
 
   const jsonLd = reel
     ? {
         "@context": "https://schema.org",
-        "@type": "VideoObject",
-        "@id": reelUrl,
-        url: reelUrl,
-        name: reel.caption
-          ? truncateText(reel.caption, 110)
-          : `Video Reels của ${reel.author.fullName || reel.author.username} trên ${SITE_NAME}`,
-        description:
-          reel.caption ||
-          `Video ngắn Reels của @${reel.author.username} trên ${SITE_NAME}.`,
-        thumbnailUrl: reel.thumbnailUrl
-          ? [reel.thumbnailUrl]
-          : [`${siteUrl}/og-image.png`],
-        ...(reel.fileUrl ? { contentUrl: reel.fileUrl } : {}),
-        ...(reel.createdAt ? { uploadDate: reel.createdAt } : {}),
-        author: {
-          "@type": "Person",
-          name: reel.author.fullName || reel.author.username,
-          alternateName: `@${reel.author.username}`,
-          url: `${siteUrl}/${encodeURIComponent(reel.author.username)}`,
-        },
-        publisher: {
-          "@id": `${siteUrl}/#organization`,
-        },
-        interactionStatistic: [
+        "@graph": [
+          buildBreadcrumbNode([
+            { name: SITE_NAME, path: "/" },
+            { name: "Reels", path: "/reels" },
+            {
+              name: reel.caption
+                ? truncateText(reel.caption, 50)
+                : `Reel của @${reel.author.username}`,
+              path: reelPath,
+            },
+          ]),
           {
-            "@type": "InteractionCounter",
-            interactionType: "https://schema.org/LikeAction",
-            userInteractionCount: reel.likesCount,
-          },
-          {
-            "@type": "InteractionCounter",
-            interactionType: "https://schema.org/CommentAction",
-            userInteractionCount: reel.commentsCount,
+            "@type": "VideoObject",
+            "@id": reelUrl,
+            url: reelUrl,
+            embedUrl: reelUrl,
+            inLanguage: "vi-VN",
+            isFamilyFriendly: true,
+            name: reel.caption
+              ? truncateText(reel.caption, 110)
+              : `Video Reels của ${reel.author.fullName || reel.author.username} trên ${SITE_NAME}`,
+            description:
+              reel.caption ||
+              `Video ngắn Reels của @${reel.author.username} trên ${SITE_NAME}.`,
+            thumbnailUrl: reel.thumbnailUrl
+              ? [reel.thumbnailUrl]
+              : [`${siteUrl}/og-image.png`],
+            ...(reel.fileUrl ? { contentUrl: reel.fileUrl } : {}),
+            uploadDate: ensureIsoDate(reel.createdAt || reel.updatedAt),
+            author: {
+              "@type": "Person",
+              name: reel.author.fullName || reel.author.username,
+              alternateName: `@${reel.author.username}`,
+              url: `${siteUrl}/${encodeURIComponent(reel.author.username)}`,
+              ...(reel.author.profilePicture
+                ? { image: reel.author.profilePicture }
+                : {}),
+            },
+            publisher: {
+              "@id": `${siteUrl}/#organization`,
+            },
+            interactionStatistic: [
+              {
+                "@type": "InteractionCounter",
+                interactionType: "https://schema.org/LikeAction",
+                userInteractionCount: reel.likesCount,
+              },
+              {
+                "@type": "InteractionCounter",
+                interactionType: "https://schema.org/CommentAction",
+                userInteractionCount: reel.commentsCount,
+              },
+            ],
           },
         ],
       }
@@ -205,9 +214,7 @@ export default async function ReelDetailPage({ params }: ReelPageProps) {
             {reel.likesCount} lượt thích • {reel.commentsCount} bình luận
           </p>
           <p>
-            <Link href={`/post/${encodeURIComponent(reel._id)}`}>
-              Xem trang chi tiết bài viết
-            </Link>
+            <Link href="/reels">Xem thêm video ngắn Reels trên {SITE_NAME}</Link>
           </p>
         </article>
       )}

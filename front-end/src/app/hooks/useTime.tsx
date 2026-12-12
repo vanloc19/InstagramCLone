@@ -31,7 +31,7 @@ dayjs.locale({
 });
 
 /**
- * Hook xử lý thời gian theo phong cách Instagram
+ * Hook xử lý thời gian theo phong cách ImageLyfe
  */
 export const useTime = () => {
   /**
@@ -39,7 +39,7 @@ export const useTime = () => {
    */
   const fromNow = (timestamp: string | Date): string => {
     const time = dayjs(timestamp);
-    return time.isValid() ? time.locale("vi-custom").fromNow() : '';
+    return time.isValid() ? time.locale("vi-custom").fromNow() : "";
   };
 
   /**
@@ -47,7 +47,7 @@ export const useTime = () => {
    */
   const formatTime = (
     timestamp: string | Date,
-    format = "D [tháng] M, HH:mm"
+    format = "D [tháng] M, HH:mm",
   ): string => {
     return dayjs(timestamp).format(format);
   };

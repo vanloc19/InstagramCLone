@@ -134,7 +134,7 @@ const ExploreTile = memo(
         </div>
       </article>
     );
-  }
+  },
 );
 
 ExploreTile.displayName = "ExploreTile";
@@ -154,7 +154,7 @@ export default function ExploreUi() {
   const dispatch = useAppDispatch();
   const { user: currentUser } = useUser();
   const availableUsers = useAppSelector(
-    (state) => state.messenger.availableUsers
+    (state) => state.messenger.availableUsers,
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
@@ -190,7 +190,13 @@ export default function ExploreUi() {
     ) {
       dispatch(fetchAvailableUsers());
     }
-  }, [currentUser?._id, searchFocused, searchQuery, availableUsers.length, dispatch]);
+  }, [
+    currentUser?._id,
+    searchFocused,
+    searchQuery,
+    availableUsers.length,
+    dispatch,
+  ]);
 
   const currentUserId =
     currentUser?._id ||
@@ -205,7 +211,8 @@ export default function ExploreUi() {
         return (
           u.username.toLowerCase().includes(q) ||
           (u.fullName || "").toLowerCase().includes(q) ||
-          (isSelf && ("bạn".includes(q) || "tôi".includes(q) || "me".includes(q)))
+          (isSelf &&
+            ("bạn".includes(q) || "tôi".includes(q) || "me".includes(q)))
         );
       })
       .slice(0, 20);
@@ -224,7 +231,7 @@ export default function ExploreUi() {
       setLayoutSize((prev) =>
         prev.innerWidth === nextInner && prev.viewportW === nextViewport
           ? prev
-          : { innerWidth: nextInner, viewportW: nextViewport }
+          : { innerWidth: nextInner, viewportW: nextViewport },
       );
     };
 
@@ -253,7 +260,11 @@ export default function ExploreUi() {
         setLoadingMore(true);
       }
 
-      const data = await getExplorePosts(pageNum, PAGE_LIMIT, exploreSeedRef.current);
+      const data = await getExplorePosts(
+        pageNum,
+        PAGE_LIMIT,
+        exploreSeedRef.current,
+      );
       const list: Post[] = Array.isArray(data?.posts) ? data.posts : [];
 
       setPosts((prev) => {
@@ -301,12 +312,12 @@ export default function ExploreUi() {
 
   const { cols, gap, rowHeight } = useMemo(
     () => getGridMetrics(layoutSize.innerWidth, layoutSize.viewportW),
-    [layoutSize.innerWidth, layoutSize.viewportW]
+    [layoutSize.innerWidth, layoutSize.viewportW],
   );
 
   const rowCount = useMemo(
     () => Math.ceil(posts.length / cols),
-    [posts.length, cols]
+    [posts.length, cols],
   );
 
   const {
@@ -339,7 +350,7 @@ export default function ExploreUi() {
       visibleEndIdx > visibleStartIdx
         ? posts.slice(visibleStartIdx, visibleEndIdx)
         : [],
-    [posts, visibleStartIdx, visibleEndIdx]
+    [posts, visibleStartIdx, visibleEndIdx],
   );
 
   const handleSelectTile = useCallback((idx: number) => {
@@ -347,7 +358,9 @@ export default function ExploreUi() {
   }, []);
 
   const activePost =
-    selectedIndex !== null && posts[selectedIndex] ? posts[selectedIndex] : null;
+    selectedIndex !== null && posts[selectedIndex]
+      ? posts[selectedIndex]
+      : null;
 
   // Preload adjacent posts' thumbnails so < / > modal navigation is 100% instantaneous with zero flicker
   useEffect(() => {
@@ -369,11 +382,18 @@ export default function ExploreUi() {
   }, [selectedIndex, posts]);
 
   return (
-    <section className={styles.explorePage} aria-label="Khám phá tất cả bài viết">
-      {/* Mobile Instagram Search Bar integrated above Explore grid */}
+    <section
+      className={styles.explorePage}
+      aria-label="Khám phá tất cả bài viết"
+    >
+      {/* Mobile ImageLyfeSearch Bar integrated above Explore grid */}
       <div className={styles.mobileSearchWrap}>
         <div className={styles.mobileSearchPill}>
-          <Search size={16} className="text-[var(--ig-secondary-text)] flex-shrink-0" aria-hidden="true" />
+          <Search
+            size={16}
+            className="text-[var(--ig-secondary-text)] flex-shrink-0"
+            aria-hidden="true"
+          />
           <input
             type="search"
             value={searchQuery}
@@ -414,7 +434,9 @@ export default function ExploreUi() {
               <div
                 key={u._id}
                 className={styles.mobileSearchRow}
-                onClick={() => router.push(`/${encodeURIComponent(u.username)}`)}
+                onClick={() =>
+                  router.push(`/${encodeURIComponent(u.username)}`)
+                }
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   <div className="w-11 h-11 rounded-full overflow-hidden bg-[var(--ig-secondary-background)] flex-shrink-0">
@@ -529,7 +551,7 @@ export default function ExploreUi() {
           }
           onNextPost={() =>
             setSelectedIndex((idx) =>
-              idx !== null && idx < posts.length - 1 ? idx + 1 : idx
+              idx !== null && idx < posts.length - 1 ? idx + 1 : idx,
             )
           }
         />

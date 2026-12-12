@@ -1,31 +1,60 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import LoginComponent from "@/components/Login";
-import { SITE_NAME, createPageMetadata } from "@/lib/seo";
+import {
+  SITE_NAME,
+  buildBreadcrumbJsonLd,
+  createPageMetadata,
+  serializeJsonLd,
+} from "@/lib/seo";
 import { fetchPublicSitemapUsers } from "@/lib/postSeo";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Đăng nhập Imagelyfe",
+  title: "Đăng nhập tài khoản",
   description:
-    "Đăng nhập Imagelyfe để chia sẻ ảnh, đăng video ngắn Reels, xem Story 24h và nhắn tin trực tuyến cùng bạn bè mọi lúc mọi nơi.",
+    "Đăng nhập ImageLyfe để chia sẻ ảnh đẹp, đăng video ngắn Reels, xem Story 24h và nhắn tin trực tuyến cùng bạn bè ngay trên web.",
   path: "/accounts/login",
   keywords: [
-    "đăng nhập Imagelyfe",
-    "Imagelyfe Web",
-    "mạng xã hội ảnh",
+    "đăng nhập ImageLyfe",
+    "ImageLyfe Web",
+    "mạng xã hội chia sẻ ảnh",
     "xem Reels",
   ],
 });
 
-export default async function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ oauthCode?: string | string[] }>;
+}) {
+  const params = searchParams ? await searchParams : undefined;
+  const rawOAuthCode = Array.isArray(params?.oauthCode)
+    ? params.oauthCode[0]
+    : params?.oauthCode;
+  if (rawOAuthCode) {
+    redirect(`/?oauthCode=${encodeURIComponent(rawOAuthCode)}`);
+  }
+
   const featuredUsers = await fetchPublicSitemapUsers(8, 300);
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: SITE_NAME, path: "/" },
+    { name: "Đăng nhập", path: "/accounts/login" },
+  ]);
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
       <LoginComponent />
       <nav className="sr-only" aria-label="Khám phá nội dung công khai không cần đăng nhập">
         <h2>Khám phá công khai trên {SITE_NAME}</h2>
         <ul>
+          <li>
+            <Link href="/about">Giới thiệu về {SITE_NAME}</Link>
+          </li>
           <li>
             <Link href="/explore">Khám phá ảnh và video công khai</Link>
           </li>

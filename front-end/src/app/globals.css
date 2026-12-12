@@ -3,7 +3,7 @@
 :root {
   color-scheme: dark;
 
-  /* Official Instagram Dark Theme (__fb-dark-mode) */
+  /* Official ImageLyfeDark Theme (__fb-dark-mode) */
   --ig-primary-background: #0c1014;
   --ig-secondary-background: #25292e;
   --ig-elevated-background: #212328;
@@ -57,7 +57,7 @@
   --ig-outgoing-message-bubble: #4a5df9;
   --ig-scroll-thumb: rgba(255, 255, 255, 0.3);
 
-  /* Official Instagram Typography Tokens */
+  /* Official ImageLyfeTypography Tokens */
   --font-family-system: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-family-mono: ui-monospace, Menlo, Consolas, Monaco, monospace;
   --font-weight-system-light: 300;
@@ -391,7 +391,7 @@ body.modal-open {
   overflow: hidden !important;
 }
 
-/* Unified Instagram Dark Skeleton System */
+/* Unified ImageLyfeDark Skeleton System */
 @keyframes igShimmer {
   0% {
     background-position: 200% 0;

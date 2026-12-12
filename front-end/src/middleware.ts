@@ -10,6 +10,9 @@ function isAuthRoute(pathname: string): boolean {
 function isPublicContentRoute(pathname: string): boolean {
   if (
     pathname === "/" ||
+    pathname === "/about" ||
+    pathname === "/privacy" ||
+    pathname === "/terms" ||
     pathname === "/explore" ||
     pathname.startsWith("/explore/") ||
     pathname === "/reels" ||
@@ -38,10 +41,11 @@ function isPublicContentRoute(pathname: string): boolean {
 export function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
-  const hasRefreshCookie = Boolean(
+  const signedOut = request.cookies.get("ig_signed_out")?.value === "1";
+  const hasRefreshCookie = !signedOut && Boolean(
     request.cookies.get("ig_rt")?.value || request.cookies.get("token")?.value
   );
-  const hasSessionHint = Boolean(request.cookies.get("ig_session_hint")?.value);
+  const hasSessionHint = !signedOut && request.cookies.get("ig_session_hint")?.value === "1";
   const hasAnySession = hasRefreshCookie || hasSessionHint;
 
   // Auth pages: if user already holds an active refresh cookie (and isn't forcing reauth),
@@ -80,6 +84,6 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|woff2?|ttf|map)$).*)",
+    "/((?!api|_next/static|_next/image|favicon\\.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|woff2?|ttf|map|html)$).*)",
   ],
 };

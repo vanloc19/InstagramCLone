@@ -47,7 +47,9 @@
   justify-content: center;
   z-index: 1100;
   background-color: rgba(0, 0, 0, 0);
-  transition: opacity 200ms ease, background-color 200ms ease;
+  transition:
+    opacity 200ms ease,
+    background-color 200ms ease;
   opacity: 0;
   pointer-events: none;
 
@@ -72,18 +74,24 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  transition: opacity 140ms ease, background-color 140ms ease;
+  transition:
+    opacity 140ms ease,
+    background-color 140ms ease;
 
   &:hover {
     background-color: var(--ig-hover-overlay);
   }
 }
 
-// Main Modal — Balanced Instagram square stage (510px + 42px header = 552px) that smoothly glides wider on Step 3/4
+// Main Modal — Balanced ImageLyfesquare stage (510px + 42px header = 552px) that smoothly glides wider on Step 3/4
 .modal {
   --upload-header-h: 42px;
   --upload-stage: min(510px, calc(100dvh - 128px), calc(100vw - 48px));
-  --upload-expanded-stage: min(510px, calc(100dvh - 128px), calc(100vw - 388px));
+  --upload-expanded-stage: min(
+    510px,
+    calc(100dvh - 128px),
+    calc(100vw - 388px)
+  );
   --upload-panel-w: 340px;
 
   background-color: var(--ig-elevated-background);
@@ -133,7 +141,11 @@
 
   @media (max-width: 960px) {
     --upload-panel-w: 300px;
-    --upload-expanded-stage: min(490px, calc(100dvh - 128px), calc(100vw - 332px));
+    --upload-expanded-stage: min(
+      490px,
+      calc(100dvh - 128px),
+      calc(100vw - 332px)
+    );
   }
 
   @media (max-width: 768px) {
@@ -187,7 +199,9 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 
   &:hover:not(:disabled) {
     background-color: var(--ig-hover-overlay);
@@ -254,7 +268,7 @@
   display: none;
 }
 
-/* Official Instagram "Bỏ bài viết?" Discard Confirmation Dialog */
+/* Official ImageLyfe"Bỏ bài viết?" Discard Confirmation Dialog */
 .discardOverlay {
   position: fixed;
   inset: 0;

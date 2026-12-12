@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   ADJUSTMENT_CONTROLS,
-  INSTAGRAM_FILTERS,
+  ImageLyfe_FILTERS,
   buildFilterCss,
   buildPresetPreviewCss,
   getFadeOverlayColor,
@@ -19,7 +19,11 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
 
-function sliderTrackBackground(value: number, min: number, max: number): string {
+function sliderTrackBackground(
+  value: number,
+  min: number,
+  max: number,
+): string {
   if (max <= min) return "var(--ig-elevated-separator)";
   if (min < 0 && max > 0) {
     const pct = ((value - min) / (max - min)) * 100;
@@ -79,7 +83,10 @@ export default function FilterStep({
   const trimStart = videoEdit ? videoEdit.config.trimStart : 0;
   const trimEnd =
     videoEdit && videoEdit.config.trimEnd > 0
-      ? Math.min(videoEdit.config.trimEnd, videoDuration || videoEdit.config.trimEnd)
+      ? Math.min(
+          videoEdit.config.trimEnd,
+          videoDuration || videoEdit.config.trimEnd,
+        )
       : videoDuration;
   const muteOriginalAudio = Boolean(videoEdit?.config.muteOriginalAudio);
   const coverTime = videoEdit?.config.coverTime ?? 0;
@@ -110,7 +117,9 @@ export default function FilterStep({
     if (key === "16:9") return 16 / 9;
     if (key === "4:5") return 4 / 5;
     if (videoW > 0 && videoH > 0) return videoW / videoH;
-    return videoEdit?.aspect && videoEdit.aspect > 0 ? videoEdit.aspect : 9 / 16;
+    return videoEdit?.aspect && videoEdit.aspect > 0
+      ? videoEdit.aspect
+      : 9 / 16;
   }, [videoEdit?.aspectKey, videoEdit?.aspect, videoW, videoH]);
 
   const { videoBoxW, videoBoxH } = useMemo(() => {
@@ -135,7 +144,7 @@ export default function FilterStep({
     }
     const scale = Math.max(
       videoBoxW / croppedAreaPixels.width,
-      videoBoxH / croppedAreaPixels.height
+      videoBoxH / croppedAreaPixels.height,
     );
     return {
       position: "absolute",
@@ -231,7 +240,7 @@ export default function FilterStep({
       () => {
         void extractFrames();
       },
-      { once: true }
+      { once: true },
     );
 
     return () => {
@@ -257,10 +266,12 @@ export default function FilterStep({
         videoRef.current.currentTime = nextTime;
       }
     },
-    [videoEdit, videoDuration]
+    [videoEdit, videoDuration],
   );
 
-  const handleCoverStripPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleCoverStripPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+  ) => {
     if (e.button !== 0 || videoDuration <= 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     updateCoverFromClientX(e.clientX);
@@ -278,7 +289,7 @@ export default function FilterStep({
   // Dragging handler for Trim left/right handles
   const startTrimDrag = (
     side: "start" | "end",
-    e: React.PointerEvent<HTMLDivElement>
+    e: React.PointerEvent<HTMLDivElement>,
   ) => {
     if (e.button !== 0 || !videoEdit || videoDuration <= 0) return;
     e.stopPropagation();
@@ -298,7 +309,11 @@ export default function FilterStep({
           videoRef.current.currentTime = nextStart;
         }
       } else {
-        const nextEnd = clamp(sec, Math.min(videoDuration, trimStart + minGap), videoDuration);
+        const nextEnd = clamp(
+          sec,
+          Math.min(videoDuration, trimStart + minGap),
+          videoDuration,
+        );
         videoEdit.onUpdate({ trimEnd: nextEnd });
         if (videoRef.current) {
           videoRef.current.currentTime = Math.max(trimStart, nextEnd - 0.3);
@@ -349,7 +364,7 @@ export default function FilterStep({
     <div className={styles.filterTabContent}>
       <div className={styles.panelScroll}>
         <div className={styles.filterGrid}>
-          {INSTAGRAM_FILTERS.map((preset) => {
+          {ImageLyfe_FILTERS.map((preset) => {
             const selected = edit.filterId === preset.id;
             return (
               <button
@@ -554,15 +569,21 @@ export default function FilterStep({
                 setVideoMetaLoaded(true);
                 setDetectedDuration(dur);
                 if (v.videoWidth > 0 && v.videoHeight > 0) {
-                  setDetectedDims({ width: v.videoWidth, height: v.videoHeight });
+                  setDetectedDims({
+                    width: v.videoWidth,
+                    height: v.videoHeight,
+                  });
                 }
                 if (videoEdit && dur > 0) {
                   const prev = videoEdit.config;
                   const patch: Partial<typeof prev> = {};
                   if (Math.abs(prev.duration - dur) > 0.2) patch.duration = dur;
-                  if (prev.trimEnd <= 0 || prev.trimEnd > dur + 0.1) patch.trimEnd = dur;
-                  if (v.videoWidth > 0 && prev.width !== v.videoWidth) patch.width = v.videoWidth;
-                  if (v.videoHeight > 0 && prev.height !== v.videoHeight) patch.height = v.videoHeight;
+                  if (prev.trimEnd <= 0 || prev.trimEnd > dur + 0.1)
+                    patch.trimEnd = dur;
+                  if (v.videoWidth > 0 && prev.width !== v.videoWidth)
+                    patch.width = v.videoWidth;
+                  if (v.videoHeight > 0 && prev.height !== v.videoHeight)
+                    patch.height = v.videoHeight;
                   if (Object.keys(patch).length > 0) videoEdit.onUpdate(patch);
                   if (prev.coverTime > 0 && prev.coverTime < dur) {
                     v.currentTime = prev.coverTime;
@@ -574,7 +595,10 @@ export default function FilterStep({
                 const v = e.currentTarget;
                 setPlayheadTime(v.currentTime || 0);
                 if (trimEnd > trimStart + 0.5) {
-                  if (v.currentTime >= trimEnd || v.currentTime < trimStart - 0.25) {
+                  if (
+                    v.currentTime >= trimEnd ||
+                    v.currentTime < trimStart - 0.25
+                  ) {
                     v.currentTime = trimStart;
                     setPlayheadTime(trimStart);
                   }
@@ -591,14 +615,19 @@ export default function FilterStep({
               />
             )}
 
-            {videoMetaLoaded && videoDuration > 0 && videoW === 0 && videoH === 0 && !customCoverUrl && (
-              <div className={styles.videoCodecNotice}>
-                <strong>Video chuẩn HEVC (H.265)</strong>
-                <span>
-                  Trình duyệt này không giải mã được hình xem trước. Hệ thống sẽ tự chuyển sang H.264 chuẩn khi bạn đăng.
-                </span>
-              </div>
-            )}
+            {videoMetaLoaded &&
+              videoDuration > 0 &&
+              videoW === 0 &&
+              videoH === 0 &&
+              !customCoverUrl && (
+                <div className={styles.videoCodecNotice}>
+                  <strong>Video chuẩn HEVC (H.265)</strong>
+                  <span>
+                    Trình duyệt này không giải mã được hình xem trước. Hệ thống
+                    sẽ tự chuyển sang H.264 chuẩn khi bạn đăng.
+                  </span>
+                </div>
+              )}
 
             {!isVideoPlaying && (
               <span className={styles.igPlayTriangle} aria-hidden="true">
@@ -620,16 +649,17 @@ export default function FilterStep({
             <ChevronLeft size={18} strokeWidth={2.4} />
           </button>
         )}
-        {mediaPreviews.length > 1 && currentIndex < mediaPreviews.length - 1 && (
-          <button
-            type="button"
-            className={`${styles.slideNavBtn} ${styles.slideNavNext}`}
-            aria-label="Ảnh tiếp theo"
-            onClick={() => onSelectIndex?.(currentIndex + 1)}
-          >
-            <ChevronRight size={18} strokeWidth={2.4} />
-          </button>
-        )}
+        {mediaPreviews.length > 1 &&
+          currentIndex < mediaPreviews.length - 1 && (
+            <button
+              type="button"
+              className={`${styles.slideNavBtn} ${styles.slideNavNext}`}
+              aria-label="Ảnh tiếp theo"
+              onClick={() => onSelectIndex?.(currentIndex + 1)}
+            >
+              <ChevronRight size={18} strokeWidth={2.4} />
+            </button>
+          )}
         {mediaPreviews.length > 1 && (
           <div className={styles.slideDots}>
             {mediaPreviews.map((_, idx) => (
@@ -647,7 +677,7 @@ export default function FilterStep({
         )}
       </div>
 
-      {/* Right panel: Official Instagram Video Editor (Ảnh bìa / Thu ngắn / Bật âm thanh) OR Image Editor */}
+      {/* Right panel: Official ImageLyfeVideo Editor (Ảnh bìa / Thu ngắn / Bật âm thanh) OR Image Editor */}
       <aside
         className={styles.filterPanel}
         aria-label={isVideo ? "Chỉnh sửa video" : "Công cụ chỉnh sửa ảnh"}
@@ -723,7 +753,9 @@ export default function FilterStep({
                         filmstripFrames[
                           Math.min(
                             filmstripFrames.length - 1,
-                            Math.floor((coverPct / 100) * filmstripFrames.length)
+                            Math.floor(
+                              (coverPct / 100) * filmstripFrames.length,
+                            ),
                           )
                         ]
                       }
@@ -818,7 +850,7 @@ export default function FilterStep({
                 </div>
               </div>
 
-              {/* Official Instagram seconds ruler: 0giây • • • 10giây • • • 20giây */}
+              {/* Official ImageLyfeseconds ruler: 0giây • • • 10giây • • • 20giây */}
               <div className={styles.trimRuler} aria-hidden="true">
                 <div className={styles.trimRulerDots}>
                   {Array.from({ length: 9 }).map((_, idx) => (
@@ -888,7 +920,9 @@ export default function FilterStep({
                 className={styles.tabIndicator}
                 style={{
                   transform:
-                    activeTab === "adjust" ? "translateX(100%)" : "translateX(0%)",
+                    activeTab === "adjust"
+                      ? "translateX(100%)"
+                      : "translateX(0%)",
                 }}
                 aria-hidden="true"
               />

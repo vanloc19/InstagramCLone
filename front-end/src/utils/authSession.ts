@@ -72,6 +72,10 @@ let refreshInFlight: Promise<{ accessToken: string; user: User } | null> | null 
   null;
 let proactiveTimer: ReturnType<typeof setTimeout> | null = null;
 let purgedOnce = false;
+let sessionVersion = 0;
+let authController: AbortController | null = null;
+let oauthInFlight: Promise<{ accessToken: string; user: User } | null> | null = null;
+let isAccountSwitching = false;
 const listeners = new Set<SessionListener>();
 
 function resolveDirectApiOrigin(): string {
@@ -155,8 +159,50 @@ function scheduleProactiveRefresh(expiresInSeconds: number): void {
   }, delayMs);
 }
 
+export function isSignedOut(): boolean {
+  return typeof document !== "undefined" && /(?:^|;\s*)ig_signed_out=1(?:;|$)/.test(document.cookie);
+}
+
+export function beginSignIn(): void {
+  clearAuthSession();
+  if (typeof document !== "undefined") document.cookie = "ig_signed_out=; Max-Age=0; Path=/; SameSite=Lax";
+}
+
+// Lock out silent /refresh calls during account add/switch/OAuth-add without clearing
+// the current RAM session or notifying listeners (prevents both concurrent /refresh
+// races that revoke vault tokens and Auth-screen flashes before full page reload).
+export function beginAccountSwitch(): void {
+  isAccountSwitching = true;
+  clearProactiveTimer();
+  authController?.abort();
+  authController = null;
+  if (typeof document !== "undefined") {
+    document.cookie = "ig_signed_out=; Max-Age=0; Path=/; SameSite=Lax";
+  }
+}
+
+export function endAccountSwitch(): void {
+  isAccountSwitching = false;
+}
+
+export function isAccountSwitchInProgress(): boolean {
+  return isAccountSwitching;
+}
+
+export function isOAuthInFlight(): boolean {
+  return Boolean(oauthInFlight);
+}
+
+export function signOutSession(): void {
+  if (typeof document !== "undefined") {
+    document.cookie = "ig_signed_out=1; Max-Age=31536000; Path=/; SameSite=Lax";
+    document.cookie = "ig_session_hint=; Max-Age=0; Path=/; SameSite=Lax";
+  }
+  clearAuthSession();
+}
+
 export function hasSessionHintCookie(): boolean {
-  if (typeof document === "undefined") return false;
+  if (typeof document === "undefined" || isSignedOut()) return false;
   return /(?:^|;\s*)ig_session_hint=1(?:;|$)/.test(document.cookie);
 }
 
@@ -195,6 +241,7 @@ export function setAuthSession(params: {
   user?: User | null;
 }): void {
   ensurePurged();
+  sessionVersion++;
   if (params.accessToken !== undefined) {
     accessToken = params.accessToken || null;
     const ttlSec = params.expiresIn && params.expiresIn > 0 ? params.expiresIn : 3600;
@@ -234,6 +281,11 @@ export function patchSessionUser(patch: Partial<User>): void {
 }
 
 export function clearAuthSession(): void {
+  sessionVersion++;
+  authController?.abort();
+  authController = null;
+  refreshInFlight = null;
+  oauthInFlight = null;
   accessToken = null;
   accessExpiresAt = 0;
   sessionUser = null;
@@ -257,7 +309,12 @@ export async function refreshAccessToken(): Promise<{
   user: User;
 } | null> {
   ensurePurged();
+  if (isSignedOut() || isAccountSwitching) return null;
+  if (oauthInFlight) return oauthInFlight;
   if (refreshInFlight) return refreshInFlight;
+  const version = sessionVersion;
+  const controller = new AbortController();
+  authController = controller;
 
   const task = (async () => {
     try {
@@ -266,7 +323,9 @@ export async function refreshAccessToken(): Promise<{
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
+        signal: controller.signal,
       });
+      if (version !== sessionVersion || isSignedOut()) return null;
 
       if (!res.ok) {
         clearAuthSession();
@@ -274,6 +333,7 @@ export async function refreshAccessToken(): Promise<{
       }
 
       const data = await res.json();
+      if (version !== sessionVersion || isSignedOut()) return null;
       const nextToken = data?.accessToken || data?.token || null;
       const nextUser = (data?.user as User) || null;
       if (!data?.success || !nextToken || !nextUser) {
@@ -306,6 +366,19 @@ export async function exchangeOAuthCodeSession(
 ): Promise<{ accessToken: string; user: User } | null> {
   ensurePurged();
   if (!code) return null;
+  if (oauthInFlight) return oauthInFlight;
+  // Clear ig_signed_out and abort stale refreshes WITHOUT calling clearAuthSession()/notifyListeners()
+  // so HomeGate stays covered by the full-screen Loading splash throughout the exchange.
+  if (typeof document !== "undefined") {
+    document.cookie = "ig_signed_out=; Max-Age=0; Path=/; SameSite=Lax";
+  }
+  authController?.abort();
+  authController = null;
+  clearProactiveTimer();
+  const version = sessionVersion;
+  const controller = new AbortController();
+  authController = controller;
+  const task = (async () => {
   try {
     const res = await fetch(`${getAuthApiBaseUrl()}/oauth/exchange`, {
       method: "POST",
@@ -313,9 +386,11 @@ export async function exchangeOAuthCodeSession(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
       cache: "no-store",
+      signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok || version !== sessionVersion || isSignedOut()) return null;
     const data = await res.json();
+    if (version !== sessionVersion || isSignedOut()) return null;
     const nextToken = data?.accessToken || data?.token || null;
     const nextUser = (data?.user as User) || null;
     if (!data?.success || !nextToken || !nextUser) return null;
@@ -329,6 +404,11 @@ export async function exchangeOAuthCodeSession(
   } catch {
     return null;
   }
+  })().finally(() => {
+    if (oauthInFlight === task) oauthInFlight = null;
+  });
+  oauthInFlight = task;
+  return task;
 }
 
 // Auto-authenticating fetch wrapper: attaches RAM Bearer token + credentials, proactively refreshes
@@ -344,7 +424,12 @@ export async function apiFetch(
     (!accessToken && hasSessionHintCookie()) ||
     (Boolean(accessToken) && accessExpiresAt > 0 && Date.now() >= accessExpiresAt - 15_000);
 
-  if (needsPreRefresh && !input.includes("/auth/refresh") && !input.includes("/auth/logout")) {
+  if (
+    needsPreRefresh &&
+    !isAccountSwitching &&
+    !input.includes("/auth/refresh") &&
+    !input.includes("/auth/logout")
+  ) {
     await refreshAccessToken();
   }
 
@@ -364,6 +449,7 @@ export async function apiFetch(
 
   if (
     firstRes.status === 401 &&
+    !isAccountSwitching &&
     !input.includes("/auth/refresh") &&
     !input.includes("/auth/login") &&
     !input.includes("/auth/register") &&

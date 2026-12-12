@@ -1,28 +1,45 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import RegisterComponent from "@/components/Register";
-import { SITE_NAME, createPageMetadata } from "@/lib/seo";
+import {
+  SITE_NAME,
+  buildBreadcrumbJsonLd,
+  createPageMetadata,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "Đăng ký tài khoản Imagelyfe miễn phí",
+  title: "Đăng ký tài khoản miễn phí",
   description:
-    "Tham gia Imagelyfe ngay hôm nay để chia sẻ ảnh đẹp, quay video ngắn Reels, cập nhật Story và trò chuyện trực tuyến miễn phí với bạn bè.",
+    "Tham gia ImageLyfe miễn phí ngay hôm nay để chia sẻ ảnh đẹp, đăng video ngắn Reels, cập nhật Story 24h và trò chuyện trực tuyến với bạn bè.",
   path: "/accounts/register",
   keywords: [
-    "đăng ký Imagelyfe",
-    "tạo tài khoản Imagelyfe",
+    "đăng ký ImageLyfe",
+    "tạo tài khoản ImageLyfe",
     "mạng xã hội ảnh video",
-    "Imagelyfe Web",
+    "ImageLyfe Web",
   ],
 });
 
 export default function RegisterPage() {
+  const breadcrumbJsonLd = buildBreadcrumbJsonLd([
+    { name: SITE_NAME, path: "/" },
+    { name: "Đăng ký tài khoản", path: "/accounts/register" },
+  ]);
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
+      />
       <RegisterComponent />
       <nav className="sr-only" aria-label="Liên kết công khai">
         <h2>Khám phá {SITE_NAME}</h2>
         <ul>
+          <li>
+            <Link href="/about">Giới thiệu về {SITE_NAME}</Link>
+          </li>
           <li>
             <Link href="/explore">Khám phá ảnh và video công khai</Link>
           </li>

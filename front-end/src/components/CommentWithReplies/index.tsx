@@ -9,7 +9,7 @@ import styles from "@/components/Modal/Post/PostModal.module.scss";
 const INITIAL_REPLY_BATCH = 10;
 const REPLY_EXPAND_STEP = 15;
 
-// Compact Instagram dash button when collapsed (>= 1 reply), preserving the signature tree-line UI with a crisp right-angle bottom arm when expanded,
+// Compact ImageLyfedash button when collapsed (>= 1 reply), preserving the signature tree-line UI with a crisp right-angle bottom arm when expanded,
 // plus O(1) reply windowing for notification-focused threads so even 100k-reply threads open instantaneously.
 export const CommentWithReplies = memo(
   ({
@@ -33,18 +33,21 @@ export const CommentWithReplies = memo(
     const targetReplyIndex = useMemo(() => {
       if (!highlightCommentId) return -1;
       return flattenedReplies.findIndex(
-        (r) => String(r._id) === String(highlightCommentId)
+        (r) => String(r._id) === String(highlightCommentId),
       );
     }, [highlightCommentId, flattenedReplies]);
 
     const isFocusedParent = Boolean(
-      highlightCommentId && String(comment._id) === String(highlightCommentId)
+      highlightCommentId && String(comment._id) === String(highlightCommentId),
     );
     const containsTargetReply = targetReplyIndex >= 0;
     const isFocusedThread = isFocusedParent || containsTargetReply;
 
     const [showReplies, setShowReplies] = useState(containsTargetReply);
-    const [replyRange, setReplyRange] = useState<{ start: number; end: number }>(() => {
+    const [replyRange, setReplyRange] = useState<{
+      start: number;
+      end: number;
+    }>(() => {
       if (targetReplyIndex >= 0) {
         return {
           start: Math.max(0, targetReplyIndex - 1),
@@ -70,7 +73,10 @@ export const CommentWithReplies = memo(
     useEffect(() => {
       if (!showReplies) return;
       setReplyRange((prev) => {
-        if (prev.end >= flattenedReplies.length - 1 && prev.end < flattenedReplies.length) {
+        if (
+          prev.end >= flattenedReplies.length - 1 &&
+          prev.end < flattenedReplies.length
+        ) {
           return { ...prev, end: flattenedReplies.length };
         }
         return prev;
@@ -87,11 +93,18 @@ export const CommentWithReplies = memo(
       });
     }, [targetReplyIndex]);
 
-    const visibleStart = Math.max(0, Math.min(replyRange.start, flattenedReplies.length));
-    const visibleEnd = Math.max(visibleStart, Math.min(replyRange.end, flattenedReplies.length));
+    const visibleStart = Math.max(
+      0,
+      Math.min(replyRange.start, flattenedReplies.length),
+    );
+    const visibleEnd = Math.max(
+      visibleStart,
+      Math.min(replyRange.end, flattenedReplies.length),
+    );
     const visibleReplies = useMemo(
-      () => (showReplies ? flattenedReplies.slice(visibleStart, visibleEnd) : []),
-      [showReplies, flattenedReplies, visibleStart, visibleEnd]
+      () =>
+        showReplies ? flattenedReplies.slice(visibleStart, visibleEnd) : [],
+      [showReplies, flattenedReplies, visibleStart, visibleEnd],
     );
     const hiddenBefore = visibleStart;
     const hiddenAfter = Math.max(0, flattenedReplies.length - visibleEnd);
@@ -99,7 +112,10 @@ export const CommentWithReplies = memo(
     return (
       <div
         className={isFocusedThread ? styles.focusedThreadCard : undefined}
-        style={{ position: "relative", paddingBottom: isReels ? "14px" : "16px" }}
+        style={{
+          position: "relative",
+          paddingBottom: isReels ? "14px" : "16px",
+        }}
       >
         {/* Tree connector lines shown when replies are expanded: crisp straight vertical + 90-degree square bottom arm */}
         {hasReplies && showReplies && (
@@ -138,11 +154,12 @@ export const CommentWithReplies = memo(
           onReply={onReply}
           variant={variant}
           isHighlighted={Boolean(
-            activeHighlightId && String(comment._id) === String(activeHighlightId)
+            activeHighlightId &&
+            String(comment._id) === String(activeHighlightId),
           )}
         />
 
-        {/* Collapsed state (>= 1 reply): clean Instagram dash button */}
+        {/* Collapsed state (>= 1 reply): clean ImageLyfedash button */}
         {hasReplies && !showReplies && (
           <div
             style={
@@ -173,7 +190,12 @@ export const CommentWithReplies = memo(
             style={isReels ? { marginTop: "10px" } : undefined}
           >
             {hiddenBefore > 0 && (
-              <div style={{ marginLeft: isReels ? "42px" : "52px", marginBottom: "8px" }}>
+              <div
+                style={{
+                  marginLeft: isReels ? "42px" : "52px",
+                  marginBottom: "8px",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() =>
@@ -200,19 +222,28 @@ export const CommentWithReplies = memo(
                 variant={variant}
                 isHighlighted={Boolean(
                   activeHighlightId &&
-                    String(reply._id) === String(activeHighlightId)
+                  String(reply._id) === String(activeHighlightId),
                 )}
               />
             ))}
 
             {hiddenAfter > 0 && (
-              <div style={{ marginLeft: isReels ? "42px" : "52px", marginTop: "4px", marginBottom: "6px" }}>
+              <div
+                style={{
+                  marginLeft: isReels ? "42px" : "52px",
+                  marginTop: "4px",
+                  marginBottom: "6px",
+                }}
+              >
                 <button
                   type="button"
                   onClick={() =>
                     setReplyRange((prev) => ({
                       ...prev,
-                      end: Math.min(flattenedReplies.length, prev.end + REPLY_EXPAND_STEP),
+                      end: Math.min(
+                        flattenedReplies.length,
+                        prev.end + REPLY_EXPAND_STEP,
+                      ),
                     }))
                   }
                   className={styles.repliesToggleBtn}
@@ -227,7 +258,9 @@ export const CommentWithReplies = memo(
 
         {/* Collapse button meeting the straight 90-degree bottom tree arm directly */}
         {hasReplies && showReplies && (
-          <div style={{ marginLeft: isReels ? "42px" : "52px", marginTop: "2px" }}>
+          <div
+            style={{ marginLeft: isReels ? "42px" : "52px", marginTop: "2px" }}
+          >
             <button
               type="button"
               onClick={toggleReplies}
@@ -239,7 +272,7 @@ export const CommentWithReplies = memo(
         )}
       </div>
     );
-  }
+  },
 );
 
 CommentWithReplies.displayName = "CommentWithReplies";

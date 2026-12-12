@@ -4,11 +4,17 @@
   width: 100%;
   background-color: var(--ig-primary-background);
   color: var(--ig-primary-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
-    Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+
+  @media (min-width: 821px) {
+    height: 100dvh;
+    overflow: hidden;
+  }
 }
 
-/* Desktop left settings sidebar matching official Instagram */
+/* Desktop left settings sidebar matching official ImageLyfe*/
 .sidebar {
   width: 315px;
   flex-shrink: 0;
@@ -22,8 +28,8 @@
   top: 0;
   height: 100dvh;
   overflow-y: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ig-scroll-thumb) transparent;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -39,9 +45,12 @@
   }
 
   &::-webkit-scrollbar {
-    width: 0;
-    height: 0;
-    display: none;
+    width: 6px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--ig-scroll-thumb);
+    border-radius: 999px;
   }
 }
 
@@ -61,9 +70,12 @@
   background-color: #21252a;
   border-radius: 999px;
   height: 40px;
+  flex-shrink: 0;
   padding: 0 14px;
   border: 1px solid transparent;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 
   &:focus-within {
     border-color: #4b525c;
@@ -249,13 +261,19 @@
   margin: 4px 8px;
 }
 
-/* Main centered content column (official Instagram 610px width) */
+/* Main centered content column (official ImageLyfe610px width) */
 .main {
   flex: 1;
   min-width: 0;
   display: flex;
   justify-content: center;
   padding: 36px 28px 72px;
+
+  @media (min-width: 821px) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
 }
 
 .mainInner {
@@ -363,7 +381,9 @@
   font-weight: 600;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 140ms ease, opacity 140ms ease;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
 
   &:hover:not(:disabled) {
     background-color: #4150f7;
@@ -406,7 +426,9 @@
   font-size: 14px;
   line-height: 18px;
   outline: none;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 
   &::placeholder {
     color: #8e959e;
@@ -510,7 +532,7 @@
   }
 }
 
-/* Toggle card (Instagram style) */
+/* Toggle card (ImageLyfestyle) */
 .card {
   border: 1px solid #2f333a;
   border-radius: 16px;
@@ -585,7 +607,8 @@
   border-radius: 50%;
   background-color: var(--ig-primary-background);
   transform: translateX(0);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 180ms ease;
 }
 
@@ -621,7 +644,9 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms ease, opacity 140ms ease;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
 
   &:hover:not(:disabled) {
     background-color: #4150f7;
@@ -700,7 +725,9 @@
   color: var(--ig-primary-text);
   cursor: pointer;
   text-align: left;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
 
   &:hover {
     background-color: rgba(255, 255, 255, 0.04);

@@ -35,14 +35,12 @@ export default function Login({
       {/* Left showcase column */}
       <section
         className={styles.leftColumn}
-        aria-label="Giới thiệu Imagelyfe"
+        aria-label="Giới thiệu ImageLyfe"
       >
         <div className={styles.brandMark}>
           <ImagelyfeLogo
-            variant="full"
+            variant="icon"
             iconSize={38}
-            fontSize="2.15rem"
-            gap={10}
           />
         </div>
 
@@ -118,7 +116,7 @@ export default function Login({
             <ImagelyfeLogo variant="boxed-icon" boxSize={60} iconSize={38} />
           </div>
 
-          <h2 className={styles.formHeading}>Đăng nhập vào Imagelyfe</h2>
+          <h2 className={styles.formHeading}>Đăng nhập vào ImageLyfe</h2>
 
           <div className={styles.formFields}>
             <div className={styles.inputWrap}>
@@ -169,9 +167,9 @@ export default function Login({
           </div>
 
           <div className={styles.forgotLinkWrap}>
-            <a href="#" className={styles.forgotLink}>
+            <Link href="/accounts/forgot-password" className={styles.forgotLink}>
               Quên mật khẩu?
-            </a>
+            </Link>
           </div>
 
           <div className={styles.secondaryGroup}>

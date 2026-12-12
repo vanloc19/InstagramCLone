@@ -1,13 +1,13 @@
 import type { MetadataRoute } from "next";
 import {
   DEFAULT_SEO_DESCRIPTION,
-  SITE_BRAND_LABEL,
   SITE_NAME,
 } from "@/lib/seo";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: SITE_BRAND_LABEL,
+    id: "/",
+    name: `${SITE_NAME} — Mạng xã hội chia sẻ ảnh & Reels`,
     short_name: SITE_NAME,
     description: DEFAULT_SEO_DESCRIPTION,
     start_url: "/",
@@ -16,7 +16,7 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait-primary",
     background_color: "#0c1014",
     theme_color: "#0c1014",
-    lang: "vi",
+    lang: "vi-VN",
     categories: ["social", "photo", "entertainment"],
     icons: [
       {

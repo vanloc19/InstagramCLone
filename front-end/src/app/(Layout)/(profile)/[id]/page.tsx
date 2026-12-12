@@ -7,18 +7,17 @@ import {
   SEO_KEYWORDS,
   SITE_BRAND_LABEL,
   SITE_NAME,
+  buildBreadcrumbNode,
+  buildDefaultOgImages,
+  ensureIsoDate,
   getSiteUrl,
+  sanitizeExternalUrl,
   serializeJsonLd,
+  truncateText,
 } from "@/lib/seo";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
-}
-
-function truncateText(text: string, maxLength: number): string {
-  const cleaned = text.replace(/\s+/g, " ").trim();
-  if (cleaned.length <= maxLength) return cleaned;
-  return `${cleaned.slice(0, maxLength - 1).trim()}…`;
 }
 
 export async function generateMetadata({
@@ -38,6 +37,7 @@ export async function generateMetadata({
       robots: {
         index: false,
         follow: true,
+        googleBot: { index: false, follow: true },
       },
     };
   }
@@ -47,13 +47,14 @@ export async function generateMetadata({
   const canonicalPath = `/${encodeURIComponent(username)}`;
   const fullUrl = `${siteUrl}${canonicalPath}`;
   const pageTitle = `${displayName} (@${username}) • Ảnh và video`;
-  const bioSnippet = profile.bio ? ` — ${truncateText(profile.bio, 90)}` : "";
+  const bioSnippet = profile.bio ? ` — ${truncateText(profile.bio, 80)}` : "";
   const description = truncateText(
     `${profile.followersCount.toLocaleString("vi-VN")} người theo dõi, ${profile.followingCount.toLocaleString("vi-VN")} đang theo dõi, ${profile.postsCount.toLocaleString("vi-VN")} bài viết — Xem ảnh và video của ${displayName} (@${username}) trên ${SITE_NAME}${bioSnippet}`,
-    160
+    155
   );
 
-  const primaryImage = profile.profilePicture || `${siteUrl}/icon-app-dark.png`;
+  const primaryImage = profile.profilePicture || `${siteUrl}/og-image.png`;
+  const shouldIndex = !profile.isPrivate;
 
   return {
     title: pageTitle,
@@ -68,11 +69,14 @@ export async function generateMetadata({
     ],
     alternates: {
       canonical: canonicalPath,
+      languages: {
+        "vi-VN": canonicalPath,
+        "x-default": canonicalPath,
+      },
     },
     openGraph: {
       type: "profile",
       locale: "vi_VN",
-      alternateLocale: ["en_US"],
       url: fullUrl,
       siteName: SITE_BRAND_LABEL,
       title: `${pageTitle} • ${SITE_NAME}`,
@@ -80,69 +84,105 @@ export async function generateMetadata({
       username,
       images: profile.profilePicture
         ? [{ url: profile.profilePicture, alt: `${displayName} (@${username})` }]
-        : [
-            {
-              url: `${siteUrl}/icon-app-dark.png`,
-              secureUrl: `${siteUrl}/icon-app-dark.png`,
-              width: 1024,
-              height: 1024,
-              alt: SITE_BRAND_LABEL,
-              type: "image/png",
-            },
-          ],
+        : buildDefaultOgImages(`${pageTitle} • ${SITE_NAME}`),
     },
     twitter: {
       card: "summary_large_image",
       title: `${pageTitle} • ${SITE_NAME}`,
       description,
-      images: [primaryImage],
+      images: [{ url: primaryImage, alt: `${displayName} (@${username})` }],
     },
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        "max-video-preview": -1,
-        "max-image-preview": "large",
-        "max-snippet": -1,
-      },
-    },
+    robots: shouldIndex
+      ? {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            "max-video-preview": -1,
+            "max-image-preview": "large",
+            "max-snippet": -1,
+          },
+        }
+      : {
+          index: false,
+          follow: true,
+          googleBot: { index: false, follow: true },
+        },
   };
 }
 
 async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
   const siteUrl = getSiteUrl();
   const profile = await fetchPublicProfileSeo(decodedId);
-  if (!profile) return null;
+  if (!profile || profile.isPrivate) return null;
 
-  const profileUrl = `${siteUrl}/${encodeURIComponent(profile.username)}`;
+  const profilePath = `/${encodeURIComponent(profile.username)}`;
+  const profileUrl = `${siteUrl}${profilePath}`;
+  const displayName = profile.fullName || profile.username;
+  const externalWebsite = sanitizeExternalUrl(profile.website);
+
+  const hasPart = profile.recentPosts.slice(0, 10).map((post) => {
+    const itemUrl =
+      post.type === "video"
+        ? `${siteUrl}/reels/${encodeURIComponent(post._id)}`
+        : `${siteUrl}/post/${encodeURIComponent(post._id)}`;
+    return {
+      "@type": "SocialMediaPosting",
+      url: itemUrl,
+      headline: post.caption
+        ? truncateText(post.caption, 110)
+        : `Bài viết của @${profile.username}`,
+      ...(post.thumbnailUrl ? { image: post.thumbnailUrl } : {}),
+      datePublished: ensureIsoDate(post.createdAt || profile.updatedAt),
+      author: {
+        "@id": `${profileUrl}#person`,
+      },
+    };
+  });
 
   const jsonLd = {
     "@context": "https://schema.org",
-    "@type": "ProfilePage",
-    "@id": profileUrl,
-    url: profileUrl,
-    ...(profile.updatedAt ? { dateModified: profile.updatedAt } : {}),
-    mainEntity: {
-      "@type": "Person",
-      name: profile.fullName || profile.username,
-      alternateName: `@${profile.username}`,
-      identifier: profile.username,
-      url: profileUrl,
-      ...(profile.bio ? { description: profile.bio } : {}),
-      ...(profile.profilePicture ? { image: profile.profilePicture } : {}),
-      interactionStatistic: [
-        {
-          "@type": "InteractionCounter",
-          interactionType: "https://schema.org/FollowAction",
-          userInteractionCount: profile.followersCount,
+    "@graph": [
+      buildBreadcrumbNode([
+        { name: SITE_NAME, path: "/" },
+        { name: `${displayName} (@${profile.username})`, path: profilePath },
+      ]),
+      {
+        "@type": "ProfilePage",
+        "@id": profileUrl,
+        url: profileUrl,
+        inLanguage: "vi-VN",
+        ...(profile.updatedAt ? { dateModified: ensureIsoDate(profile.updatedAt) } : {}),
+        mainEntity: {
+          "@type": "Person",
+          "@id": `${profileUrl}#person`,
+          name: displayName,
+          alternateName: `@${profile.username}`,
+          identifier: profile.username,
+          url: profileUrl,
+          ...(profile.bio ? { description: profile.bio } : {}),
+          ...(profile.profilePicture ? { image: profile.profilePicture } : {}),
+          ...(externalWebsite ? { sameAs: [externalWebsite] } : {}),
+          interactionStatistic: [
+            {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/FollowAction",
+              userInteractionCount: profile.followersCount,
+            },
+            {
+              "@type": "InteractionCounter",
+              interactionType: "https://schema.org/WriteAction",
+              userInteractionCount: profile.postsCount,
+            },
+          ],
         },
-      ],
-    },
-    publisher: {
-      "@id": `${siteUrl}/#organization`,
-    },
+        ...(hasPart.length > 0 ? { hasPart } : {}),
+        publisher: {
+          "@id": `${siteUrl}/#organization`,
+        },
+      },
+    ],
   };
 
   return (
@@ -153,7 +193,7 @@ async function ProfileSeoMarkup({ decodedId }: { decodedId: string }) {
       />
       <section className="sr-only" aria-label={`Hồ sơ công khai ${profile.username}`}>
         <h1>
-          {profile.fullName || profile.username} (@{profile.username}) trên {SITE_NAME}
+          {displayName} (@{profile.username}) trên {SITE_NAME}
         </h1>
         {profile.bio && <p>{profile.bio}</p>}
         <p>

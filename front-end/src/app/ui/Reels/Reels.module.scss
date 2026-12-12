@@ -5,8 +5,9 @@
   background-color: var(--ig-primary-background);
   color: var(--ig-primary-text);
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica,
-    Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
 }
 
 .reelsScroller {
@@ -39,8 +40,8 @@
   position: relative;
 }
 
-/* Official Instagram Desktop 3-column stage:
-   Slightly left-weighted grid (0.86fr | auto | 1.14fr) matches official Instagram Reels
+/* Official ImageLyfeDesktop 3-column stage:
+   Slightly left-weighted grid (0.86fr | auto | 1.14fr) matches official ImageLyfeReels
    and leaves generous space on the right for the wider Comments popover */
 .reelStage {
   --reel-card-h: min(calc(100dvh - 36px), 960px);
@@ -288,7 +289,9 @@
   padding: 0;
   color: var(--ig-primary-text);
   cursor: pointer;
-  transition: transform 120ms ease, opacity 140ms ease;
+  transition:
+    transform 120ms ease,
+    opacity 140ms ease;
 
   &:hover {
     opacity: 0.78;
@@ -357,7 +360,10 @@
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background-color 150ms ease, opacity 150ms ease, transform 120ms ease;
+  transition:
+    background-color 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease;
 
   &:hover:not(:disabled) {
     background: var(--ig-secondary-button-hover);
@@ -378,7 +384,7 @@
   display: none;
 }
 
-/* Compact Instagram Comments Popover (Desktop non-blocking beside actionRail / Mobile bottom sheet) */
+/* Compact ImageLyfeComments Popover (Desktop non-blocking beside actionRail / Mobile bottom sheet) */
 .commentsBackdrop {
   position: fixed;
   inset: 0;
@@ -661,7 +667,9 @@
     display: block;
     position: relative;
     overflow: hidden;
-    transition: height 0.28s ease, min-height 0.28s ease;
+    transition:
+      height 0.28s ease,
+      min-height 0.28s ease;
   }
 
   .desktopMetaCol,

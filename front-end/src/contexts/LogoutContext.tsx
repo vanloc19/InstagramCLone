@@ -1,14 +1,12 @@
 "use client";
 
-import React, { createContext, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { createContext, useRef, useState } from "react";
 import { logout } from "@/server/auth";
 import { socketService } from "@/server/socket";
 import { resetInbox } from '@/store/inbox';
 import { store } from '@/store';
 import { resetMessagesState } from '@/store/messengerSlice';
 import { clearAllSWR } from "@/utils/fastCache";
-import { clearAuthSession } from "@/utils/authSession";
 
 // Tạo type cho context
 export type LogoutContextType = {
@@ -30,40 +28,27 @@ type LogoutProviderProps = {
 
 // Provider component
 export const LogoutProvider: React.FC<LogoutProviderProps> = ({ children }) => {
-  const router = useRouter();
+  const loggingOut = useRef(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   // Hàm xử lý đăng xuất
-  const handleLogout = async (redirectPath: string = "/accounts") => {
+  const handleLogout = async (redirectPath: string = "/accounts/login") => {
+    if (loggingOut.current) return;
+    loggingOut.current = true;
     setIsLoggingOut(true);
     setLogoutError(null);
 
-    try {
-      // Gọi hàm logout từ server
-      await logout();
-      socketService.disconnect();
-      resetInbox();
-      store.dispatch(resetMessagesState());
-
-      // Xóa phiên RAM, SWR cache & dọn sạch localStorage nhạy cảm
-      clearAuthSession();
-      clearAllSWR();
-
-      // Xóa cookies nếu cần thiết
-      // document.cookie.split(";").forEach(cookie => {
-      //   document.cookie = cookie
-      //     .replace(/^ +/, "")
-      //     .replace(/=.*/, `=;expires=${new Date().toUTCString()};path=/`);
-      // });
-
-      // Chuyển hướng đến trang đã chỉ định
-      router.push(redirectPath);
-    } catch {
-      setLogoutError("Đã xảy ra lỗi khi đăng xuất. Vui lòng thử lại.");
-    } finally {
-      setIsLoggingOut(false);
-    }
+    // Revoke in the background; local logout must not wait for the network.
+    void logout().catch(() => {
+      setLogoutError("Đã đăng xuất trên thiết bị này; chưa thể thu hồi phiên máy chủ.");
+    });
+    socketService.disconnect();
+    resetInbox();
+    store.dispatch(resetMessagesState());
+    clearAllSWR();
+    // Discard the authenticated router cache and avoid adding a history entry.
+    window.location.replace(redirectPath);
   };
 
   // Hàm xóa thông báo lỗi

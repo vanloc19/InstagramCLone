@@ -54,23 +54,32 @@ export default function ChatDetailsPanel({
   onClose,
 }: Props) {
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    error?: boolean;
+  } | null>(null);
   const [modal, setModal] = useState<
     "nickname" | "block" | "report" | "delete" | "search" | "options" | null
   >(null);
-  const [nicknameDraft, setNicknameDraft] = useState(preferences.nickname || "");
+  const [nicknameDraft, setNicknameDraft] = useState(
+    preferences.nickname || "",
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
   const [reportDetails, setReportDetails] = useState("");
 
   const displayName =
-    preferences.nickname?.trim() || targetUser.fullName?.trim() || targetUser.username;
+    preferences.nickname?.trim() ||
+    targetUser.fullName?.trim() ||
+    targetUser.username;
 
   const matchedMessages = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     if (!q) return [];
     return messages
-      .filter((m) => !m.isRecalled && (m.message || "").toLowerCase().includes(q))
+      .filter(
+        (m) => !m.isRecalled && (m.message || "").toLowerCase().includes(q),
+      )
       .slice(-25)
       .reverse();
   }, [messages, searchTerm]);
@@ -88,11 +97,16 @@ export default function ChatDetailsPanel({
     onPreferencesChange({ ...preferences, muted: nextMuted });
     setBusy(true);
     try {
-      const saved = await updateChatPreferences(targetUser._id, { muted: nextMuted });
+      const saved = await updateChatPreferences(targetUser._id, {
+        muted: nextMuted,
+      });
       onPreferencesChange(saved);
     } catch (err) {
       onPreferencesChange(preferences);
-      showMessage(err instanceof Error ? err.message : "Không thể cập nhật thông báo", true);
+      showMessage(
+        err instanceof Error ? err.message : "Không thể cập nhật thông báo",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -102,12 +116,17 @@ export default function ChatDetailsPanel({
     if (busy) return;
     setBusy(true);
     try {
-      const saved = await updateChatPreferences(targetUser._id, { nickname: value.trim() });
+      const saved = await updateChatPreferences(targetUser._id, {
+        nickname: value.trim(),
+      });
       onPreferencesChange(saved);
       setModal(null);
       showMessage(value.trim() ? "Đã cập nhật biệt danh" : "Đã xóa biệt danh");
     } catch (err) {
-      showMessage(err instanceof Error ? err.message : "Không thể lưu biệt danh", true);
+      showMessage(
+        err instanceof Error ? err.message : "Không thể lưu biệt danh",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -118,12 +137,21 @@ export default function ChatDetailsPanel({
     setBusy(true);
     try {
       const nextBlocked = !preferences.isBlockedByMe;
-      const saved = await updateChatPreferences(targetUser._id, { blocked: nextBlocked });
+      const saved = await updateChatPreferences(targetUser._id, {
+        blocked: nextBlocked,
+      });
       onPreferencesChange(saved);
       setModal(null);
-      showMessage(nextBlocked ? `Đã chặn ${displayName}` : `Đã bỏ chặn ${displayName}`);
+      showMessage(
+        nextBlocked ? `Đã chặn ${displayName}` : `Đã bỏ chặn ${displayName}`,
+      );
     } catch (err) {
-      showMessage(err instanceof Error ? err.message : "Không thể cập nhật trạng thái chặn", true);
+      showMessage(
+        err instanceof Error
+          ? err.message
+          : "Không thể cập nhật trạng thái chặn",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -133,12 +161,19 @@ export default function ChatDetailsPanel({
     if (busy || isSelfChat || !reportReason) return;
     setBusy(true);
     try {
-      const res = await reportChatUser(targetUser._id, reportReason, reportDetails);
+      const res = await reportChatUser(
+        targetUser._id,
+        reportReason,
+        reportDetails,
+      );
       setModal(null);
       setReportDetails("");
       showMessage(res.message || "Đã gửi báo cáo thành công");
     } catch (err) {
-      showMessage(err instanceof Error ? err.message : "Không thể gửi báo cáo", true);
+      showMessage(
+        err instanceof Error ? err.message : "Không thể gửi báo cáo",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -153,7 +188,10 @@ export default function ChatDetailsPanel({
       onConversationCleared();
       showMessage("Đã xóa đoạn chat ở phía bạn");
     } catch (err) {
-      showMessage(err instanceof Error ? err.message : "Không thể xóa đoạn chat", true);
+      showMessage(
+        err instanceof Error ? err.message : "Không thể xóa đoạn chat",
+        true,
+      );
     } finally {
       setBusy(false);
     }
@@ -162,7 +200,7 @@ export default function ChatDetailsPanel({
   return (
     <>
       <aside className={styles.drawer} aria-label="Chi tiết đoạn chat">
-        {/* Mobile Instagram Chat Info Header + Hero matching dff269b7 */}
+        {/* Mobile ImageLyfeChat Info Header + Hero matching dff269b7 */}
         <header className={styles.mobileInfoHeader}>
           <button
             type="button"
@@ -267,19 +305,25 @@ export default function ChatDetailsPanel({
             </div>
           )}
 
-          {/* Instagram Mobile Info Rows matching dff269b7 */}
+          {/* ImageLyfeMobile Info Rows matching dff269b7 */}
           <div className={styles.mobileRows}>
             <button
               type="button"
               className={styles.mobileSettingRow}
-              onClick={() => showMessage("Chủ đề mặc định của Imagelyfe đang được áp dụng.")}
+              onClick={() =>
+                showMessage("Chủ đề mặc định của Imagelyfe đang được áp dụng.")
+              }
             >
               <span className={styles.themeSwatch} aria-hidden="true" />
               <span className={styles.mobileSettingText}>
                 <strong>Tùy chỉnh</strong>
                 <small>Chủ đề và phông chữ</small>
               </span>
-              <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+              <ChevronRight
+                size={18}
+                className={styles.rowChevron}
+                aria-hidden="true"
+              />
             </button>
 
             <button
@@ -291,7 +335,16 @@ export default function ChatDetailsPanel({
               }}
             >
               <span className={styles.rowIcon} aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="9.5" cy="7.5" r="3.5" />
                   <path d="M3 19.5a6.5 6.5 0 0 1 11.2-4.5" />
                   <path d="M16.5 19.5 19 13l2.5 6.5M17.2 17.6h3.6" />
@@ -301,16 +354,31 @@ export default function ChatDetailsPanel({
                 <strong>Biệt danh</strong>
                 {preferences.nickname && <small>{preferences.nickname}</small>}
               </span>
-              <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+              <ChevronRight
+                size={18}
+                className={styles.rowChevron}
+                aria-hidden="true"
+              />
             </button>
 
             <button
               type="button"
               className={styles.mobileSettingRow}
-              onClick={() => showMessage("Chế độ tin nhắn tự hủy hiện đang tắt.")}
+              onClick={() =>
+                showMessage("Chế độ tin nhắn tự hủy hiện đang tắt.")
+              }
             >
               <span className={styles.rowIcon} aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="12" cy="12" r="9" strokeDasharray="3 3" />
                   <path d="M12 7.5v4.8l3 1.7" />
                 </svg>
@@ -319,7 +387,11 @@ export default function ChatDetailsPanel({
                 <strong>Tin nhắn tự hủy</strong>
                 <small>Tắt</small>
               </span>
-              <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+              <ChevronRight
+                size={18}
+                className={styles.rowChevron}
+                aria-hidden="true"
+              />
             </button>
 
             <button
@@ -333,7 +405,11 @@ export default function ChatDetailsPanel({
               <span className={styles.mobileSettingText}>
                 <strong>Quyền riêng tư và an toàn</strong>
               </span>
-              <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+              <ChevronRight
+                size={18}
+                className={styles.rowChevron}
+                aria-hidden="true"
+              />
             </button>
 
             <button
@@ -350,7 +426,11 @@ export default function ChatDetailsPanel({
               <span className={styles.mobileSettingText}>
                 <strong>Tạo nhóm chat</strong>
               </span>
-              <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+              <ChevronRight
+                size={18}
+                className={styles.rowChevron}
+                aria-hidden="true"
+              />
             </button>
 
             {!isSelfChat && (
@@ -364,16 +444,35 @@ export default function ChatDetailsPanel({
                 }}
               >
                 <span className={styles.rowIcon} aria-hidden="true">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="22"
+                    height="22"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.85"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M21 12a8.5 8.5 0 0 1-12.5 7.5L3.5 21l1.5-4.7A8.5 8.5 0 1 1 21 12Z" />
                     <path d="M12 8.2v4.3" />
-                    <circle cx="12" cy="15.8" r=".8" fill="currentColor" stroke="none" />
+                    <circle
+                      cx="12"
+                      cy="15.8"
+                      r=".8"
+                      fill="currentColor"
+                      stroke="none"
+                    />
                   </svg>
                 </span>
                 <span className={styles.mobileSettingText}>
                   <strong>Đã xảy ra lỗi</strong>
                 </span>
-                <ChevronRight size={18} className={styles.rowChevron} aria-hidden="true" />
+                <ChevronRight
+                  size={18}
+                  className={styles.rowChevron}
+                  aria-hidden="true"
+                />
               </button>
             )}
           </div>
@@ -432,7 +531,9 @@ export default function ChatDetailsPanel({
               </div>
             )}
 
-            <div className={`${styles.actionsBlock} ${!isSelfChat ? styles.actionsFooter : ""}`}>
+            <div
+              className={`${styles.actionsBlock} ${!isSelfChat ? styles.actionsFooter : ""}`}
+            >
               <button
                 type="button"
                 className={styles.actionBtn}
@@ -443,7 +544,9 @@ export default function ChatDetailsPanel({
               >
                 <span>Biệt danh</span>
                 {preferences.nickname && (
-                  <span className={styles.actionSub}>{preferences.nickname}</span>
+                  <span className={styles.actionSub}>
+                    {preferences.nickname}
+                  </span>
                 )}
               </button>
 
@@ -454,7 +557,9 @@ export default function ChatDetailsPanel({
                     className={styles.actionBtn}
                     onClick={() => setModal("block")}
                   >
-                    <span>{preferences.isBlockedByMe ? "Bỏ chặn" : "Chặn"}</span>
+                    <span>
+                      {preferences.isBlockedByMe ? "Bỏ chặn" : "Chặn"}
+                    </span>
                   </button>
 
                   <button
@@ -484,11 +589,21 @@ export default function ChatDetailsPanel({
       </aside>
 
       {modal === "options" && (
-        <div className={styles.modalOverlay} onClick={() => !busy && setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.modalOverlay}
+          onClick={() => !busy && setModal(null)}
+        >
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
               <h3>Lựa chọn</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -499,7 +614,11 @@ export default function ChatDetailsPanel({
                   className={styles.actionBtn}
                   onClick={() => setModal("block")}
                 >
-                  <span>{preferences.isBlockedByMe ? "Bỏ chặn tài khoản" : "Chặn tài khoản"}</span>
+                  <span>
+                    {preferences.isBlockedByMe
+                      ? "Bỏ chặn tài khoản"
+                      : "Chặn tài khoản"}
+                  </span>
                 </button>
               )}
               {!isSelfChat && (
@@ -529,10 +648,17 @@ export default function ChatDetailsPanel({
 
       {modal === "search" && (
         <div className={styles.modalOverlay} onClick={() => setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
               <h3>Tìm kiếm trong cuộc trò chuyện</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -554,10 +680,15 @@ export default function ChatDetailsPanel({
                     ))}
                   </div>
                 ) : (
-                  <p>Không tìm thấy tin nhắn khớp với &ldquo;{searchTerm.trim()}&rdquo;.</p>
+                  <p>
+                    Không tìm thấy tin nhắn khớp với &ldquo;{searchTerm.trim()}
+                    &rdquo;.
+                  </p>
                 )
               ) : (
-                <p>Nhập nội dung để lọc tin nhắn đã tải trong cuộc trò chuyện.</p>
+                <p>
+                  Nhập nội dung để lọc tin nhắn đã tải trong cuộc trò chuyện.
+                </p>
               )}
             </div>
           </div>
@@ -565,16 +696,29 @@ export default function ChatDetailsPanel({
       )}
 
       {modal === "nickname" && (
-        <div className={styles.modalOverlay} onClick={() => !busy && setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.modalOverlay}
+          onClick={() => !busy && setModal(null)}
+        >
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
               <h3>Chỉnh sửa biệt danh</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>
             <div className={styles.modalBody}>
-              <p>Biệt danh chỉ hiển thị với bạn trong đoạn chat với {displayName}.</p>
+              <p>
+                Biệt danh chỉ hiển thị với bạn trong đoạn chat với {displayName}
+                .
+              </p>
               <input
                 type="text"
                 maxLength={50}
@@ -623,11 +767,25 @@ export default function ChatDetailsPanel({
       )}
 
       {modal === "block" && !isSelfChat && (
-        <div className={styles.modalOverlay} onClick={() => !busy && setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.modalOverlay}
+          onClick={() => !busy && setModal(null)}
+        >
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
-              <h3>{preferences.isBlockedByMe ? `Bỏ chặn ${displayName}?` : `Chặn ${displayName}?`}</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <h3>
+                {preferences.isBlockedByMe
+                  ? `Bỏ chặn ${displayName}?`
+                  : `Chặn ${displayName}?`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -649,11 +807,19 @@ export default function ChatDetailsPanel({
               </button>
               <button
                 type="button"
-                className={preferences.isBlockedByMe ? styles.btnPrimary : styles.btnDanger}
+                className={
+                  preferences.isBlockedByMe
+                    ? styles.btnPrimary
+                    : styles.btnDanger
+                }
                 disabled={busy}
                 onClick={() => void handleToggleBlock()}
               >
-                {busy ? "Đang xử lý..." : preferences.isBlockedByMe ? "Bỏ chặn" : "Chặn"}
+                {busy
+                  ? "Đang xử lý..."
+                  : preferences.isBlockedByMe
+                    ? "Bỏ chặn"
+                    : "Chặn"}
               </button>
             </div>
           </div>
@@ -661,11 +827,21 @@ export default function ChatDetailsPanel({
       )}
 
       {modal === "report" && !isSelfChat && (
-        <div className={styles.modalOverlay} onClick={() => !busy && setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.modalOverlay}
+          onClick={() => !busy && setModal(null)}
+        >
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
               <h3>Báo cáo {displayName}</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>
@@ -715,11 +891,21 @@ export default function ChatDetailsPanel({
       )}
 
       {modal === "delete" && (
-        <div className={styles.modalOverlay} onClick={() => !busy && setModal(null)}>
-          <div className={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+        <div
+          className={styles.modalOverlay}
+          onClick={() => !busy && setModal(null)}
+        >
+          <div
+            className={styles.modalCard}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className={styles.modalHead}>
               <h3>Xóa đoạn chat?</h3>
-              <button type="button" onClick={() => setModal(null)} aria-label="Đóng">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Đóng"
+              >
                 <X size={18} />
               </button>
             </div>

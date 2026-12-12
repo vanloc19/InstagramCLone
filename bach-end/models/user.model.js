@@ -93,6 +93,10 @@ const UserSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Post',
   }],
+  savedPosts: [{
+    type: String,
+    trim: true,
+  }],
   isPrivate: {
     type: Boolean,
     default: false,
@@ -111,10 +115,6 @@ const UserSchema = new mongoose.Schema({
     enum: ['local', 'facebook', 'google'],
     default: 'local'
   },
-  isOnline: {
-    type: Boolean,
-    default: false,
-  },
   lastActive: {
     type: Date,
     default: Date.now
@@ -122,6 +122,60 @@ const UserSchema = new mongoose.Schema({
   lastOnline: {
     type: Date,
     default: null
+  },
+  location: {
+    ip: { type: String, default: '' },
+    city: { type: String, default: '' },
+    region: { type: String, default: '' },
+    country: { type: String, default: '' },
+    countryCode: { type: String, default: '' },
+    latitude: { type: Number, default: null },
+    longitude: { type: Number, default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  lastDevice: {
+    deviceType: {
+      type: String,
+      enum: ['mobile', 'tablet', 'desktop', 'unknown'],
+      default: 'unknown',
+    },
+    deviceLabel: { type: String, default: '' },
+    deviceModel: { type: String, default: '' },
+    os: { type: String, default: '' },
+    osVersion: { type: String, default: '' },
+    browser: { type: String, default: '' },
+    browserVersion: { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+    ip: { type: String, default: '' },
+    locationLabel: { type: String, default: '' },
+    lastSeenAt: { type: Date, default: null },
+  },
+  deviceHistory: [{
+    deviceType: {
+      type: String,
+      enum: ['mobile', 'tablet', 'desktop', 'unknown'],
+      default: 'unknown',
+    },
+    deviceLabel: { type: String, default: '' },
+    deviceModel: { type: String, default: '' },
+    os: { type: String, default: '' },
+    osVersion: { type: String, default: '' },
+    browser: { type: String, default: '' },
+    browserVersion: { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+    ip: { type: String, default: '' },
+    locationLabel: { type: String, default: '' },
+    lastSeenAt: { type: Date, default: null },
+  }],
+  passwordResetCodeHash: {
+    type: String,
+    default: null,
+    select: false,
+  },
+  passwordResetExpiresAt: {
+    type: Date,
+    default: null,
+    select: false,
   },
   archivedStories: [{
     storyId: {

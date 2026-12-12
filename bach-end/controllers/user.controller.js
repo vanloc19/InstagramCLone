@@ -1,5 +1,8 @@
 import User from "../models/user.model.js";
 import Post from "../models/post.model.js";
+import Comment from "../models/comment.model.js";
+import VirtualInteraction from "../models/virtualInteraction.model.js";
+import IssueReport from "../models/issueReport.model.js";
 import Story from "../models/story.model.js";
 import cloudinary from "../config/cloudinary.config.js";
 import { uploadImage } from "../utils/cloudinaryUpload.js";
@@ -8,6 +11,7 @@ import {
   VIRTUAL_USERS,
   EXTENDED_USERS,
   getVirtualUserByIdentifier,
+  getVirtualPostById,
   getVirtualPostsByUsername,
   getBuffedFollowersForUsername,
 } from "../helper/realisticEngagement.js";
@@ -20,6 +24,10 @@ import {
   invalidateUserCaches,
   invalidateFeedCaches,
 } from "../utils/responseCache.js";
+import {
+  formatGeoPlace,
+  recordUserClientContext,
+} from "../utils/clientContext.js";
 
 function buildVirtualFollowSample(virtualMeta, listType, realUsers = [], maxItems = 60) {
   if (!virtualMeta?.username || (VIRTUAL_USERS.length === 0 && EXTENDED_USERS.length === 0)) {
@@ -1258,6 +1266,291 @@ export const getFollowers = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Lỗi máy chủ khi lấy danh sách người theo dõi",
+    });
+  }
+};
+
+// Return authenticated user's activity summary (liked posts, recent comments, saved count)
+export const getUserActivity = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Chưa đăng nhập" });
+    }
+
+    const user = await User.findById(userId)
+      .select("_id username savedPosts posts createdAt location lastDevice deviceHistory")
+      .lean();
+    if (!user) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Không tìm thấy người dùng" });
+    }
+
+    const [realLikedPosts, virtualLikes, recentComments] = await Promise.all([
+      Post.find({ likes: userId })
+        .sort({ updatedAt: -1, createdAt: -1 })
+        .limit(40)
+        .select("_id caption type fileUrl media author createdAt updatedAt")
+        .populate("author", "username fullName profilePicture")
+        .lean(),
+      VirtualInteraction.find({ targetType: "post", likes: userId })
+        .sort({ updatedAt: -1 })
+        .limit(40)
+        .lean(),
+      Comment.find({ author: userId })
+        .sort({ createdAt: -1 })
+        .limit(40)
+        .select("_id text post createdAt")
+        .lean(),
+    ]);
+
+    const likedItems = [];
+    const seenPostIds = new Set();
+
+    for (const p of realLikedPosts) {
+      const id = String(p._id);
+      if (seenPostIds.has(id)) continue;
+      seenPostIds.add(id);
+      likedItems.push({
+        _id: id,
+        type: p.type === "video" ? "video" : "image",
+        caption: String(p.caption || "").slice(0, 120),
+        thumbnailUrl: extractPostThumbnail(p),
+        authorUsername: p.author?.username || "",
+        createdAt: p.createdAt || null,
+      });
+    }
+
+    for (const vl of virtualLikes) {
+      const id = String(vl.targetId || "");
+      if (!id || seenPostIds.has(id)) continue;
+      const vpost = getVirtualPostById(id);
+      if (!vpost) continue;
+      seenPostIds.add(id);
+      likedItems.push({
+        _id: id,
+        type: vpost.type === "video" ? "video" : "image",
+        caption: String(vpost.caption || "").slice(0, 120),
+        thumbnailUrl: extractPostThumbnail(vpost),
+        authorUsername: vpost.author?.username || "",
+        createdAt: vl.updatedAt || vpost.createdAt || null,
+      });
+    }
+
+    const commentPostRealIds = recentComments
+      .map((c) => String(c.post || ""))
+      .filter((pid) => mongoose.Types.ObjectId.isValid(pid));
+    const commentedRealPosts =
+      commentPostRealIds.length > 0
+        ? await Post.find({ _id: { $in: commentPostRealIds } })
+            .select("_id caption type fileUrl media author")
+            .populate("author", "username")
+            .lean()
+        : [];
+    const commentedPostMap = new Map(
+      commentedRealPosts.map((p) => [String(p._id), p])
+    );
+
+    const comments = recentComments.map((c) => {
+      const pid = String(c.post || "");
+      const realPost = commentedPostMap.get(pid);
+      const vPost = !realPost && pid ? getVirtualPostById(pid) : null;
+      const source = realPost || vPost;
+      return {
+        _id: String(c._id),
+        text: String(c.text || ""),
+        postId: pid,
+        postType: source?.type === "video" ? "video" : "image",
+        postThumbnail: source ? extractPostThumbnail(source) : "",
+        postAuthorUsername: source?.author?.username || "",
+        createdAt: c.createdAt || null,
+      };
+    });
+
+    const postsCount = await Post.countDocuments({ author: userId });
+    const deviceHistory = Array.isArray(user.deviceHistory)
+      ? user.deviceHistory.slice(0, 10).map((d) => ({
+          deviceType: d?.deviceType || "unknown",
+          deviceLabel: d?.deviceLabel || "",
+          deviceModel: d?.deviceModel || "",
+          os: d?.os || "",
+          osVersion: d?.osVersion || "",
+          browser: d?.browser || "",
+          browserVersion: d?.browserVersion || "",
+          locationLabel: d?.locationLabel || "",
+          lastSeenAt: d?.lastSeenAt || null,
+        }))
+      : [];
+
+    return res.status(200).json({
+      success: true,
+      activity: {
+        likedPosts: likedItems,
+        comments,
+        savedCount: Array.isArray(user.savedPosts) ? user.savedPosts.length : 0,
+        postsCount,
+        accountCreatedAt: user.createdAt || null,
+        currentLocationLabel: formatGeoPlace(user.location),
+        lastDevice: user.lastDevice?.deviceLabel
+          ? {
+              deviceType: user.lastDevice.deviceType || "unknown",
+              deviceLabel: user.lastDevice.deviceLabel || "",
+              deviceModel: user.lastDevice.deviceModel || "",
+              os: user.lastDevice.os || "",
+              osVersion: user.lastDevice.osVersion || "",
+              browser: user.lastDevice.browser || "",
+              browserVersion: user.lastDevice.browserVersion || "",
+              locationLabel: user.lastDevice.locationLabel || "",
+              lastSeenAt: user.lastDevice.lastSeenAt || null,
+            }
+          : null,
+        deviceHistory,
+      },
+    });
+  } catch (error) {
+    console.error("Lỗi khi lấy hoạt động của người dùng:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Lỗi máy chủ khi tải hoạt động",
+    });
+  }
+};
+
+// Persist a user problem report from the More menu
+export const reportProblem = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    const rawDesc = String(req.body?.description || "").trim();
+    const rawCategory = String(req.body?.category || "other").trim();
+    const rawPageUrl = String(req.body?.pageUrl || "").trim().slice(0, 500);
+
+    if (rawDesc.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng mô tả sự cố ít nhất 3 ký tự",
+      });
+    }
+    if (rawDesc.length > 2000) {
+      return res.status(400).json({
+        success: false,
+        message: "Nội dung báo cáo tối đa 2000 ký tự",
+      });
+    }
+
+    const allowedCategories = new Set(["ui", "feature", "account", "performance", "other"]);
+    const category = allowedCategories.has(rawCategory) ? rawCategory : "other";
+
+    const report = await IssueReport.create({
+      reporter: userId,
+      category,
+      description: rawDesc,
+      pageUrl: rawPageUrl,
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 300),
+    });
+
+    return res.status(201).json({
+      success: true,
+      reportId: String(report._id),
+      message: "Cảm ơn bạn đã gửi báo cáo sự cố. Chúng tôi sẽ xem xét sớm nhất!",
+    });
+  } catch (error) {
+    console.error("Lỗi khi gửi báo cáo sự cố:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể gửi báo cáo lúc này, vui lòng thử lại",
+    });
+  }
+};
+
+// Sync real client IP geolocation & device/browser/OS hints for the authenticated user
+export const syncClientContext = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Chưa đăng nhập" });
+    }
+
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const clientHints = {
+      model: typeof body.model === "string" ? body.model.slice(0, 80) : "",
+      platform: typeof body.platform === "string" ? body.platform.slice(0, 40) : "",
+      platformVersion:
+        typeof body.platformVersion === "string"
+          ? body.platformVersion.slice(0, 32)
+          : "",
+      browser: typeof body.browser === "string" ? body.browser.slice(0, 40) : "",
+      maxTouchPoints: Number.isFinite(Number(body.maxTouchPoints))
+        ? Number(body.maxTouchPoints)
+        : 0,
+    };
+
+    const synced = await recordUserClientContext(userId, req, {
+      force: Boolean(body.force),
+      clientHints,
+    });
+
+    return res.status(200).json({
+      success: true,
+      locationLabel: synced?.location ? formatGeoPlace(synced.location) : "",
+      device: synced?.lastDevice
+        ? {
+            deviceType: synced.lastDevice.deviceType,
+            deviceLabel: synced.lastDevice.deviceLabel,
+            deviceModel: synced.lastDevice.deviceModel,
+            os: synced.lastDevice.os,
+            osVersion: synced.lastDevice.osVersion,
+            browser: synced.lastDevice.browser,
+            browserVersion: synced.lastDevice.browserVersion,
+            locationLabel: synced.lastDevice.locationLabel,
+          }
+        : null,
+    });
+  } catch (error) {
+    console.error("Lỗi khi đồng bộ ngữ cảnh thiết bị/vị trí:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể đồng bộ thông tin thiết bị",
+    });
+  }
+};
+
+// Search real registered users for post tagging
+export const searchTagCandidates = async (req, res) => {
+  try {
+    const q = String(req.query.q || "").trim();
+    const limit = Math.min(20, Math.max(1, Number.parseInt(String(req.query.limit || "10"), 10) || 10));
+
+    let filter = {};
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const regex = new RegExp(escaped, "i");
+      filter = {
+        $or: [{ username: regex }, { fullName: regex }],
+      };
+    }
+
+    const users = await User.find(filter)
+      .select("_id username fullName profilePicture checkMark")
+      .sort({ checkMark: -1, createdAt: -1 })
+      .limit(limit)
+      .lean();
+
+    return res.status(200).json({
+      success: true,
+      users: users.map((u) => ({
+        _id: String(u._id),
+        username: u.username,
+        fullName: u.fullName || "",
+        profilePicture: u.profilePicture || "",
+        checkMark: Boolean(u.checkMark),
+      })),
+    });
+  } catch (error) {
+    console.error("Lỗi tìm kiếm người để gắn thẻ:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Không thể tìm kiếm người dùng",
     });
   }
 };

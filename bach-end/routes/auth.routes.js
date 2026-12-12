@@ -9,6 +9,12 @@ import {
   googleAuth,
   googleAuthStart,
   googleAuthCallback,
+  getSavedAccounts,
+  addAccountSession,
+  switchAccount,
+  removeSavedAccount,
+  requestPasswordReset,
+  resetPasswordWithCode,
 } from '../controllers/auth.controller.js';
 import { verifyToken } from '../middlewares/auth.middleware.js';
 import { createRateLimiter } from '../middlewares/rateLimit.middleware.js';
@@ -38,8 +44,14 @@ router.post('/refresh', refreshLimiter, refreshSession);
 router.post('/oauth/exchange', refreshLimiter, exchangeOAuthCode);
 router.post('/logout', logout);
 router.get('/check', verifyToken, checkAuth);
+router.get('/accounts', verifyToken, getSavedAccounts);
+router.post('/add-account', loginLimiter, addAccountSession);
+router.post('/switch-account', refreshLimiter, switchAccount);
+router.post('/remove-account', verifyToken, removeSavedAccount);
 router.post('/google', loginLimiter, googleAuth);
 router.get('/google/start', googleAuthStart);
 router.get('/google/callback', googleAuthCallback);
+router.post('/forgot-password', loginLimiter, requestPasswordReset);
+router.post('/reset-password', loginLimiter, resetPasswordWithCode);
 
 export default router;

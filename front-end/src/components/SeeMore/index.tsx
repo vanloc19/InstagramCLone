@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLogout } from "@/app/hooks/useLogout";
+import { useUser } from "@/app/hooks/useUser";
 import { useTheme, type ThemePreference } from "@/contexts/ThemeContext";
 import type { NavItem } from "@/app/hooks/useNavItems";
 
@@ -52,12 +53,19 @@ const THEME_OPTIONS: {
 export default function MoreMenu({
   onClose,
   overflowItems = [],
+  onOpenActivity,
+  onOpenReport,
+  onOpenSwitchAccount,
 }: {
   onClose: () => void;
   overflowItems?: NavItem[];
+  onOpenActivity?: () => void;
+  onOpenReport?: () => void;
+  onOpenSwitchAccount?: () => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const { user } = useUser();
   const [activeView, setActiveView] = useState<"main" | "appearance">("main");
   const { preference, resolvedTheme, setPreference } = useTheme();
 
@@ -123,7 +131,7 @@ export default function MoreMenu({
                 type="button"
                 onClick={() => setActiveView("main")}
                 aria-label="Quay lại menu"
-                className="w-7 h-7 rounded-full inline-flex items-center justify-center hover:bg-[var(--ig-hover-overlay)] transition-colors"
+                className="w-7 h-7 rounded-full inline-flex items-center justify-center cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
                 style={{ color: "var(--ig-menu-text)" }}
               >
                 <ChevronLeft size={18} />
@@ -144,7 +152,7 @@ export default function MoreMenu({
                   role="menuitemradio"
                   aria-checked={isSelected}
                   onClick={() => setPreference(option.value)}
-                  className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] flex items-center justify-between gap-3 transition-colors"
+                  className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] flex items-center justify-between gap-3 transition-colors"
                   style={{ color: "var(--ig-menu-text)" }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -191,7 +199,7 @@ export default function MoreMenu({
                         item.onClick();
                       }
                     }}
-                    className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] flex items-center gap-3 transition-colors"
+                    className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] flex items-center gap-3 transition-colors"
                     style={{ color: "var(--ig-menu-text)" }}
                   >
                     <span className="w-6 h-6 inline-flex items-center justify-center flex-shrink-0">
@@ -229,21 +237,46 @@ export default function MoreMenu({
                   router.push("/setting");
                 },
               },
-              { icon: Activity, label: "Hoạt động của bạn" },
-              { icon: Bookmark, label: "Đã lưu" },
+              {
+                icon: Activity,
+                label: "Hoạt động của bạn",
+                onClick: () => {
+                  onClose();
+                  onOpenActivity?.();
+                },
+              },
+              {
+                icon: Bookmark,
+                label: "Đã lưu",
+                onClick: () => {
+                  onClose();
+                  if (user?.username) {
+                    router.push(`/${encodeURIComponent(user.username)}?tab=saved`);
+                  } else {
+                    router.push("/accounts/login");
+                  }
+                },
+              },
               {
                 icon: ActiveThemeIcon,
                 label: "Chuyển chế độ",
                 badge: currentModeBadge,
                 onClick: () => setActiveView("appearance"),
               },
-              { icon: FileWarning, label: "Báo cáo sự cố" },
+              {
+                icon: FileWarning,
+                label: "Báo cáo sự cố",
+                onClick: () => {
+                  onClose();
+                  onOpenReport?.();
+                },
+              },
             ].map(({ icon: Icon, label, badge, onClick }) => (
               <button
                 key={label}
                 type="button"
                 onClick={onClick}
-                className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] flex items-center justify-between gap-3 transition-colors"
+                className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] flex items-center justify-between gap-3 transition-colors"
                 style={{ color: "var(--ig-menu-text)" }}
               >
                 <span className="flex items-center gap-3 min-w-0">
@@ -272,7 +305,11 @@ export default function MoreMenu({
 
           <button
             type="button"
-            className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] flex items-center gap-3 transition-colors"
+            onClick={() => {
+              onClose();
+              router.push("/posts");
+            }}
+            className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] flex items-center gap-3 transition-colors"
             style={{ color: "var(--ig-menu-text)" }}
           >
             <span className="text-sm">Threads</span>
@@ -285,14 +322,18 @@ export default function MoreMenu({
 
           <button
             type="button"
-            className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] transition-colors"
+            onClick={() => {
+              onClose();
+              onOpenSwitchAccount?.();
+            }}
+            className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors"
             style={{ color: "var(--ig-menu-text)" }}
           >
             <span className="text-sm">Chuyển tài khoản</span>
           </button>
           <button
             type="button"
-            className="w-full text-left px-4 py-2.5 hover:bg-[var(--ig-hover-overlay)] transition-colors"
+            className="w-full text-left px-4 py-2.5 cursor-pointer hover:bg-[var(--ig-hover-overlay)] transition-colors disabled:opacity-50"
             onClick={handleLogout}
             disabled={isLoggingOut}
             style={{ color: "var(--ig-menu-text)" }}

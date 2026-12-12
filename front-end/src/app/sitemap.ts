@@ -1,111 +1,191 @@
 import type { MetadataRoute } from "next";
-import { getSiteUrl } from "@/lib/seo";
+import { SITE_LAUNCH_DATE_ISO, getSiteUrl } from "@/lib/seo";
 import {
   fetchPublicSitemapPosts,
   fetchPublicSitemapUsers,
 } from "@/lib/postSeo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
+
+const STATIC_EDITORIAL_LASTMOD = new Date("2026-12-12T00:00:00.000Z");
+
+const RESERVED_ROOT_SEGMENTS = new Set([
+  "about",
+  "privacy",
+  "terms",
+  "explore",
+  "posts",
+  "post",
+  "reels",
+  "story",
+  "accounts",
+  "messages",
+  "setting",
+  "call-modal",
+  "api",
+]);
+
+function isValidHttpUrl(url?: string | null): url is string {
+  if (!url) return false;
+  return /^https?:\/\/[^\s]+$/i.test(url.trim());
+}
+
+// Next.js 15 sitemap XML serializer does not escape `&` inside `<image:loc>`
+function escapeSitemapUrl(url: string): string {
+  return url
+    .trim()
+    .replace(/&(?!(?:amp|lt|gt|quot|apos);)/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function parseValidDate(value?: string | null): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const lastModified = new Date();
-  const sharedImages = [
-    `${siteUrl}/icon-app-dark.png`,
-    `${siteUrl}/og-image.png`,
-    `${siteUrl}/og-square.png`,
-  ];
+
+  const [publicPosts, publicUsers] = await Promise.all([
+    fetchPublicSitemapPosts(500, 300),
+    fetchPublicSitemapUsers(500, 300),
+  ]);
+
+  let latestTimestamp = new Date(SITE_LAUNCH_DATE_ISO).getTime();
+  for (const post of publicPosts) {
+    const d = parseValidDate(post.updatedAt) || parseValidDate(post.createdAt);
+    if (d && d.getTime() > latestTimestamp) latestTimestamp = d.getTime();
+  }
+  for (const user of publicUsers) {
+    const d = parseValidDate(user.updatedAt);
+    if (d && d.getTime() > latestTimestamp) latestTimestamp = d.getTime();
+  }
+  const latestFeedDate = new Date(latestTimestamp);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
       url: `${siteUrl}/`,
-      lastModified,
+      lastModified: latestFeedDate,
       changeFrequency: "daily",
       priority: 1.0,
-      images: sharedImages,
+      images: [`${siteUrl}/og-image.png`],
     },
     {
       url: `${siteUrl}/explore`,
-      lastModified,
+      lastModified: latestFeedDate,
       changeFrequency: "daily",
       priority: 0.9,
-      images: sharedImages,
     },
     {
       url: `${siteUrl}/posts`,
-      lastModified,
+      lastModified: latestFeedDate,
       changeFrequency: "daily",
       priority: 0.9,
-      images: sharedImages,
     },
     {
       url: `${siteUrl}/reels`,
-      lastModified,
+      lastModified: latestFeedDate,
       changeFrequency: "daily",
       priority: 0.9,
-      images: sharedImages,
+    },
+    {
+      url: `${siteUrl}/about`,
+      lastModified: STATIC_EDITORIAL_LASTMOD,
+      changeFrequency: "monthly",
+      priority: 0.85,
+      images: [`${siteUrl}/og-image.png`],
     },
     {
       url: `${siteUrl}/accounts/login`,
-      lastModified,
-      changeFrequency: "weekly",
-      priority: 0.85,
-      images: sharedImages,
+      lastModified: STATIC_EDITORIAL_LASTMOD,
+      changeFrequency: "monthly",
+      priority: 0.7,
     },
     {
       url: `${siteUrl}/accounts/register`,
-      lastModified,
-      changeFrequency: "weekly",
-      priority: 0.8,
-      images: sharedImages,
+      lastModified: STATIC_EDITORIAL_LASTMOD,
+      changeFrequency: "monthly",
+      priority: 0.75,
+    },
+    {
+      url: `${siteUrl}/privacy`,
+      lastModified: STATIC_EDITORIAL_LASTMOD,
+      changeFrequency: "yearly",
+      priority: 0.4,
+    },
+    {
+      url: `${siteUrl}/terms`,
+      lastModified: STATIC_EDITORIAL_LASTMOD,
+      changeFrequency: "yearly",
+      priority: 0.4,
     },
   ];
 
-  const [publicPosts, publicUsers] = await Promise.all([
-    fetchPublicSitemapPosts(200),
-    fetchPublicSitemapUsers(200),
-  ]);
+  const seenUrls = new Set<string>(staticRoutes.map((entry) => entry.url));
 
-  const profileRoutes: MetadataRoute.Sitemap = publicUsers.map((user) => ({
-    url: `${siteUrl}/${encodeURIComponent(user.username)}`,
-    lastModified: user.updatedAt ? new Date(user.updatedAt) : lastModified,
-    changeFrequency: "weekly",
-    priority: 0.85,
-    images: user.profilePicture ? [user.profilePicture] : sharedImages,
-  }));
+  const profileRoutes: MetadataRoute.Sitemap = [];
+  for (const user of publicUsers) {
+    const username = String(user.username || "").trim();
+    if (!username || RESERVED_ROOT_SEGMENTS.has(username.toLowerCase())) {
+      continue;
+    }
+    const profileUrl = `${siteUrl}/${encodeURIComponent(username)}`;
+    if (seenUrls.has(profileUrl)) continue;
+    seenUrls.add(profileUrl);
 
-  const postAndReelRoutes: MetadataRoute.Sitemap = [];
+    const profileImages = isValidHttpUrl(user.profilePicture)
+      ? [escapeSitemapUrl(user.profilePicture)]
+      : undefined;
+
+    profileRoutes.push({
+      url: profileUrl,
+      lastModified: parseValidDate(user.updatedAt) || latestFeedDate,
+      changeFrequency: "weekly",
+      priority: 0.8,
+      ...(profileImages ? { images: profileImages } : {}),
+    });
+  }
+
+  // Emit one canonical URL per content item: video -> /reels/[id], image/carousel -> /post/[id]
+  const contentRoutes: MetadataRoute.Sitemap = [];
   for (const post of publicPosts) {
-    const postLastMod = post.updatedAt
-      ? new Date(post.updatedAt)
-      : post.createdAt
-      ? new Date(post.createdAt)
-      : lastModified;
-    const postImages =
-      post.images.length > 0
-        ? post.images.slice(0, 5)
-        : post.thumbnailUrl
-        ? [post.thumbnailUrl]
-        : sharedImages;
+    const id = String(post._id || "").trim();
+    if (!id) continue;
 
-    postAndReelRoutes.push({
-      url: `${siteUrl}/post/${encodeURIComponent(post._id)}`,
+    const canonicalUrl =
+      post.type === "video"
+        ? `${siteUrl}/reels/${encodeURIComponent(id)}`
+        : `${siteUrl}/post/${encodeURIComponent(id)}`;
+
+    if (seenUrls.has(canonicalUrl)) continue;
+    seenUrls.add(canonicalUrl);
+
+    const postLastMod =
+      parseValidDate(post.updatedAt) ||
+      parseValidDate(post.createdAt) ||
+      latestFeedDate;
+
+    const validImages = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(post.images) ? post.images : []),
+          post.thumbnailUrl,
+        ]
+          .filter(isValidHttpUrl)
+          .map((u) => escapeSitemapUrl(u))
+      )
+    ).slice(0, 5);
+
+    contentRoutes.push({
+      url: canonicalUrl,
       lastModified: postLastMod,
       changeFrequency: "weekly",
       priority: 0.8,
-      images: postImages,
+      ...(validImages.length > 0 ? { images: validImages } : {}),
     });
-
-    if (post.type === "video") {
-      postAndReelRoutes.push({
-        url: `${siteUrl}/reels/${encodeURIComponent(post._id)}`,
-        lastModified: postLastMod,
-        changeFrequency: "weekly",
-        priority: 0.8,
-        images: postImages,
-      });
-    }
   }
 
-  return [...staticRoutes, ...profileRoutes, ...postAndReelRoutes];
+  return [...staticRoutes, ...profileRoutes, ...contentRoutes];
 }

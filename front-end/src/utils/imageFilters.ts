@@ -1,4 +1,4 @@
-export interface InstagramFilterPreset {
+export interface ImageLyfeFilterPreset {
   id: string;
   label: string;
   brightness: number;
@@ -43,31 +43,139 @@ export const ADJUSTMENT_CONTROLS: AdjustmentControlMeta[] = [
   { key: "vignette", label: "Họa tiết viền tối", min: 0, max: 100 },
 ];
 
-export const INSTAGRAM_FILTERS: InstagramFilterPreset[] = [
-  { id: "original", label: "Gốc", brightness: 1, contrast: 1, saturate: 1, sepia: 0, grayscale: 0, hueRotate: 0 },
-  { id: "aden", label: "Aden", brightness: 1.15, contrast: 0.9, saturate: 0.85, sepia: 0.08, grayscale: 0, hueRotate: -20 },
-  { id: "clarendon", label: "Clarendon", brightness: 1.05, contrast: 1.24, saturate: 1.35, sepia: 0, grayscale: 0, hueRotate: 0 },
-  { id: "crema", label: "Crema", brightness: 1.08, contrast: 1.15, saturate: 0.9, sepia: 0.34, grayscale: 0, hueRotate: -4 },
-  { id: "gingham", label: "Gingham", brightness: 1.08, contrast: 0.92, saturate: 0.88, sepia: 0.08, grayscale: 0, hueRotate: -10 },
-  { id: "juno", label: "Juno", brightness: 1.08, contrast: 1.16, saturate: 1.48, sepia: 0.16, grayscale: 0, hueRotate: 0 },
-  { id: "lark", label: "Lark", brightness: 1.13, contrast: 0.94, saturate: 1.24, sepia: 0, grayscale: 0, hueRotate: 0 },
-  { id: "ludwig", label: "Ludwig", brightness: 1.05, contrast: 1.1, saturate: 1.3, sepia: 0.14, grayscale: 0, hueRotate: 0 },
-  { id: "moon", label: "Moon", brightness: 1.08, contrast: 1.16, saturate: 1, sepia: 0, grayscale: 1, hueRotate: 0 },
-  { id: "perpetua", label: "Perpetua", brightness: 1.06, contrast: 1.05, saturate: 1.14, sepia: 0.06, grayscale: 0, hueRotate: 8 },
-  { id: "reyes", label: "Reyes", brightness: 1.14, contrast: 0.88, saturate: 0.78, sepia: 0.24, grayscale: 0, hueRotate: 0 },
-  { id: "slumber", label: "Slumber", brightness: 0.96, contrast: 0.92, saturate: 0.72, sepia: 0.28, grayscale: 0, hueRotate: -4 },
+export const ImageLyfe_FILTERS: ImageLyfeFilterPreset[] = [
+  {
+    id: "original",
+    label: "Gốc",
+    brightness: 1,
+    contrast: 1,
+    saturate: 1,
+    sepia: 0,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "aden",
+    label: "Aden",
+    brightness: 1.15,
+    contrast: 0.9,
+    saturate: 0.85,
+    sepia: 0.08,
+    grayscale: 0,
+    hueRotate: -20,
+  },
+  {
+    id: "clarendon",
+    label: "Clarendon",
+    brightness: 1.05,
+    contrast: 1.24,
+    saturate: 1.35,
+    sepia: 0,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "crema",
+    label: "Crema",
+    brightness: 1.08,
+    contrast: 1.15,
+    saturate: 0.9,
+    sepia: 0.34,
+    grayscale: 0,
+    hueRotate: -4,
+  },
+  {
+    id: "gingham",
+    label: "Gingham",
+    brightness: 1.08,
+    contrast: 0.92,
+    saturate: 0.88,
+    sepia: 0.08,
+    grayscale: 0,
+    hueRotate: -10,
+  },
+  {
+    id: "juno",
+    label: "Juno",
+    brightness: 1.08,
+    contrast: 1.16,
+    saturate: 1.48,
+    sepia: 0.16,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "lark",
+    label: "Lark",
+    brightness: 1.13,
+    contrast: 0.94,
+    saturate: 1.24,
+    sepia: 0,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "ludwig",
+    label: "Ludwig",
+    brightness: 1.05,
+    contrast: 1.1,
+    saturate: 1.3,
+    sepia: 0.14,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "moon",
+    label: "Moon",
+    brightness: 1.08,
+    contrast: 1.16,
+    saturate: 1,
+    sepia: 0,
+    grayscale: 1,
+    hueRotate: 0,
+  },
+  {
+    id: "perpetua",
+    label: "Perpetua",
+    brightness: 1.06,
+    contrast: 1.05,
+    saturate: 1.14,
+    sepia: 0.06,
+    grayscale: 0,
+    hueRotate: 8,
+  },
+  {
+    id: "reyes",
+    label: "Reyes",
+    brightness: 1.14,
+    contrast: 0.88,
+    saturate: 0.78,
+    sepia: 0.24,
+    grayscale: 0,
+    hueRotate: 0,
+  },
+  {
+    id: "slumber",
+    label: "Slumber",
+    brightness: 0.96,
+    contrast: 0.92,
+    saturate: 0.72,
+    sepia: 0.28,
+    grayscale: 0,
+    hueRotate: -4,
+  },
 ];
 
-export function getPresetById(filterId: string): InstagramFilterPreset {
+export function getPresetById(filterId: string): ImageLyfeFilterPreset {
   return (
-    INSTAGRAM_FILTERS.find((f) => f.id === filterId) || INSTAGRAM_FILTERS[0]
+    ImageLyfe_FILTERS.find((f) => f.id === filterId) || ImageLyfe_FILTERS[0]
   );
 }
 
 export function hasAnyImageEdits(
   filterId: string,
   filterStrength: number,
-  adjustments: ImageAdjustments
+  adjustments: ImageAdjustments,
 ): boolean {
   if (filterId !== "original" && filterStrength > 0) return true;
   return (
@@ -80,14 +188,14 @@ export function hasAnyImageEdits(
   );
 }
 
-export function buildPresetPreviewCss(preset: InstagramFilterPreset): string {
+export function buildPresetPreviewCss(preset: ImageLyfeFilterPreset): string {
   return buildFilterCss(preset.id, 100, DEFAULT_ADJUSTMENTS);
 }
 
 export function buildFilterCss(
   filterId: string,
   filterStrength: number,
-  adjustments: ImageAdjustments
+  adjustments: ImageAdjustments,
 ): string {
   const preset = getPresetById(filterId);
   const t = Math.max(0, Math.min(1, filterStrength / 100));
@@ -150,7 +258,7 @@ export function getVignetteBackground(vignette: number): string | null {
   if (vignette <= 0) return null;
   const alpha = Math.min(0.84, vignette * 0.0084);
   return `radial-gradient(circle, rgba(0, 0, 0, 0) 44%, rgba(0, 0, 0, ${alpha.toFixed(
-    3
+    3,
   )}) 100%)`;
 }
 
@@ -158,7 +266,7 @@ export async function renderEditedImage(
   imageSrc: string,
   filterId: string,
   filterStrength: number,
-  adjustments: ImageAdjustments
+  adjustments: ImageAdjustments,
 ): Promise<string> {
   if (!hasAnyImageEdits(filterId, filterStrength, adjustments)) {
     return imageSrc;
@@ -212,7 +320,14 @@ export async function renderEditedImage(
     const outerRadius = Math.hypot(cx, cy);
     const innerRadius = outerRadius * 0.44;
     const alpha = Math.min(0.84, adjustments.vignette * 0.0084);
-    const grad = ctx.createRadialGradient(cx, cy, innerRadius, cx, cy, outerRadius);
+    const grad = ctx.createRadialGradient(
+      cx,
+      cy,
+      innerRadius,
+      cx,
+      cy,
+      outerRadius,
+    );
     grad.addColorStop(0, "rgba(0, 0, 0, 0)");
     grad.addColorStop(1, `rgba(0, 0, 0, ${alpha.toFixed(3)})`);
     ctx.fillStyle = grad;

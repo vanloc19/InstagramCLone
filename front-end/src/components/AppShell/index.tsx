@@ -24,7 +24,9 @@ export default function AppShell({
   children,
 }: AppShellProps) {
   const pathname = usePathname();
-  const [hasSession, setHasSession] = useState<boolean>(initialHasSession);
+  const [hasSession, setHasSession] = useState<boolean>(
+    () => initialHasSession || Boolean(getAccessToken() || hasSessionHintCookie())
+  );
 
   useEffect(() => {
     const syncSession = () => {
